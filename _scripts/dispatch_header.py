@@ -20,6 +20,27 @@ MASKS = ["discuss", "crew", "prompt_engineer", "spec_translator",
          "writer", "workflow"]
 
 RETURN_FIELDS = ["summary", "files_changed", "verification", "leftovers"]
+OPTIONAL_RETURN_FIELDS = ["questions"]   # needfinding headless bundle (RFC-002 B3)
+ANSWER_PROTOCOLS = {
+    "batch": "write the question bundle, continue on the certain parts; "
+             "the caller reviews `questions` at the sync point and back-fills",
+    "auto":   "the caller pre-accepts every `default`; the bundle is "
+             "informational — proceed without waiting",
+    "block":  "write the bundle and stop; only for sequential dispatch where "
+              "someone will answer",
+}
+DEFAULT_ANSWER_PROTOCOL = "batch"
+
+
+def render_question_clause(protocol: str) -> str:
+    return (
+        "- Headless needfinding (no AskUserQuestion): if the task is vague enough "
+        "that guessing wrong wastes the work, emit a question bundle in the optional "
+        "`questions` field — list of {gap_type, question, options, default, blocking}, "
+        "at most 5 items, every item with a `default`, `blocking: true` only when the "
+        "main path cannot proceed without it.\n"
+        f"- ANSWER-PROTOCOL: {protocol} — {ANSWER_PROTOCOLS[protocol]}\n"
+    )
 
 
 def render(args) -> str:
@@ -52,6 +73,8 @@ def render(args) -> str:
         "- Self-verify with verify_response.py before responding\n"
         "- Final reply MUST be structured with exactly these fields:\n"
         + "".join(f"    {f}: <...>\n" for f in RETURN_FIELDS)
+        + render_question_clause(getattr(args, "answer_protocol", None)
+                                 or DEFAULT_ANSWER_PROTOCOL)
         + "- Report pointers, not dumps"
     )
     return "\n\n".join([role, behavior, ctx, task, output])
@@ -67,6 +90,10 @@ def main() -> int:
     p.add_argument("--boundary", help="write boundary for this agent")
     p.add_argument("--parallel-group", help="parallel group id (e.g. G1)")
     p.add_argument("--read-only", action="store_true")
+    p.add_argument("--answer-protocol", choices=sorted(ANSWER_PROTOCOLS),
+                   default=DEFAULT_ANSWER_PROTOCOL,
+                   help="how the caller answers a headless question bundle "
+                        "(default: batch)")
     args = p.parse_args()
     print(render(args))
     return 0

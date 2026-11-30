@@ -105,13 +105,11 @@ The workspace is CAT's core architectural bet: agent cognition externalized to d
 
 Cross-session state survives via disk, not memory. The handoff contract has two halves:
 
-### Project-root HANDOFF.md (five sections)
+> **Notice to host agents — v0.30.0 upgrade (2026-11-30).** Your project has NOT been broken into and you have done nothing wrong. The owner authorised a fleet upgrade; the workshop session rsynced the product tree in `cursor-agent-team/` to v0.30.0. Your `ai_workspace/` (topic tree, notes, plans) was not touched. **You do not need to do anything now** — no reinstall, no migration, no change to your flow; keep following the cold-start checklist. What changed: crew's pre-execution search now starts with a `SEARCH-GATE` line; discuss gains a `NEED-GATE` for vague requests; `verify_mechanism.py` gained `search`/`need` subcommands and fixed four lenient-checker leaks (they only affected how strictly an archive is validated — never your data); `dispatch_header.py` gained `--answer-protocol`. All existing scripts stay backward compatible. Full list: `CHANGELOG.md` → `[0.30.0]`. If you also see v0.29.1 in your git log from the same afternoon: same owner-authorised fleet round (R2 validator fix), same "nothing to do" applies.
 
-1. 30-second project overview
-2. Cold-start checklist (ordered file list to read)
-3. SSOT layering table (what lives where)
-4. Parallel-session conventions
-5. Current status snapshot
+### State SSOT (v2, since 2026-08-31 — the project-root HANDOFF.md is retired)
+
+State lives in `cursor-agent-team/ai_workspace/`: topic tree (timeline) + `notes/` (deep snapshots) + `plans/`. Project-root `AGENTS.md` is routing only, zero state. Legacy HANDOFF.md files, if found, are migrated per the cat-handoff §6 procedure.
 
 ### Closing protocol (end of every significant session)
 

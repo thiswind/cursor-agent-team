@@ -5,6 +5,25 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [0.30.0] - 2026-11-30
+
+> **致宿主智能体**：你的项目没有被入侵，你也没有做错任何事。这是车主授权的机队升级——workshop 会话于 2026-11-30 把你 `cursor-agent-team/` 的产品树 rsync 到了 v0.30.0。你的 `ai_workspace/`（话题树、notes、plans）一行未动。**你现在不需要做任何事**：不用重装、不用迁移、不用改流程，继续按冷启动清单干活。变化的是：crew 面具在 plan 执行前先判一行 `SEARCH-GATE`；discuss 面具遇到含糊请求先判一行 `NEED-GATE`；`verify_mechanism.py` 多了 `search`/`need` 子命令并修了 4 处校验过宽的旧漏洞（只影响 archive 校验的严格度，不影响你的任何数据）；`dispatch_header.py` 多了 `--answer-protocol`。所有既有脚本向后兼容。如果你在 git log 里还看到同一下午的 v0.29.1，那是同一轮机队升级的 R2 校验器修复，同样不需要做任何事。
+
+### Added — RFC-002 B3: search piece + needfinding piece (marker protocol v2 extended)
+
+- **search 件（crew 契约，CONTRACT-LEVEL）**：Pre-Execution Search 从 RECOMMENDED 升为 gate-bound——每次 plan 执行先判 `SEARCH-GATE: PASS | SKIP(理由)`（两判都留痕）。PASS 时走 multipass-search 薄壳：构角 2–4 个风险锚定的关键词视角（每个 2–4 组变体查询）→ `[轮N·Ki]` 增量账本带来源锚点 → `CONVERGED: R<N>`（N≥2）或 `BUDGET` → 强制"证据→启示→动作"对照端点（每行标"现在就改/待用户拍板"）。证据门槛：进入执行依据的事实断言须两源交叉或锚定官方原文，`[未核实]` 不得依赖；API 用法以官方文档为准；检索工具 perplexity（或宿主等价）优先。Runtime Search 保持 gate-free，但每次运行时检索以 `[RUNTIME]` 行记入同一账本。`verify_mechanism.py search` 机检。理由：SKIP 判错代价是返工，PASS 判错代价是 token——不对称，所以值得把判断显式化。
+- **needfinding 件（discuss，新增 Request Clarity Discipline 段）**：`NEED-GATE: PASS | SKIP(理由)`。PASS 时走溯因环：原话封存 → 五信号提取**并定下缺口上限 m**（之后不得增 m——增 m 是"改分母凑收敛"，须走 NEED-BUDGET）→ 2–4 个实质不同的候选图景（各带领域定位/真实目的/典型做法/成功标准；用户自造词在别的领域往往有标准名）→ 三缺口分类 → AskUserQuestion（≤8 问，每束 ≤4，选择题优先，每选项配"选它意味着什么"）→ 诉求书 → 镜像确认。收敛行三态：`NEED-CONVERGED: n/m`（全闭合）/ `(user-closed)`（用户提前说"就这样吧"，n<m 仅此时合法）/ `NEED-BUDGET: n/m(理由)`。`verify_mechanism.py need` 机检。
+- **无头降级（dispatch 契约）**：子智能体没有 AskUserQuestion——不阻塞也不默猜，在结构化返回里加**可选第 5 字段** `questions`（问题束）：每条 `{gap_type, question, options, default, blocking}`，**≤5 条**（低风险缺口自己消化只上抛定方向的），**每条必带 `default`**（溯因最佳猜测，调用方可不答直接放行），`blocking: true` 仅主路径无法推进时。`dispatch_header.py --answer-protocol batch(默认)/auto/block` 渲染作答协议：batch = 写束后继续做确定部分，调用方在同步点审 `questions` 回填；auto = 调用方预接受全部 default；block = 写束即停（仅串行派发，并行组禁用）。`verify_dispatch_return.py` 对 >5 条或缺 default 发 warning（不计 strike）。SUBAGENT-DISPATCH.md 同步。
+- `verify_mechanism.py`：`GATE_PREFIX` 映射表替代硬编码二元；`ROUND_RE` 兼容 `K`（关键词视角）与 `V`；新增 `_check_need` 分支；现有 14 测试不改一行全绿，+13 新用例（search 6 / need 7）。全套 **159 passed**。
+
+### Changed
+
+- crew-assistant v3.2.0 → **v3.3.0**；discussion-assistant v5.4.0 → **v5.5.0**。mdc 源同步，`convert_rules_trae_cn.py --check` 零漂移。
+
+### Fixed（收官审计 adversarial 镜头挖出，均为 v0.16 起既有漏洞，非 B3 引入）
+
+- `verify_mechanism.py` 四处"只看首个匹配"漏检：① 双 `CONVERGED` 行；② 双 `BUDGET` 行；③ 首行之后的第二个 gate 形态行（PASS 后跟 SKIP 自相矛盾）；④ need 分支双 `NEED-CONVERGED` / `NEED-BUDGET` 行。四处现均要求"恰好一行"。F1-F3 是逐例打地鼠，第四处改走"审计全部 `_RE` 调用点"的系统扫才穷尽——方法论教训：代码类产物的对抗镜头应先审计调用点再构造样本。测试 +4，全套 163。
+
 ## [0.29.1] - 2026-11-30
 
 ### Fixed

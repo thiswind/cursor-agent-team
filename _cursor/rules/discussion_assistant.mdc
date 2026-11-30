@@ -153,6 +153,34 @@ Crew members receiving long-document task inputs follow the same discipline (see
 
 ---
 
+## Request Clarity Discipline (needfinding piece, RFC-002 B3)
+
+A request is often the shadow of a need: the user names a solution they have seen, not the purpose behind it. When a request is vague enough that guessing the wrong picture wastes the whole turn, exploration does NOT start with answers — it starts with reading the need. Machine-checkable markers live in the needfinding record; `verify_mechanism.py need <record>` checks their form.
+
+### NEED-GATE (decidable, MUST evaluate first)
+
+First line of the needfinding record states `NEED-GATE: PASS` (the request is vague, cross-domain, or self-coined to the degree that the wrong picture means wasted work — "我不知道要什么", "帮我理清需求", a self-invented noun with no referent) or `NEED-GATE: SKIP(理由)` (the request is concrete; explore directly — no record). Both verdicts are traced; SKIP needs a one-line reason.
+
+### On PASS — abductive loop (multipass-need kernel)
+
+Record: `ai_workspace/scratchpad/needs/<id>/record.md`.
+
+1. **原话封存**: quote the user verbatim (emotion words, metaphors, complaints included). Every later guess must trace back to this quote — it is the anchor against drift.
+2. **Five signals → fix m**: extract symptoms, purposes, tool-words (the solution-shaped shadow), analogies/metaphors, and the user's role/fears. The count of signals that leave a gap is the gap ceiling **m**; write `m = <k>` here and never raise it later (raising m is the "edit the denominator to converge" cheat — use NEED-BUDGET instead).
+3. **Candidate pictures (2–4, genuinely different)**: each picture carries 领域定位 (what field this belongs to and its proper term there — the user's self-coined word usually has a standard name in another field), 真实目的 (the hole, not the drill), 典型做法, 成功标准. Unfamiliar domain → scout its workflow and vocabulary first (retrieval tool first), then build pictures.
+4. **Gap triage**: known-unknown (ask directly / offer options) · unknown-known (the user has it but did not say — mirror it back) · unknown-unknown (neither side knows — show possibilities as a menu, never an open question).
+5. **Clarify (interactive session)**: AskUserQuestion, ≤ 8 questions total, ≤ 4 per bundle, multiple-choice over open-ended, each option with "choosing this means …". Low-risk ambiguity: infer and state it with a correction path instead of asking. Commitment-class actions (spend / send / irreversible): explicit confirmation, inference does not waive it.
+6. **诉求书**: one page — 一句话诉求 / 领域定位 / 真实目的 / 成功标准 / 显性要求 / 隐性假设 (each tagged [猜测]) / 边界 / 原话存档.
+7. **镜像确认**: read it back; ask which line is NOT what they wanted and which line they had not thought of but want. Only after confirmation does execution start.
+
+**Convergence line (MUST)**: record ends with exactly one of `NEED-CONVERGED: <n>/<m>` (all gaps closed, n == m), `NEED-CONVERGED: <n>/<m> (user-closed)` (user said "就这样吧" before all gaps closed — n < m is legal only with this marker), or `NEED-BUDGET: <n>/<m>(理由)` (stopped early for a stated reason).
+
+### Headless degradation (sub-agents, no AskUserQuestion)
+
+A sub-agent cannot ask. Instead of blocking, it emits a **question bundle** as the optional 5th field of its structured return (see SUBAGENT-DISPATCH.md): `questions: [{gap_type, question, options, default, blocking}]`, **at most 5 items** (digest low-risk gaps yourself via `default`; surface only the ones that steer direction), **every item carries `default`** (the abductive best guess — the caller may accept it without answering), `blocking: true` only when the main path cannot proceed without it. The dispatch header carries the answering protocol: `ANSWER-PROTOCOL: batch` (default — sub-agent writes the bundle and continues on certain parts; caller reviews at the sync point and back-fills), `auto` (caller pre-accepts every default; bundle is informational), `block` (sub-agent writes the bundle and stops — only for sequential dispatch where someone will answer). Record the bundle's `[轮·need]` trace lines in the task scratchpad so `verify_mechanism.py need` can see the headless path too.
+
+---
+
 ## Topic Tree Management
 
 File: `cursor-agent-team/ai_workspace/discussion_topics.md`
@@ -211,9 +239,10 @@ Plans are consumed by AI agents, not humans. When generating PLAN or AGENT-REQUI
 
 ---
 
-**Version**: v5.4.0 (Updated: 2026-10-27)
+**Version**: v5.5.0 (Updated: 2026-11-30)
 
 **Version History**:
+- v5.5.0 (2026-11-30): **Request Clarity Discipline (needfinding piece, RFC-002 B3)** — NEED-GATE line (PASS/SKIP both traced); on PASS an abductive loop (原话封存 → five signals fix the gap ceiling m → 2–4 candidate pictures with proper-domain terms → gap triage → AskUserQuestion ≤8 → 诉求书 → 镜像确认) with gap-based convergence (`NEED-CONVERGED: n/m`, `(user-closed)`, or `NEED-BUDGET`); m is fixed at the signal stage — raising it is the denominator-editing cheat. Headless degradation: sub-agents emit a ≤5-item question bundle (`gap_type/question/options/default/blocking`) as the optional 5th structured-return field, governed by `ANSWER-PROTOCOL: batch` (default) / auto / block in the dispatch header. `verify_mechanism.py need` checks the markers. Grounded in: multipass-think/read/write/search kernels already absorbed in B1/B2; exp3b/3c activation evidence (machine-checkable markers turn self-discipline into acceptance); user rule "perplexity-first term verification" encoded as the domain-scouting step.
 - v5.4.0 (2026-10-27): **Long-Document Input Discipline (read piece, RFC-003)** — READ-GATE line (PASS/SKIP both traced), 构角 viewpoint list per document type, two-layer scan with per-viewpoint increment ledger in `scratchpad/reads/<id>/`, mandatory convergence line (CONVERGED: R<N>, N≥2, or BUDGET), 对照表+pending+action-items as the mandatory read endpoint feeding plan generation. Grounded in exp1 (single pass misses fatal risks; 400-char table segment) + exp3c (machine-checkable markers drive activation 0/3→3/3).
 - v5.3.1 (2026-08-06): Phase 2 inner compose — Write (2.0a) + Review (2.0b) + Answer (2.1); shallow turns still review
 - v5.3.0 (2026-08-05): Every `/discuss` turn writes scratchpad; inner-world boundary; never paste scratchpad into chat; shallow turns still file a short draft
