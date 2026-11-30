@@ -97,7 +97,7 @@ The workspace is CAT's core architectural bet: agent cognition externalized to d
 ### Known pitfalls (machine-verified)
 
 - **LS-type tools can drop content on large directories** — cross-check with `ls -l -t` / `tree` before concluding a dir is empty.
-- **R2 false positives on Chinese words** containing "略" (e.g. "策略") trip the ellipsis check — avoid such words in topic-tree text.
+- **R2 (ellipsis check) matches 略 only when standalone or in an omission phrase** (此处略/下略/从略/略去/后略...). Ordinary words containing the character (策略/战略/忽略/简略) pass since the 2026-11-30 kanban harvest; earlier builds false-positived on them.
 - **Dry-run still logs**: both cleanup scripts append to `temp/cleanup.log` even with `--dry-run`.
 - **Protected files** (never delete): workspace READMEs, topic tree, plans/INDEX.md — enforced by `cleanup_ai_workspace.py`.
 
