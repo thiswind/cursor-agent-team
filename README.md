@@ -10,7 +10,7 @@
 </p>
 
 <p align="center">
-  <img src="banner.jpg" alt="cursor-agent-team — hexagon core, orbiting mask pods, holographic mission control" width="760">
+  <img src="banner.jpg" alt="cursor-agent-team — hexagon core, six orbiting mask pods, a ledger panel with checkmarks and a node graph" width="760">
 </p>
 
 <p align="center">
@@ -26,7 +26,10 @@ different role masks inside a single conversation. With **v0.22.0** the center o
 shifted: **the primary user is no longer the human typing commands — it is the frontier
 agent itself.** With **v0.24.0** the next shift lands: the agent doesn't just wear masks —
 **every state write passes through a script-enforced gateway, and every wrap-up follows a
-machine-checked closing protocol.**
+machine-checked closing protocol.** With **v0.25–v0.30** the third shift: the discipline
+moves inside the work itself — **a gate at the start of every write, read, search and need,
+each one leaving a ledger a script can verify.** Self-discipline stops being a prompt
+promise and becomes an artefact.
 
 Modern frontier models enter a project cold, read the docs, and self-constrain. For them
 CAT is not a command palette but an **operating discipline**: where the masks live, when
@@ -74,8 +77,29 @@ behind one executable door:
 - **Whitelisted operations** — notes append, topic round, plan status, index rebuild; anything else is rejected
 
 Pair it with the four **operation skills** and the agent gets a complete HOW-layer:
-`/cat-writes` for state writes, `/cat-closing` for the five-step wrap-up,
+`/cat-writes` for state writes, `/cat-closing` for the six-step wrap-up,
 `/cat-doctor` for deployment health checks, `/cat-dispatch` for sub-agent discipline.
+
+### The discipline layer: gates with ledgers (v0.25–v0.30)
+
+A prompt that says "think carefully before writing" cannot be checked. A first line that
+says `WRITE-GATE: PASS` can. Each discipline piece is a **decidable gate at the start of
+the work, a structured ledger during it, and a convergence line at the end** — and
+`_scripts/verify_mechanism.py` checks the shape:
+
+| Gate | Mask | Fires when | Ledger the script checks |
+|---|---|---|---|
+| `WRITE-GATE` | writer | prose that matters | Draft → Review → Final rounds, `[轮N·Vn]` entries, `CONVERGED: R<n>` |
+| `READ-GATE` | discuss / crew | a decision-critical document lands | viewpoint ledger, mandatory 对照 endpoint |
+| `SEARCH-GATE` | crew | the plan rests on facts about APIs, versions, literature | keyword-viewpoint rounds `[轮N·Ki]`, two-source threshold, evidence → insight → action |
+| `NEED-GATE` | discuss | the request is vague enough that the wrong picture wastes the turn | 原话封存 → signals fix the gap ceiling → candidate pictures → `NEED-CONVERGED: n/m` |
+
+Grounding: in the RFC-003 acceptance run, machine-checkable markers took write/read
+activation from 0/3 to 3/3 — the lesson being that **"the agent should" is not a
+specification; a line a script can grep is.** Sub-agents that cannot ask questions emit a
+bounded **question bundle** instead (`ANSWER-PROTOCOL`), so the need gate survives
+headless dispatch. Details in each mask's rules file under `_trae_cn/rules/` (or the
+`.mdc` source under `_cursor/rules/`).
 
 ### Skills: the per-turn handle
 
@@ -238,7 +262,7 @@ user-owned files; the submodule remains unless `--remove-submodule` is passed. S
 
 ## Version
 
-Current version: **v0.24.1** — see [CHANGELOG.md](CHANGELOG.md).
+Current version: **v0.31.0** — see [CHANGELOG.md](CHANGELOG.md).
 
 ## License
 
