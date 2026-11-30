@@ -20,7 +20,7 @@ MASKS = ["discuss", "crew", "prompt_engineer", "spec_translator",
          "writer", "workflow"]
 
 RETURN_FIELDS = ["summary", "files_changed", "verification", "leftovers"]
-OPTIONAL_RETURN_FIELDS = ["questions"]   # needfinding headless bundle (RFC-002 B3)
+OPTIONAL_RETURN_FIELDS = ["questions", "release_report"]   # needfinding headless bundle (RFC-002 B3); release gate (B4)
 ANSWER_PROTOCOLS = {
     "batch": "write the question bundle, continue on the certain parts; "
              "the caller reviews `questions` at the sync point and back-fills",
@@ -40,6 +40,12 @@ def render_question_clause(protocol: str) -> str:
         "at most 5 items, every item with a `default`, `blocking: true` only when the "
         "main path cannot proceed without it.\n"
         f"- ANSWER-PROTOCOL: {protocol} — {ANSWER_PROTOCOLS[protocol]}\n"
+        "- Release gate: if the task ships something whose public mistake costs rework "
+        "or trust, audit it before returning (lens set × rounds, fix on sight, restart "
+        "the count after every fix) and attach the report as the optional "
+        "`release_report` field — first line `VERIFY-GATE: PASS`, lens list, round ledger, "
+        "an EMPTY ROUND after the last fix, residual risks, verdict. Check it with "
+        "`python cursor-agent-team/_scripts/verify_mechanism.py verify <report>`.\n"
     )
 
 

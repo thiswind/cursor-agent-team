@@ -21,7 +21,7 @@ import sys
 from pathlib import Path
 
 FIELDS = ["summary", "files_changed", "verification", "leftovers"]
-OPTIONAL_FIELDS = ["questions"]   # headless needfinding bundle (RFC-002 B3)
+OPTIONAL_FIELDS = ["questions", "release_report"]   # headless needfinding (B3); release gate (B4)
 QUESTIONS_MAX = 5
 STRIKES_PATH = Path(__file__).resolve().parent.parent / "ai_workspace" / \
     "temp" / "dispatch_strikes.json"
@@ -89,6 +89,27 @@ def save_strikes(data: dict) -> None:
                             encoding="utf-8")
 
 
+def check_release_report(text: str) -> list:
+    """Optional `release_report` field (B4): its body is fed to the verify piece of
+    verify_mechanism (same rules, one source). Structural failures are ERRORS here —
+    a release report that claims convergence without an empty round is worse than
+    no report at all. Returns a list of error strings (empty = fine / absent)."""
+    m = re.search(r"^\s*\*?\*?release_report\*?\*?\s*[:：]\s*(.*?)"
+                  r"(?=^\s*\*?\*?(?:summary|files_changed|verification|leftovers|questions)"
+                  r"\*?\*?\s*[:：]|\Z)", text, re.IGNORECASE | re.M | re.S)
+    if not m:
+        return []
+    body = m.group(1).strip()
+    if not body or body.lower() in ("none", "n/a", "-"):
+        return []
+    sys.path.insert(0, str(Path(__file__).resolve().parent))
+    import verify_mechanism as vm
+    errors, warns = vm.check_archive("verify", body)
+    for w in warns:
+        print(f"  WARN release_report: {w}")
+    return [f"release_report: {e}" for e in errors]
+
+
 def main() -> int:
     p = argparse.ArgumentParser(
         description="Check sub-agent reply against the dispatch contract")
@@ -113,7 +134,8 @@ def main() -> int:
 
     fields = check_fields(text)
     verif = check_verification(text)
-    compliant = fields["ok"] and verif["ok"]
+    report_errors = check_release_report(text)
+    compliant = fields["ok"] and verif["ok"] and not report_errors
 
     strikes = load_strikes()
     entry = strikes.setdefault(args.agent, {"count": 0, "history": []})
@@ -137,6 +159,8 @@ def main() -> int:
         print(f"  empty field: {f}")
     if not verif["ok"]:
         print(f"  verification field lacks script/command evidence: {verif['value']!r}")
+    for e in report_errors:
+        print(f"  ERROR {e}")
 
     if not args.no_strike:
         entry["count"] += 1

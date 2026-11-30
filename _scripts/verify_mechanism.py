@@ -62,6 +62,33 @@ NEED_CONVERGED_RE = re.compile(
     r"^NEED-CONVERGED:\s*(\d+)/(\d+)\s*(\(user-closed\))?\s*$", re.M)
 NEED_BUDGET_RE = re.compile(r"^NEED-BUDGET:\s*(\d+)/(\d+)\s*(\([^)]*\))?\s*$", re.M)
 GATE_PREFIX = {"write": "WRITE", "read": "READ", "search": "SEARCH", "need": "NEED"}
+# verify piece is different in kind: it audits a RELEASE REPORT, not a gate ledger.
+VERIFY_GATE_RE = re.compile(r"^VERIFY-GATE:\s*(PASS|SKIP)\s*(\([^)]*\))?\s*$")
+# The empty-round line must be an AFFIRMATION ("... -> 空轮", "R3 为空轮", "empty round"),
+# optionally followed by a parenthetical. A trailing 'not yet empty' / '尚未空轮' /
+# '未空轮' is a negation and must NOT count. Line-anchored; no leading wildcard,
+# so the regex cannot backtrack across the document.
+EMPTY_ROUND_RE = re.compile(
+    r"^(?:[^\n]*?(?:→|->|—|:|：)\s*空轮"
+    r"|[^\n]*?为空轮"
+    r"|[^\n]*?空轮成立"
+    r"|[^\n]*?(?:EMPTY[ -]ROUND|empty round)\s*(?:[—:–-]\s*[^\n]*)?"
+    r"|[^\n]*?(?:was|is)\s+(?:an?\s+)?empty round\b[^\n]*)"
+    r"(?:\s*[（(][^\n）)]*[）)])?\s*[。.]?\s*$",
+    re.I | re.M)
+NEGATED_EMPTY_RE = re.compile(
+    r"(?:尚未|还没|未|不是|非|not yet|never|isn't|wasn't|no\s+(?:new\s+)?)\s*(?:an?\s+)?(?:为)?\s*"
+    r"(?:空轮|empty[ -]round)"
+    r"|空轮\s*(?:不成立|未成立|未达|失败)"
+    r"|(?:need|needs|require|await|pending|before)\s+(?:an?\s+)?empty[ -]round",
+    re.I)
+VERDICT_RE = re.compile(r"(可放行|附条件放行|不放行|RELEASE|CONDITIONAL RELEASE|DO NOT RELEASE)", re.I)
+RESIDUAL_RE = re.compile(r"(残余风险|Residual|residual risk)", re.I)
+LENSES_RE = re.compile(r"(镜头清单|lens list|Lens set|镜头集|镜头（构角）|镜头集（构角）)", re.I)
+# A fix entry: a table row or bullet that names a finding AND says it was fixed.
+# Deliberately broad; the empty-round line itself never matches (it carries no F-id).
+FIX_RE = re.compile(r"^[^\n]*\bF[-_]?\d+\b[^\n]*(?:修|fix|reverted|回退|→)", re.I | re.M)
+FIX_RE_ALT = re.compile(r"^[^\n]*(?:修复台账|\*\*Fix|修法[:：]|\| *修)[^\n]*$", re.M)
 
 
 def first_gate_line(text: str):
@@ -76,6 +103,9 @@ def first_gate_line(text: str):
 
 def check_archive(piece: str, text: str) -> tuple[list, list]:
     errors, warnings = [], []
+
+    if piece == "verify":
+        return _check_verify(text, errors, warnings)
 
     m = first_gate_line(text)
     if not m:
@@ -203,6 +233,69 @@ def _check_need(text: str, errors: list, warnings: list) -> tuple[list, list]:
     return errors, warnings
 
 
+def _check_verify(text: str, errors: list, warnings: list) -> tuple[list, list]:
+    """verify piece (RFC-002 B4, the sixth habit = the release gate): the archive
+    is a RELEASE REPORT. Structure checked (multipass-verify §七):
+      1. VERIFY-GATE line: PASS (audit ran) | SKIP(reason) (not release-grade work)
+      2. on PASS: lens list, round ledger, EMPTY-ROUND PROOF, residual risks, verdict
+      3. the empty-round proof must come AFTER the last fix entry — 'one full empty
+         round after the last fix' is the only accepted convergence evidence
+    Gate prefix: the gate line is VERIFY-GATE, so check_archive's prefix match is
+    bypassed by returning early here (we never reach the GATE_RE branch)."""
+    lines = text.strip().splitlines()
+    m = VERIFY_GATE_RE.match(lines[0]) if lines else None
+    if not m:
+        errors.append("M1: first line must be 'VERIFY-GATE: PASS' or "
+                      "'VERIFY-GATE: SKIP(reason)'")
+        return errors, warnings
+    verdict = m.group(1)
+    if verdict == "SKIP":
+        if not (m.group(2) and m.group(2).strip("()")):
+            warnings.append("M1: SKIP without a reason string")
+        if VERDICT_RE.search(text):
+            warnings.append("M2: verdict present on a SKIP gate (no audit ran)")
+        return errors, warnings
+
+    # structural sections
+    if not LENSES_RE.search(text):
+        errors.append("M2: no lens list found (镜头清单 / Lens set)")
+    if not RESIDUAL_RE.search(text):
+        errors.append("M2: no residual-risk section (残余风险 / Residual) — "
+                      "silent swallowing of known gaps is forbidden")
+    vd = VERDICT_RE.search(text)
+    if not vd:
+        errors.append("M3: no release verdict (可放行 / 附条件放行 / 不放行)")
+
+    # empty-round proof after the last fix: any fix-shaped line (names a finding
+    # id AND a fix word, or a fix-ledger heading) resets the count; the empty
+    # round must be declared below the LAST such line. Lines INSIDE the
+    # residual-risk section are retrospective (R-6: "F1→F3 was whack-a-mole") and
+    # are NOT fix actions — but only that section (up to the next heading);
+    # a round ledger placed after it is still a ledger.
+    def _section_end(start: int) -> int:
+        nxt = re.search(r"^#{1,6}\s", text[start:], re.M)
+        return start + nxt.start() if nxt else len(text)
+
+    excluded = []
+    for rm in RESIDUAL_RE.finditer(text):
+        line_start = text.rfind("\n", 0, rm.start()) + 1
+        excluded.append((line_start, _section_end(rm.end())))
+    fix_positions = [mm.end() for rx in (FIX_RE, FIX_RE_ALT)
+                     for mm in rx.finditer(text)
+                     if not any(a <= mm.start() < b for a, b in excluded)]
+    last_fix = max(fix_positions) if fix_positions else 0
+    empties = [mm.start() for mm in EMPTY_ROUND_RE.finditer(text)
+               if not NEGATED_EMPTY_RE.search(mm.group(0))]
+    if not empties:
+        errors.append("M3: no EMPTY ROUND proof — convergence is only proven by one "
+                      "full zero-finding round, written down")
+    elif not any(e > last_fix for e in empties):
+        errors.append("M3: the empty-round proof precedes the last fix entry — "
+                      "every fix resets the convergence count; need a fresh empty "
+                      "round AFTER it")
+    return errors, warnings
+
+
 def read_piece_text(path: str) -> tuple[str, str]:
     """Resolve read archive (dir with ledger.md, or single file) -> (name, text)."""
     if os.path.isdir(path):
@@ -226,10 +319,11 @@ def read_piece_text(path: str) -> tuple[str, str]:
 def main() -> int:
     ap = argparse.ArgumentParser(description=__doc__,
                                  formatter_class=argparse.RawDescriptionHelpFormatter)
-    ap.add_argument("piece", choices=["write", "read", "search", "need", "deliberation"],
+    ap.add_argument("piece", choices=["write", "read", "search", "need", "verify", "deliberation"],
                     help="mechanism piece")
     ap.add_argument("archive", help="process archive: drafts file (write) or "
-                                    "ledger file/dir (read/search/need)")
+                                    "ledger file/dir (read/search/need) or release "
+                                    "report (verify)")
     ap.add_argument("--json", action="store_true", dest="as_json")
     args = ap.parse_args()
 

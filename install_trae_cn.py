@@ -40,6 +40,13 @@ SKILL_FILES = [
     ("_skills/cursor-agent-team-workflow", ".trae/skills/cursor-agent-team-workflow"),
     ("_skills/cursor-agent-team-writes", ".trae/skills/cursor-agent-team-writes"),
     ("_skills/cursor-agent-team-closing", ".trae/skills/cursor-agent-team-closing"),
+    # discipline layer (RFC-002 "picture C": standalone entry + mechanism in the masks), v0.32.0
+    ("_skills/cursor-agent-team-need", ".trae/skills/cursor-agent-team-need"),
+    ("_skills/cursor-agent-team-read", ".trae/skills/cursor-agent-team-read"),
+    ("_skills/cursor-agent-team-search", ".trae/skills/cursor-agent-team-search"),
+    ("_skills/cursor-agent-team-think", ".trae/skills/cursor-agent-team-think"),
+    ("_skills/cursor-agent-team-write", ".trae/skills/cursor-agent-team-write"),
+    ("_skills/cursor-agent-team-verify", ".trae/skills/cursor-agent-team-verify"),
     ("_skills/cursor-agent-team-doctor", ".trae/skills/cursor-agent-team-doctor"),
     ("_skills/cursor-agent-team-dispatch", ".trae/skills/cursor-agent-team-dispatch"),
 ]

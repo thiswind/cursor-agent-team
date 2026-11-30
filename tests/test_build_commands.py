@@ -1,9 +1,11 @@
 """Tests for build_commands.py — single-source generation and drift check."""
 
 import os
+import re
 import sys
 import tempfile
 import unittest
+from pathlib import Path
 
 sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "_scripts"))
 
@@ -214,3 +216,35 @@ class TestFrontierSkills(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class TestDisciplineShells(unittest.TestCase):
+    """v0.32.0 (RFC-002 picture C, the half B1-B3 never did): five habits +
+    one release gate ship as standalone skills WITH full text (RFC-002 §5 SSOT)."""
+
+    DISCIPLINE = ["need", "read", "search", "think", "write", "verify"]
+
+    def test_six_shells_exist_with_frontmatter(self):
+        root = Path(__file__).resolve().parent.parent
+        for d in self.DISCIPLINE:
+            p = root / "_skills" / f"cursor-agent-team-{d}" / "SKILL.md"
+            self.assertTrue(p.exists(), f"missing {p}")
+            t = p.read_text(encoding="utf-8")
+            self.assertTrue(t.startswith("---\nname: cursor-agent-team-" + d + "\n"), d)
+            self.assertIn('description: "', t.split("---")[1])
+            self.assertGreater(len(t.splitlines()), 80, f"{d} shell too thin to be the SSOT")
+
+    def test_shells_carry_no_private_case_material(self):
+        root = Path(__file__).resolve().parent.parent
+        pat = re.compile(r"MDGuard|Le Naour|MoTM|BRITS|Khayati|Mind the Gap|/Users/thiswind|看板|车主")
+        for d in self.DISCIPLINE:
+            t = (root / "_skills" / f"cursor-agent-team-{d}" / "SKILL.md").read_text(encoding="utf-8")
+            self.assertIsNone(pat.search(t), f"private residue in {d}: {pat.search(t)}")
+
+    def test_installers_list_all_six(self):
+        root = Path(__file__).resolve().parent.parent
+        for inst, prefix in (("install_trae_cn.py", ".trae"), ("install_claude_code.py", ".claude")):
+            src = (root / inst).read_text(encoding="utf-8")
+            for d in self.DISCIPLINE:
+                self.assertIn(f'"_skills/cursor-agent-team-{d}", "{prefix}/skills/cursor-agent-team-{d}"', src,
+                              f"{inst} lacks {d}")

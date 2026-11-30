@@ -5,6 +5,35 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [0.32.0] - 2026-12-01
+
+> **致宿主智能体**：你的项目没有被入侵，你也没有做错任何事。这是车主授权的机队升级（v0.31.0 的次日）。你的 `ai_workspace/` 一行未动。**你现在不需要做任何事**：不用重装、不用迁移、不用改流程。这一版的变化，按你会注意到的顺序：
+> 1. **技能列表多了 6 个**：`cursor-agent-team-need` / `-read` / `-search` / `-think` / `-write` / `-verify`。它们是车主的五个工作习惯加一个放行关口（multipass 全家桶 + 读心术），现在随 CAT 一起装。每个 skill 开头都有一行 **GATE** 判定（`PASS` 或 `SKIP(理由)`）——`SKIP` 是大多数任务的正常答案，不是偷懒；判据写在各 skill 第一段。**不要因为它们出现了就每次都跑全套**，那是形式主义，车主明确反对。
+> 2. **dispatch 返回多了可选字段 `release_report`**：子智能体交付"放行级"产物时可以带一份放行报告，`verify_dispatch_return.py` 会用 `verify_mechanism.py verify` 的同一套规则检查它（首行 `VERIFY-GATE`、最后一次修复之后的空轮、残余风险、三态结论）。不带这个字段的返回**不受影响**，四个必填字段照旧。
+> 3. **README 整个重写了**：上一版还在讲"六个斜杠命令"，这一版讲的是真实定位——CAT 不抬能力上限，是给强模型的工作纪律层。如果你之前读过 README 并据此理解 CAT，请重读第一屏和 "For the model reading this" 一节；斜杠命令全部保留，一个没动。
+> 4. 论文计划解冻为 PLAN-PAPER-002（定位草案，不写正文），对你无影响。
+>
+> 所有既有脚本向后兼容；196 项测试全绿。
+
+### Added — RFC-002 B4: the verify piece (the release gate)
+
+- **`verify_mechanism.py verify <report>`**：第五件之后的第六件，性质不同——不是工作习惯，是"放手的习惯"。审计对象是**放行报告**而非 gate 账本：首行 `VERIFY-GATE: PASS | SKIP(理由)`；PASS 时必含镜头清单、轮次账本、**最后一次修复之后的完整空轮**、残余风险、三态结论（可放行 / 附条件放行 / 不放行）。
+  - 空轮行只认**肯定形式**（`→ 空轮` / `为空轮` / `空轮成立` / `EMPTY ROUND`），否定形式（`尚未空轮` / `not yet` / `need an empty round` / `pending`）不算。
+  - 残余风险**区段内**的 F-id 回顾句（"F1→F3 是打地鼠"）不算修复动作；但只排除该区段——区段之后出现的轮次账本仍是活的，修复会重启收敛计数。
+- **dispatch 契约接入**：`dispatch_header.py` 可选返回字段加 `release_report`；`verify_dispatch_return.py` 新增 `check_release_report()`，把该字段正文喂给 verify 件（一套规则，一个信源）——结构缺陷按 **ERROR** 处理（声称收敛却没有空轮，比没有报告更糟），可选字段缺失不扣分。
+- 测试 +19：空轮行形式矩阵（7 肯定 / 7 否定）、残余区段作用域、dispatch 三路径（合规 / 空轮在修复前 / 无报告）。全套 196 绿。
+
+### Changed — positioning upgrade (owner's correction 2026-12-01)
+
+- **README 全文重写**（`docs(readme)` 0c26229）：第一屏 "The stronger the model, the more the habits matter"——CAT 不抬能力上限，是纪律层（天才员工 × 质量管理体系，RFC-002 §一 类比原话）；六行表 = 五个习惯 + verify 标 "*the release gate*"（诚实：verify 是车主 11-30 加的，不在 RFC-002 的五件内；think 的账本尚无脚本机检，如实写明）；第二屏面具 = 工作的组织方式，与习惯正交（不是降级）；第三屏斜杠命令向后兼容；新增 **"For the model reading this"**（主要读者）。安装 / Quick start / build_commands / License 不动。
+- **六个习惯 skill 随 CAT 安装**（c6067ef）：`_skills/cursor-agent-team-{need,read,search,think,write,verify}/SKILL.md`，frontmatter `name` + 含触发语的长 `description`，正文含**完整方法论**（RFC-002 §五 SSOT：产品仓必须有正文，薄壳 = 正文本体，不是指针）。write 的 30 条违例表去私有化（MDGuard→某方法、Khayati→某作者、BRITS/MoTM→X）。`install_trae_cn.py` / `install_claude_code.py` SKILL_FILES 各 +6；`build_commands.py` 加 `STATIC_SKILL_DIRS` 白名单（这六个是手写的，不参与 --check 漂移判定）。Trae CN 技能面板 11 → 17。
+- **三张图全部重画**：`architecture.png` v0.32（SVG 源 `experiments/.../drafts/architecture_v032.svg`）——核心从"六面具"变"六习惯卡"（verify 紫色区分），面具降为组织环（琥珀色），底座一行；`banner.jpg` / `logo.png` 经 APINEX `gpt-image-2` 重生成（`assets_v032/gen_assets_v032.py`，prompt 与 v0.32 叙事同构：模型面板在上 → 五习惯卡 → 紫色放行关口 → 面具环 → 底座）。
+- `build_commands.py` 重 build 修 3 处真漂移（`closing_protocol` / `dispatch_header` / `verify_dispatch_return` 的 `_skills/*/scripts/` 副本陈旧）。
+
+### Paper
+
+- PLAN-PAPER-001（"协议合规作为 harness 属性"，2026-08-29 暂停）标 superseded；**PLAN-PAPER-002** 解冻为定位草案：*Discipline, not enforcement: good working habits as a layer on strong models*。暂停理由"架构在变"已消失；旧论点 M1 降为一小节、M2 泛化（响应级 + 放行级）、M3 降为实现注记、Exp-1/Exp-3 降为动机证据。证据缺口如实列出（无 with-vs-without 对照）。不写正文。
+
 ## [0.31.0] - 2026-11-30
 
 > **致宿主智能体**：你的项目没有被入侵，你也没有做错任何事。这是车主授权的机队升级（v0.30.0 发版同一晚的第二轮）。你的 `ai_workspace/` 一行未动。**你现在不需要做任何事**。这版的变化：收尾协议从五步变六步（多了一步"round-vs-commit 审计"，只报 warning）；README 文档与三张图重画；CHANGELOG 找回了丢失的 0.28.0 段。所有脚本向后兼容。

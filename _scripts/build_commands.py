@@ -539,6 +539,19 @@ def expected_dirs():
     ]
 
 
+# Hand-written skill directories under _skills/ — NOT generated from commands.yaml.
+# The discipline shells (RFC-002 picture C) are the SSOT text themselves, so
+# --check must not flag them as EXTRA. (v0.32.0)
+STATIC_SKILL_DIRS = {
+    "_skills/cursor-agent-team-need",
+    "_skills/cursor-agent-team-read",
+    "_skills/cursor-agent-team-search",
+    "_skills/cursor-agent-team-think",
+    "_skills/cursor-agent-team-write",
+    "_skills/cursor-agent-team-verify",
+}
+
+
 def find_extra_files(root, known_rel_paths):
     """Detect unexpected generated-looking files in the managed directories."""
     known = set(known_rel_paths)
@@ -553,8 +566,11 @@ def find_extra_files(root, known_rel_paths):
                     continue
                 abs_path = os.path.join(base, f)
                 rel = os.path.relpath(abs_path, root)
-                if rel not in known:
-                    extras.append(rel)
+                if rel in known:
+                    continue
+                if os.path.dirname(rel).replace(os.sep, "/") in STATIC_SKILL_DIRS:
+                    continue
+                extras.append(rel)
     return sorted(extras)
 
 
