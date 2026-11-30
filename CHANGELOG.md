@@ -5,6 +5,19 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [0.29.1] - 2026-11-30
+
+### Fixed
+
+- **话题树校验器 R2 对「略」字误伤**（看板 11-30 收割）：`ELLIPSIS_PATTERNS` 原含裸单字 `略`，导致「策略组」「战略」「忽略」等正常词汇触发 `R2 violation`，官方对策曾是"话题树文本避开这类词"。现改为三类匹配并集：① 独立成词的「略」（前后均非 CJK）；② 省略性搭配枚举（此处略/下略/从略/略去/余略/后略/内容略/同上略/暂略/步略/括号包裹；刻意**不含**双义动词「略过」）；③ 原有独立标记（`...`/`…`/`省略(?!号)`/`omit`/`omitted`/`abbreviated`，其中 `省略` 改正则以放行「省略号」一词）。实测 18 个正常词零误伤、25 个截断标记零漏检；AGENTS-GUIDE 已知坑条目同步改写。新增 `_scripts/tests/test_validate_topic_tree_r2.py`（9 用例，R2 此前零测试覆盖）。
+- **cat-handoff-init（本机 skill，非产品件）**：SKILL.md §2.2 与 `references/install-flow.md` 仍引用 v0.29.0 已退役的 `install_trae_solo.py`（脚本 `install_cat.sh` 本身已正确调用 `install_trae_cn.py`）；§2.1 权威源版本号停在 v0.28.0；§1 "ai_workspace 是 gitignore 的" 为 v0.24 白名单前的旧事实。均已订正。
+
+### Harvested（看板反馈台账 2026-11-30 收割）
+
+- FR-0022（「 2」残留）→ 已修复（SOP 层）。归因修正：安装器 `copy2` 原地覆盖不产生「 2」；其为 iCloud/APFS 冲突副本，安装器对非 owned 文件跳过不清理属保护宿主文件的设计。
+- FR-0023（tag 覆盖活话题树）→ 已采纳（SOP 层：checkout 前备份）。诉求②"ai_workspace 永不进产品仓跟踪"**不采纳**（车主裁定 2026-11-30）：默认进仓保持不变——v0.24 白名单设计让 plain-dir 宿主新装即得种子且状态层默认入库；个别任务需要排除时由该宿主根 `.gitignore` 自行处理（根 .gitignore 覆盖嵌套文件，v0.24 头注释已有此语义）。
+- FR-0024（experiments 误植）→ 部分采纳（SOP 层已修 + 全机清零）。诉求①：车间自用树含 experiments/ 是有意设计，隔离契约 = 发布流程排除清单，AGENTS.md 已补说明。
+
 ## [0.29.0] - 2026-11-09
 
 ### BREAKING — Host主线切换：Trae CN 升一等公民（PLAN-TRAE-CN-001）

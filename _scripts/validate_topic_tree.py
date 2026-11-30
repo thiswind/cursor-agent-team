@@ -68,8 +68,26 @@ VALID_STATES = {
     "in_progress", "completed", "closed", "pending", "paused", "active"
 }
 
-# Prohibited ellipsis markers
-ELLIPSIS_PATTERNS = ["省略", "...", "…", "以上省略", "略", "omit", "omitted", "abbreviated"]
+# Prohibited ellipsis markers (R2).
+# Literal markers kept as-is; the bare CJK character "略" used to be a literal
+# too, which false-positived on ordinary words (策略/战略/方略/忽略...). It is
+# now matched only when it stands alone (no CJK on either side) or inside a
+# known omission phrase. See check_r2_no_ellipsis and tests.
+ELLIPSIS_PATTERNS = ["...", "…", "omit", "omitted", "abbreviated"]
+_CJK = "\u3400-\u4dbf\u4e00-\u9fff\uf900-\ufaff"
+ELLIPSIS_PHRASES = [
+    "此处略", "下略", "从略", "略去", "余略", "后略", "内容略",
+    "同上略", "暂略", "（略）", "(略)", "【略】", "[略]",
+]
+# Not included on purpose: "略过" — ordinary verb ("跳过第三步") far more often
+# than a truncation marker; flagging it would reintroduce the false-positive class.
+ELLIPSIS_REGEXES = [
+    # "省略" as a truncation marker, but not inside the ordinary word "省略号".
+    re.compile(r"省略(?!号)"),
+    # "第3-5步略" style: 略 ends the clause. "第三步略过" must pass.
+    re.compile(rf"步略(?![{_CJK}])"),
+]
+_STANDALONE_LUE = re.compile(rf"(?<![{_CJK}])略(?![{_CJK}])")
 
 # Default paths (relative to script location)
 SCRIPT_DIR = Path(__file__).parent
@@ -138,20 +156,31 @@ def check_r1_id_preservation(old_content: str, new_content: str) -> list:
 def check_r2_no_ellipsis(content: str) -> list:
     """
     R2: Prohibit using "omit"/"..." markers to simplify history
-    
+
+    Three matchers, any hit is a violation:
+      1. ELLIPSIS_PATTERNS / ELLIPSIS_REGEXES - literal markers ("...", "…", "omit"...,
+         省略 except inside the word 省略号)
+      2. ELLIPSIS_PHRASES   - omission phrases built around 略 (此处略/下略/从略/步略...)
+      3. standalone 略      - 略 with no CJK character on either side, so that
+                              ordinary words containing it (策略/战略/忽略) pass.
+
     Returns:
         list: Error messages (empty if passed)
     """
     errors = []
-    
-    for pattern in ELLIPSIS_PATTERNS:
-        if pattern in content:
-            # Locate the position (line number)
-            for i, line in enumerate(content.split("\n"), 1):
-                if pattern in line:
-                    errors.append(f"R2 violation: Found prohibited marker '{pattern}' at line {i}")
-                    break
-    
+    lines = content.split("\n")
+
+    matchers = [(p, (lambda line, p=p: p in line)) for p in ELLIPSIS_PATTERNS]
+    matchers += [(f"phrase '{p}'", (lambda line, p=p: p in line)) for p in ELLIPSIS_PHRASES]
+    matchers += [(r.pattern, r.search) for r in ELLIPSIS_REGEXES]
+    matchers.append(("standalone 略", _STANDALONE_LUE.search))
+
+    for label, matches in matchers:
+        for i, line in enumerate(lines, 1):
+            if matches(line):
+                errors.append(f"R2 violation: Found prohibited marker '{label}' at line {i}")
+                break
+
     return errors
 
 
