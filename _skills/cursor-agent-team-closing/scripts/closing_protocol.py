@@ -125,8 +125,61 @@ def step_commit(args):
     return ok, info
 
 
+# Product paths whose change without a topic-tree round is a state gap.
+# plans/ and notes/ are excluded on purpose: checkbox ticks and note appends
+# are legitimate light-weight state writes that need no round of their own.
+PRODUCT_PATHS = ("_scripts/", "_trae_cn/", "_cursor/", "_claude/",
+                 "SUBAGENT-DISPATCH.md", "AGENTS-GUIDE.md")
+
+
+def audit_round_vs_commits(since: str = "12 hours ago") -> tuple[bool, list]:
+    """Step 6 (RFC-002 follow-up, 2026-11-30): commits that touched product
+    paths but produced no new topic-tree round are a state gap — the 11-09
+    migration session shipped v0.26–v0.29 with zero rounds (13-day gap).
+    Warning-level: the closing session decides, the script only surfaces it."""
+    import re
+    host = PRODUCT.parent
+    def git(*a):
+        r = subprocess.run(["git", *a], capture_output=True, text=True, cwd=str(host))
+        return r.returncode, r.stdout.strip()
+    rc, log = git("log", "--since", since, "--format=%H", "--",
+                  str(PRODUCT.relative_to(host)))
+    if rc or not log:
+        return True, "no product commits in window"
+    shas = log.split()
+    product_shas = []
+    for sha in shas:
+        _, files = git("show", "--format=", "--name-only", sha)
+        rel = [f.replace(str(PRODUCT.relative_to(host)) + "/", "", 1)
+               for f in files.split() if f.startswith(str(PRODUCT.relative_to(host)))]
+        if any(p.startswith(PRODUCT_PATHS) or
+               (p.count("/") == 0 and p.endswith(".md")) for p in rel):
+            product_shas.append(sha)
+    if not product_shas:
+        return True, "no product-path commits in window"
+    tree = WORKSPACE / "discussion_topics.md"
+    first = product_shas[-1]
+    _, old_tree = git("show", f"{first}^:{tree.relative_to(host)}")
+    def rounds(t):
+        return set(re.findall(r"^- round_(\w+)", t, re.M))
+    new_r = rounds(tree.read_text(encoding="utf-8") if tree.exists() else "")
+    old_r = rounds(old_tree) if old_tree else set()
+    added = new_r - old_r
+    if added:
+        return True, f"{len(product_shas)} product commits, rounds added: {sorted(added)[:3]}"
+    return True, [f"WARNING: {len(product_shas)} product commits since {since} "
+                  f"({product_shas[0][:7]}..{product_shas[-1][:7]}) but NO new "
+                  f"topic-tree round — the 11-09 gap pattern. Land a round or "
+                  f"decide explicitly why not."]
+
+
+def step_round_audit(args):
+    ok, info = audit_round_vs_commits(args.audit_since)
+    return ok, info
+
+
 def main() -> int:
-    p = argparse.ArgumentParser(description="One-command session wrap-up (five steps)")
+    p = argparse.ArgumentParser(description="One-command session wrap-up (six steps)")
     p.add_argument("--tree-file", help="new topic-tree content file to land via validator")
     p.add_argument("--force", action="store_true", help="pass --force to the topic-tree update")
     p.add_argument("--verify-file", help="response file to verify (with --stamp)")
@@ -137,14 +190,17 @@ def main() -> int:
     p.add_argument("--snapshot-title", help="title for a handoff snapshot note")
     p.add_argument("--commit-msg", help="commit message for step 5")
     p.add_argument("--no-commit", action="store_true", help="skip step 5")
+    p.add_argument("--audit-since", default="12 hours ago",
+                   help="window for the round-vs-commit audit (step 6)")
     args = p.parse_args()
 
     steps = [
-        ("1/5 topic-tree", lambda: step_tree(args)),
-        ("2/5 verify", lambda: step_verify(args)),
-        ("3/5 note", lambda: step_note(args)),
-        ("4/5 snapshot", lambda: step_snapshot(args)),
-        ("5/5 commit", lambda: step_commit(args)),
+        ("1/6 topic-tree", lambda: step_tree(args)),
+        ("2/6 verify", lambda: step_verify(args)),
+        ("3/6 note", lambda: step_note(args)),
+        ("4/6 snapshot", lambda: step_snapshot(args)),
+        ("5/6 commit", lambda: step_commit(args)),
+        ("6/6 round-audit", lambda: step_round_audit(args)),
     ]
     report = {}
     for name, fn in steps:

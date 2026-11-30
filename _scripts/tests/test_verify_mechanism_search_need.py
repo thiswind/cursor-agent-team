@@ -12,6 +12,8 @@ import subprocess
 import sys
 import tempfile
 
+import pytest
+
 HERE = os.path.dirname(os.path.abspath(__file__))
 SCRIPT = os.path.join(os.path.dirname(HERE), "verify_mechanism.py")
 
@@ -160,3 +162,139 @@ def test_second_gate_line_invalid():
     d = run("search", "SEARCH-GATE: PASS\nSEARCH-GATE: SKIP(x)\n"
                       "[轮1·K1] a\n[轮2·K1] b\nCONVERGED: R2\n")
     assert not d["valid"] and any("extra gate line" in e for e in errs(d))
+
+
+# ---------------- verify piece (B4, the release gate) ----------------
+
+def _vr(text):
+    return run("verify", text)
+
+
+def test_verify_skip_ok():
+    d = _vr("VERIFY-GATE: SKIP(daily small change, not a gate-grade deliverable)\n")
+    assert d["valid"], errs(d)
+
+
+def test_verify_pass_full_structure_valid():
+    d = _vr("VERIFY-GATE: PASS\n## 镜头清单\nL1 L2\n## R1\n发现 F1 表头错位\n"
+            "修法：改回\n## R2 为空轮\n## 残余风险\nR-1 x\n可放行\n")
+    assert d["valid"], errs(d)
+
+
+def test_verify_empty_round_after_last_fix_required():
+    # The core rule: a fix resets the count; an empty round BEFORE the fix is void.
+    d = _vr("VERIFY-GATE: PASS\n## 镜头清单\nL1\n## R1 为空轮\n发现 F1 x\n修法：y\n"
+            "## 残余风险\n无\n可放行\n")
+    assert not d["valid"]
+    assert any("precedes the last fix" in e for e in errs(d))
+
+
+def test_verify_residual_section_is_retrospective_not_a_fix():
+    # R-6 style "F1→F3 was whack-a-mole" after an empty round must not void it.
+    d = _vr("VERIFY-GATE: PASS\n## 镜头清单\nL1\n## R1 发现 F1 x，修了\n## 残余风险\n"
+            "R-1: F1 修复是打地鼠\n## R2 为空轮\n可放行\n")
+    assert d["valid"], errs(d)
+
+
+def test_verify_fix_after_residual_section_still_counts():
+    # Only the residual SECTION is retrospective; a round ledger below it is live.
+    d = _vr("VERIFY-GATE: PASS\n## 镜头清单\nL1\n## R1 发现 F1 x，修了\n## 残余风险\n"
+            "R-1: F1 修复是打地鼠\n## R2 为空轮\n## R3 发现 F2 y 修了\n可放行\n")
+    assert not d["valid"]
+    assert any("precedes the last fix" in e for e in errs(d))
+
+
+def test_verify_missing_sections():
+    d = _vr("VERIFY-GATE: PASS\n## 镜头清单\nL1\n## R1 为空轮\n")
+    assert not d["valid"]
+    joined = " ".join(errs(d))
+    assert "residual" in joined and "verdict" in joined
+
+
+def test_verify_no_empty_round_invalid():
+    d = _vr("VERIFY-GATE: PASS\n## 镜头清单\nL1\n## R1 发现 F1 修了\n"
+            "## 残余风险\n无\n可放行\n")
+    assert not d["valid"]
+    assert any("EMPTY ROUND" in e for e in errs(d))
+
+
+def test_verify_wrong_gate_prefix():
+    d = _vr("SEARCH-GATE: PASS\n## 镜头清单\nL1\n## R1 为空轮\n## 残余风险\n无\n可放行\n")
+    assert not d["valid"]
+
+
+# ---------------- empty-round line forms (B4) ----------------
+
+@pytest.mark.parametrize("line", [
+    "[轮3·V1] all lenses zero new findings -> 空轮",
+    "[轮3·V1] all lenses zero new findings → 空轮",
+    "R3 为空轮（全镜头零新发现）",
+    "R3 — 空轮成立",
+    "R3: EMPTY ROUND (all lenses, zero new findings)",
+    "R3 — EMPTY ROUND — all lenses zero new",
+    "R3 was an empty round",
+])
+def test_verify_empty_round_affirmations(line):
+    d = _vr("VERIFY-GATE: PASS\n## 镜头清单\nL1\n## R1 发现 F1 x 修了\n## 残余风险\n无\n"
+            f"{line}\n可放行\n")
+    assert d["valid"], (line, errs(d))
+
+
+@pytest.mark.parametrize("line", [
+    "R3 尚未空轮，继续",
+    "[轮3·V1] 未空轮",
+    "R3 is not yet an empty round",
+    "R3 was never an empty round",
+    "R3 空轮不成立",
+    "we need an empty round before release",
+    "empty round pending",
+])
+def test_verify_empty_round_negations_do_not_count(line):
+    d = _vr("VERIFY-GATE: PASS\n## 镜头清单\nL1\n## R1 发现 F1 x 修了\n## 残余风险\n无\n"
+            f"{line}\n可放行\n")
+    assert not d["valid"], (line, errs(d))
+    assert any("EMPTY ROUND" in e for e in errs(d)), (line, errs(d))
+
+
+# ---------------- dispatch side: release_report field (B4) ----------------
+
+VDR = os.path.join(os.path.dirname(HERE), "verify_dispatch_return.py")
+
+
+def _vdr(tmp_path, name, text, agent="smoke"):
+    p = tmp_path / name
+    p.write_text(text, encoding="utf-8")
+    return subprocess.run([sys.executable, VDR, "--file", str(p), "--agent", agent,
+                           "--no-strike"], capture_output=True, text=True)
+
+
+GOOD_REPORT = ("release_report:\nVERIFY-GATE: PASS\n## 镜头清单\nL1\n## R1 发现 F1 x 修了\n"
+               "## 残余风险\nR-1 x\n## R2 为空轮\n可放行\n")
+BAD_REPORT = GOOD_REPORT.replace("## R2 为空轮\n", "## R2 为空轮\n发现 F2 y 修了\n")
+FIELDS_OK = ("summary: done\nfiles_changed: a.py\n"
+             "verification: python3 -B _scripts/verify_mechanism.py verify r.md -> exit 0\n"
+             "leftovers: none\n")
+
+
+def test_dispatch_release_report_valid(tmp_path):
+    r = _vdr(tmp_path, "good.md", FIELDS_OK + GOOD_REPORT)
+    assert r.returncode == 0, r.stdout
+    assert "COMPLIANT" in r.stdout
+
+
+def test_dispatch_release_report_stale_empty_round_rejected(tmp_path):
+    r = _vdr(tmp_path, "bad.md", FIELDS_OK + BAD_REPORT)
+    assert r.returncode == 1, r.stdout
+    assert "ERROR release_report" in r.stdout and "precedes the last fix" in r.stdout
+
+
+def test_dispatch_without_release_report_still_compliant(tmp_path):
+    r = _vdr(tmp_path, "none.md", FIELDS_OK)
+    assert r.returncode == 0, r.stdout
+    assert "COMPLIANT" in r.stdout
+
+
+def test_dispatch_release_report_report_last_field(tmp_path):
+    # release_report is the LAST field: the body runs to end of text.
+    r = _vdr(tmp_path, "last.md", FIELDS_OK + GOOD_REPORT)
+    assert r.returncode == 0, r.stdout

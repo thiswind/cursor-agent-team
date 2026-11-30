@@ -39,6 +39,13 @@ SKILL_DIRS = [
     ("_skills/cursor-agent-team-spec_translator", ".claude/skills/cursor-agent-team-spec_translator"),
     ("_skills/cursor-agent-team-writer", ".claude/skills/cursor-agent-team-writer"),
     ("_skills/cursor-agent-team-workflow", ".claude/skills/cursor-agent-team-workflow"),
+    # discipline layer (RFC-002 "picture C"), v0.32.0
+    ("_skills/cursor-agent-team-need", ".claude/skills/cursor-agent-team-need"),
+    ("_skills/cursor-agent-team-read", ".claude/skills/cursor-agent-team-read"),
+    ("_skills/cursor-agent-team-search", ".claude/skills/cursor-agent-team-search"),
+    ("_skills/cursor-agent-team-think", ".claude/skills/cursor-agent-team-think"),
+    ("_skills/cursor-agent-team-write", ".claude/skills/cursor-agent-team-write"),
+    ("_skills/cursor-agent-team-verify", ".claude/skills/cursor-agent-team-verify"),
 ]
 
 
