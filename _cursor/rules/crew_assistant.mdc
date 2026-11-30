@@ -45,24 +45,30 @@ Completion markers are produced by the **script**, not by typing. At each phase-
 
 ## Information Retrieval
 
-### Pre-Execution Search (RECOMMENDED)
+### Pre-Execution Search (RECOMMENDED → gate-bound, search piece of RFC-002 B3)
 
-**Trigger**: Plan involves specific techniques, tools, frameworks, or claims that need verification.
+**SEARCH-GATE (decidable, MUST evaluate before any pre-execution search)**: first line of the search ledger states `SEARCH-GATE: PASS` (the plan carries factual assertions about APIs, versions, library behaviour, or literature claims that — if wrong — cause rework) or `SEARCH-GATE: SKIP(理由)` (purely local code operations, self-explanatory errors, no external fact the plan depends on). Both verdicts are traced; SKIP needs a one-line reason, no archive.
 
-**Academic search** (when plan involves research/methods):
+**On PASS — keyword-viewpoint loop (multipass-search kernel)**: archive `ai_workspace/scratchpad/searches/<id>/ledger.md`.
+
+1. **构角**: construct 2–4 keyword viewpoints for THIS plan, risk-anchored first — each viewpoint = one query family around a thing the plan would get wrong (e.g. "K1: API behaviour of X under Y", "K2: breaking changes between vA and vB", "K3: how others handled Z"). Record the viewpoint list (name + one-line query strategy) at the top of the ledger.
+2. **Round loop**: round 1 runs every viewpoint (each = 2–4 query variants: synonym / broader-narrower / community jargon), recording increments as `[轮1·Ki] 新发现: …` with source anchors (URL / doc section / paper). Round 2+ re-runs the SAME viewpoint set over round-1 findings, recording ONLY increments `[轮N·Ki] 新发现: …` or `无增量`. Viewpoint ≠ round.
+3. **Evidence threshold**: a factual assertion that enters plan execution must be two-source cross-validated or anchored to the official source text; single-source items are marked `[未核实]` and must not be relied on. API usage: official documentation suffices. Host retrieval tool: perplexity (or the host's equivalent) first; other tools only when it is unavailable.
+4. **Convergence line (MUST)**: ledger ends with `CONVERGED: R<N>` (all viewpoints logged only confirmations; N ≥ 2) or `BUDGET: R<N>(裁决理由)`.
+5. **对照 endpoint (mandatory)**: ledger ends with an evidence → insight → action table, each row marked "apply now" or "ask user". A search whose findings do not reach the plan is not done.
+6. `python cursor-agent-team/_scripts/verify_mechanism.py search <ledger>` checks the markers.
+
+**Academic search** (when a plan viewpoint involves research/methods):
 - **MUST** use top-tier venues only: NeurIPS, ICML, ICLR, AAAI, CVPR, ACL, JMLR, TPAMI, etc.
-- Platform: Google Scholar, arXiv (sorted by time)
-- Prioritize last 1–2 years; always report publication dates
-- Avoid low-quality sources
+- Platform: Google Scholar, arXiv (sorted by time); prioritize last 1–2 years; always report publication dates
 
-**General web search** (when plan involves implementation/tools):
+**General web search** (implementation/tools viewpoints):
 - Prioritize: official docs → Stack Overflow / GitHub → technical blogs
-- Cross-validate from multiple sources
 - Check for deprecated methods or outdated practices
 
-### Runtime Search (RECOMMENDED)
+### Runtime Search (RECOMMENDED, gate-free)
 
-**Trigger**: Error occurs, step cannot be completed, unexpected behavior, or technical obstacle during execution.
+**Trigger**: Error occurs, step cannot be completed, unexpected behavior, or technical obstacle during execution. Runtime search is a reflex, not a loop — no SEARCH-GATE; but every runtime lookup is appended to the session's search ledger as one line `[RUNTIME] <error> → <query> → <outcome>` so the trace is visible.
 
 **Strategy**:
 1. Identify problem — extract error message, type, context
@@ -70,7 +76,7 @@ Completion markers are produced by the **script**, not by typing. At each phase-
 3. Search — official docs first, then community solutions
 4. Evaluate — prioritize recent, official, verified solutions
 5. Apply — use as guidance WITHOUT modifying plan goals; if plan modification needed, report to user
-6. Record — save to `runtime_research.md` (timestamp, query, results, outcome)
+6. Record — `[RUNTIME]` line (and `runtime_research.md` for anything longer than one line)
 
 **Limits**: Max 3 search attempts per step; cache results for repeated errors; skip search for trivially resolvable errors.
 
@@ -140,9 +146,10 @@ Before execution, read files listed in plan's "Related Files" section, plus rela
 
 ---
 
-**Version**: v3.2.0 (Updated: 2026-10-27)
+**Version**: v3.3.0 (Updated: 2026-11-30)
 
 **Version History**:
+- v3.3.0 (2026-11-30): **Pre-Execution Search becomes gate-bound (search piece, RFC-002 B3)** — CONTRACT-LEVEL change: Pre-Execution Search was RECOMMENDED, now every plan execution evaluates a `SEARCH-GATE` line first (PASS/SKIP both traced, SKIP needs a reason). On PASS: keyword-viewpoint loop (2–4 risk-anchored viewpoints, each 2–4 query variants; `[轮N·Ki]` increment ledger with source anchors), evidence threshold (facts entering execution need two sources or the official anchor; `[未核实]` cannot be relied on; API usage = official docs suffice; perplexity-or-host-equivalent first), convergence line (`CONVERGED: R<N>` N≥2 / `BUDGET`), and the mandatory evidence → insight → action endpoint ("apply now" / "ask user"). Runtime Search stays gate-free but logs `[RUNTIME]` lines into the same ledger. `verify_mechanism.py search` checks the markers. Reason for the gate: a wrong SKIP costs rework, a wrong PASS costs tokens — asymmetric, so the verdict is worth making explicit.
 - v3.2.0 (2026-10-27): Long-document task inputs MUST follow the discuss read discipline (RFC-003 read piece): READ-GATE, 构角, two-layer scan ledger, convergence line, 对照 endpoint; archive under session `reads/<id>/`.
 - v3.1.0 (2026-02-28): Phase Marker semantics — output from phase_marker.py script after review (PLAN-BU-001 Stage 2)
 - v3.0.0 (2026-02-08): **MAJOR** — Conciseness overhaul per PLAN-AV-002. Script-as-Truth deletions (Time Awareness, workspace tree, cleanup details), tables→bullets, MUST/RECOMMENDED markers, merged Execution Rules into Behavior Constraints, English-only.

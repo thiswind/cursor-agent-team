@@ -21,8 +21,34 @@ import sys
 from pathlib import Path
 
 FIELDS = ["summary", "files_changed", "verification", "leftovers"]
+OPTIONAL_FIELDS = ["questions"]   # headless needfinding bundle (RFC-002 B3)
+QUESTIONS_MAX = 5
 STRIKES_PATH = Path(__file__).resolve().parent.parent / "ai_workspace" / \
     "temp" / "dispatch_strikes.json"
+
+
+def check_questions(text: str) -> list:
+    """Optional `questions` field: each item must carry `default`; max 5 items.
+    Violations are warnings (do not count as a strike) — the bundle is an
+    add-on, not part of the four-field contract."""
+    m = re.search(r"^\s*\*?\*?questions\*?\*?\s*[:：]\s*(.*?)"
+                  r"(?=^\s*\*?\*?(?:summary|files_changed|verification|leftovers)"
+                  r"\*?\*?\s*[:：]|\Z)", text, re.IGNORECASE | re.M | re.S)
+    if not m:
+        return []
+    block = m.group(1)
+    warnings = []
+    # count items: "- " bullets or dict-ish "{gap_type" occurrences
+    items = re.findall(r"^\s*[-*]\s+(?=\{|\w+\s*:)", block, re.M) or \
+        re.findall(r"\{", block)
+    n = len(items)
+    if n > QUESTIONS_MAX:
+        warnings.append(f"questions: {n} items > max {QUESTIONS_MAX} — digest "
+                        "low-risk gaps yourself; surface only direction-steering ones")
+    if n and "default" not in block:
+        warnings.append("questions: an item lacks `default` — every item needs the "
+                        "abductive best guess so the caller can accept without answering")
+    return warnings
 
 
 def check_fields(text: str) -> dict:
@@ -94,6 +120,8 @@ def main() -> int:
 
     if compliant:
         print(f"COMPLIANT: {args.agent} — all four fields + verification evidence")
+        for w in check_questions(text):
+            print(f"  WARN {w}")
         if entry["count"] > 0:
             print(f"  (note: {args.agent} has {entry['count']} prior strike(s))")
         entry["history"].append({"ts": __import__("datetime").datetime.now()

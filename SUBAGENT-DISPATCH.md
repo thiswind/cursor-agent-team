@@ -26,6 +26,7 @@
 [Task] One-sentence goal + numbered steps + checkable acceptance criteria.
 
 [Output Contract] Return exactly: summary / files_changed / verification / leftovers.
+[Answer Protocol] ANSWER-PROTOCOL: batch — write the question bundle, continue on the certain parts; the caller reviews at the sync point.
 ```
 
 Notes from field use:
@@ -33,6 +34,25 @@ Notes from field use:
 - The `[Role]` block names the persona **file paths** (command def + rules), not a prose description — the sub-agent reads the real spec, which beats any summary the orchestrator could write.
 - "Read-only task: no file writes" in `[Context]` proved sufficient boundary language; all three sub-agents complied.
 - Output-contract field names should be literal `files_changed: none` for read-only work — honest negatives are part of the contract.
+
+### Optional 5th field: `questions` (headless needfinding, RFC-002 B3)
+
+A sub-agent has no AskUserQuestion. When the task is vague enough that guessing the wrong picture wastes the work (the discuss needfinding gate would be PASS), it does **not** block and does **not** guess silently — it emits a question bundle as the optional 5th return field:
+
+```
+questions:
+- {gap_type: unknown-known | unknown-unknown | known-unknown, question: <one sentence>, options: [<2-4 concrete choices>], default: <abductive best guess>, blocking: true|false}
+```
+
+Rules: **at most 5 items** (digest low-risk gaps yourself via `default`; surface only what steers direction) · **every item carries `default`** (the caller may accept it without answering) · `blocking: true` only when the main path cannot proceed without it. `verify_dispatch_return.py` warns on >5 items or a missing `default` (warning-level, no strike).
+
+**ANSWER-PROTOCOL** is set by the orchestrator in the dispatch header (`dispatch_header.py --answer-protocol`):
+
+| Protocol | Sub-agent behaviour | When |
+|---|---|---|
+| `batch` (default) | writes the bundle, continues on certain parts; caller reviews `questions` at the sync point and back-fills | parallel work — the common case; one sync buys error interception |
+| `auto` | caller pre-accepts every `default`; bundle is informational | low-stakes tasks, or caller has already decided |
+| `block` | writes the bundle and stops | sequential dispatch only, where someone will answer — never in a parallel group |
 
 ## 3. Mask Selection Table
 
