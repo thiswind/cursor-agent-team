@@ -1,181 +1,206 @@
 <p align="center">
-  <img src="logo.png" alt="cursor-agent-team logo" width="140">
+  <img src="logo-en.png" alt="CAT" width="140">
 </p>
 
-<h1 align="center">cursor-agent-team</h1>
+<h1 align="center">CAT</h1>
 
 <p align="center">
-  <b>Good habits for strong models.</b><br>
-  Five working habits, one release gate — every one machine-checked.
-</p>
-
-<p align="center">
-  <img src="banner.jpg" alt="cursor-agent-team — the frontier model at the top, a band of five habit cards (need, read, search, think, write), a violet release-gate band, a ring of six role masks, and a foundation bar" width="760">
+  <b>You set the campaign. The staff runs it.</b><br>
+  A working-discipline layer for strong models. Six habits loaded by default; every ledger is machine-checked.
 </p>
 
 <p align="center">
-  &nbsp; <b>Trae CN</b> · <b>Cursor</b> · <b>Claude Code</b>
+  <img src="banner-v3-en.svg" alt="CAT, a campaign map seen from above: one objective, staff overlays, elements in lanes" width="760">
 </p>
-
----
-
-## The stronger the model, the more the habits matter
-
-A frontier model already solves the hard part. It reasons, codes, remembers this
-conversation, uses tools — and CAT adds nothing to that ceiling. What a model
-does not bring with it is **the working discipline that makes work come out
-right**: hearing the need behind a request, reading a spec more than once,
-cross-checking a fact before relying on it, arguing a decision before taking it,
-rewriting until the edits stop, and not calling something done until a full pass
-finds nothing left to fix.
-
-That is what CAT is: a **discipline layer** a strong model puts on — not a
-harness, not an agent swarm, just habits with ledgers. The analogy is a talented
-employee who never had a quality-management system: the talent was never the
-problem; what was missing was the checklist, the review loop, the sign-off before
-release.
-
-The habits are not prompt promises. Each one starts with a **decidable gate**,
-keeps a **ledger while it runs**, ends with a **convergence line** — and
-`verify_mechanism.py` checks all three for every piece. "The agent should think
-carefully" cannot be verified. `THINK-GATE: PASS` followed by two rounds in which
-at least two roles argued, a declared empty round, and `CONVERGED: R3` can.
-
-| | Habit | What it changes | Gate | Checked by |
-|---|---|---|---|---|
-| 1 | **need** — hear the need behind the request | A request is often the shadow of a need. When guessing the wrong picture would waste the turn, exploration starts with reading the need: verbatim anchor → five signals → candidate pictures → a few questions, each with a default. | `NEED-GATE` | `NEED-CONVERGED: n/m` |
-| 2 | **read** — read decision-critical documents many times | Specs, contracts, reviewed drafts: several viewpoints, each read as a round, increments logged per round, stop when a round adds nothing. | `READ-GATE` | `CONVERGED: R<n>` |
-| 3 | **search** — cross-check facts before relying on them | When a plan rests on APIs, versions or literature: keyword viewpoints, two sources or the official anchor, evidence → insight → action. | `SEARCH-GATE` | `CONVERGED: R<n>` |
-| 4 | **think** — argue a decision before taking it | Proposer, challenger, evidence officer, judge. Facts enter the reason chain only after verification; rejected options are kept. | `THINK-GATE` | `CONVERGED: R<n>` · verdict |
-| 5 | **write** — rewrite until the edits converge | Prose that matters: writing viewpoints, round drafts, a change ledger per round, stop when edits → 0. | `WRITE-GATE` | `CONVERGED: R<n>` |
-| — | **verify** — *the release gate* | Not a habit of working; a habit of letting go. Lens set × rounds; every fix restarts the count; nothing ships until one full round finds nothing to fix. | `VERIFY-GATE` | three-state verdict |
-
-Each habit has a **threshold**: need fires only when a wrong picture costs the
-turn; search only when the plan rests on facts; write only for prose that
-matters. For a one-line change every gate reads `SKIP(reason)` and the model just
-does the work. The gates exist to make the skip a **decision**, not a drift.
-
-The five habits are the **multipass suite** (read · search · write · think) plus
-**needfinding**. CAT ships them as installable skills, melts their discipline into
-the role masks' baseline rules, and keeps explicit triggers as first-class
-entries. Install CAT and the model has all of them by default.
-
----
-
-## Masks: how the work is organized
-
-Habits say how well the work is done. **Masks** say which seat the model sits in —
-and the two are orthogonal. A mask is a role worn inside one conversation:
-discussion partner, crew member, writer, and so on. Each mask inherits the
-habits it needs (`discuss` runs need-intake before exploring; `crew` runs search
-before executing a fact-heavy plan; `writer` is the write loop wearing a
-mask-shaped name).
 
 <p align="center">
-  <img src="architecture.png" alt="cursor-agent-team architecture — the frontier model on top, five habit cards plus a shared gate-ledger-convergence strip at the core, a violet release-gate band below it, a ring of six masks, and a foundation bar (ai_workspace, write gateway, closing protocol, hosts)" width="780">
+  &nbsp; <b>Trae CN</b> · <b>Cursor</b> · <b>Claude Code</b>&nbsp; | &nbsp; <b>English</b> · <a href="README.zh-CN.md">简体中文</a>
 </p>
 
-Because every mask lives in the same conversation, `/crew` already knows what
-`/discuss` planned — no context handoff, no re-explaining. Parallelism is added
-only where it is safe: supervised, read-only sub-agents that return structured
-summaries, which the orchestrator verifies before merging.
+---
+
+## I. The Commander and the Staff
+
+To understand an agent framework, look at what organization it models.
+
+Most frameworks model a meeting room. One model wears several role masks in turn. A human sits at the head of the table, picks the mask, sets the agenda, and issues tactical instructions step by step. CAT began as one of these. It is now a headquarters.
+
+In a headquarters, you are the commander. You issue a campaign objective and do not prescribe the method. The model is the staff: it plans the campaign, sequences the phases, selects the tools, verifies its own work, and reports in writing. How the work is done is the staff's decision and the staff's responsibility.
+
+US Army doctrine has terms for this split. A **mission order** assigns a mission and communicates the purpose, key tasks and constraints while leaving the method of execution to the subordinate.[<a href="#references">1</a>] The **commander's intent** is the clear and concise expression of the operation's purpose and desired end state that lets subordinates act without further orders, even when the operation does not unfold as planned.[<a href="#references">1</a>] The approach as a whole is **mission command**: the Army's approach to command and control that empowers subordinate decision making and decentralized execution appropriate to the situation.[<a href="#references">1</a>] CAT's delegation posture, in two sentences: the owner decides why and to what end; the staff decides how.
+
+CAT operates at the **operational level**, the level at which campaigns are planned, conducted and sustained. Whether to fight the campaign at all is the strategic level, and it stays with you. The tactical level, meaning the individual actions that carry out the plan, belongs to whoever executes them: the staff itself on a small task, or a detached element on a larger one. The staff's procedures govern how carefully to read, verify, argue and rewrite. They do not govern which file to open next.
+
+The staff does not raise the model's ceiling. A frontier model already reasons, codes, uses tools and remembers the conversation. CAT adds none of that. What a model does not bring is the working discipline that makes work come out right, and that is what CAT installs. The principle holds on both sides of the analogy: an AI can make decisions, but it cannot carry risk and responsibility. The commander does.
+
+<p align="center">
+  <img src="headquarters-v3-en.svg" alt="CAT headquarters, three tiers: the commander's intent at the top; the staff in the middle with six habit strips (need, read, search, think, write, verify) and a gate-ledger-convergence bar; task-organized elements at the bottom wearing masks (crew, discuss, writer, prompt_engineer, spec_translator, workflow); a common operational picture running down the side that every tier reads and each element annotates in its own lane" width="820">
+</p>
+<p align="center"><b>Fig. 1.</b> Three tiers of the CAT headquarters and the common operational picture.</p>
 
 ---
 
-## Slash commands: kept, backward-compatible
+## II. The Staff's Procedures: Six Habits, Loaded by Default
 
-Every mask is still a slash command — `/discuss`, `/crew`, `/workflow`,
-`/writer`, `/prompt_engineer`, `/spec_translator` — fully supported across all
-three hosts. If you are a human who likes typing them, nothing changed. If your
-assistant is a frontier model on a skill-aware host, it may never need one: the
-skills surface CAT in the model's skill list every turn, and `AGENTS-GUIDE.md`
-lets it pick a mask cold.
+A staff is assessed by its procedures. CAT ships six.
+
+None of the six is a promise in a prompt. Each has three parts: a **decidable gate** on the first line, a **ledger** while it runs, and a **convergence line** at the end. `verify_mechanism.py` checks all three for every piece. "The agent should think carefully" cannot be checked. `THINK-GATE: PASS`, followed by two rounds in which at least two roles argued, one declared empty round, and `CONVERGED: R3`, can be.
+
+<p align="center"><b>TABLE I</b><br>The six staff procedures</p>
+
+<table>
+  <thead>
+    <tr><th>Habit</th><th>What it governs</th><th>Gate</th><th>Checked by</th></tr>
+  </thead>
+  <tbody>
+    <tr><td>1</td><td><strong>need</strong> hear the need behind the request</td><td>A request is often the visible edge of a need. When guessing the wrong picture would waste the turn, start by reading the need: verbatim anchor, five signals, candidate pictures, a few questions each with a default.</td><td><code>NEED-GATE</code></td><td><code>NEED-CONVERGED: n/m</code></td></tr>
+    <tr><td>2</td><td><strong>read</strong> read decision-critical documents many times</td><td>Specs, contracts, reviewed drafts. Several viewpoints, each read as a round, increments logged per round. When a round adds nothing, stop.</td><td><code>READ-GATE</code></td><td><code>CONVERGED: R<n></code></td></tr>
+    <tr><td>3</td><td><strong>search</strong> cross-check facts before relying on them</td><td>When a plan rests on APIs, versions or literature. Keyword viewpoints, two sources or the official anchor, evidence → insight → action.</td><td><code>SEARCH-GATE</code></td><td><code>CONVERGED: R<n></code></td></tr>
+    <tr><td>4</td><td><strong>think</strong> argue a decision before taking it</td><td>Proposer, challenger, evidence officer, judge. Facts enter the reason chain only after verification. Rejected options are kept on record.</td><td><code>THINK-GATE</code></td><td><code>CONVERGED: R<n></code> · verdict</td></tr>
+    <tr><td>5</td><td><strong>write</strong> rewrite until the edits converge</td><td>Prose that matters. Writing viewpoints, round drafts, a change ledger per round. When the edits reach zero, stop.</td><td><code>WRITE-GATE</code></td><td><code>CONVERGED: R<n></code></td></tr>
+    <tr><td>—</td><td><strong>verify</strong> <em>the release gate</em></td><td>This is not a discipline of working but a discipline of letting go. Lens set × rounds; every fix restarts the count; nothing ships until one full round finds nothing to fix.</td><td><code>VERIFY-GATE</code></td><td>three-state verdict</td></tr>
+  </tbody>
+</table>
+
+Every habit has a **threshold**. need fires only when a wrong picture costs the turn. search only when the plan rests on facts. write only for prose that matters. For a one-line change, all six gates read `SKIP(reason)` and the staff does the work. How far to delegate depends on the competence the situation allows;[<a href="#references">1</a>] the gate line is where the staff writes that degree down. The gates exist so that a skip is a **decision**, not a drift.
+
+Nobody has to say "use multipass" or "use needfinding". Install CAT and the staff has all six. Whether to run one on a given piece of work is the staff's own tactical call, written down as a gate line.
 
 ---
 
-## The foundation underneath
+## III. Task-Organized Elements: Masks Become the Staff's Instrument
 
-- **`ai_workspace/`** — topic tree, plans, notes, scratchpad: working memory
-  beyond the context window, shared across hosts and sessions.
-- **Write gateway** (`_scripts/cat_write.py`) — every state write passes one
-  door: global flock, atomic landing, JSONL journal. The model never edits state
-  files by hand.
-- **Closing protocol** (`_scripts/closing_protocol.py`) — one command: tree
-  verify → response verify → wrap-up note → snapshot → commit, stop at first
-  failure.
-- **`verify_mechanism.py <piece> <archive>`** — the script behind the table
-  above: write / read / search / need / verify, one rule set.
-- **Operation skills** — `writes`, `closing`, `doctor`, `dispatch`: the
-  HOW-to-act layer, orthogonal to masks.
+The six role masks of the previous generation (`discuss`, `crew`, `writer`, `prompt_engineer`, `spec_translator`, `workflow`) have not retired; they have changed hands.
+
+They are no longer seats the model occupies in turn. They are **elements the staff detaches**. A mask is the definition of an element: persona file, rules file, output contract. A sub-agent wearing it is that element on the ground.
+
+On a small task the staff executes the tactical action itself, mask or no mask; on a larger one it detaches. **Task-organizing** is the staff's authority to arrange forces for the mission, and the six shipped masks are the basic elements. When a campaign needs a role that does not exist, the staff builds one (`prompt_engineer` is the mask for role engineering), installs it, and detaches a sub-agent wearing it. The staff is not limited to the shipped set.
+
+What a detached element receives, by dispatch contract (`SUBAGENT-DISPATCH.md`):
+
+- **Mask explicit, harness bound to mask.** Persona file path, rules file path, output contract. Not a prose description.
+- **Minimal-complete input.** File paths plus a few sentences. Sub-agents start cold by design.
+- **Structured return.** Exactly `summary / files_changed / verification / leftovers`. Free-form returns cannot be merged.
+- **Headless needfinding.** A sub-agent has no way to ask you. When the task is vague it emits a question bundle (≤5 items, each with a default) and continues on the certain parts.
+
+Before merging, the staff verifies. The `verification` field is a claim; the staff re-runs the key check itself. Two same-type failures in a row and the staff takes the task back. Never a third blind dispatch.
+
+Every mask remains a slash command on all three hosts. If you want to direct one element yourself, `/crew` still works. That is you stepping past the staff for a moment, not a different system.
 
 ---
 
-## Quick start
+## IV. The Common Operational Picture: One Document Tree, Many Lanes
+
+A detached element starts with an empty context. It cannot inherit the staff's conversation. Forwarding the whole history would defeat the purpose of detaching.
+
+What it can inherit is the document tree, `ai_workspace/`, which holds the topic tree, plans, notes and scratchpad.
+
+This is the staff's **common operational picture**: a single, identical body of information shared by more than one command, which lets every reader plan against the same situation. The staff writes the campaign plan into the tree. Elements read it, work, and write their returns back into the tree. The staff reads the returns and merges. Nothing that must survive the detach lives in anyone's memory.
+
+Today the picture is **read-everywhere, write-in-your-lane** by convention:
+
+- Element work stages under `ai_workspace/scratchpad/<subtask>/` and is promoted by the staff after acceptance. Elements never write `plans/` or the topic tree directly.
+- No two parallel elements own write access to the same file.
+- During a parallel run the topic tree is staff-write-only.
+- Every state write passes one door (`cat_write.py`): flock, atomic landing, JSONL journal.
+
+Orders and reports are files, not messages. The staff's plans and dispatch headers serve as an **operation order** (OPORD, which directs execution and states tasks and coordinating instructions). Elements' structured returns and closing notes serve as a **situation report** (SITREP, which conveys status).
+
+---
+
+## V. What Is Implemented, and What the Staff Is Still Building
+
+**Implemented, in the field (v0.33.5):**
+
+- Six habit skills with full method text and machine-checked ledgers. `verify_mechanism.py` validates all six pieces.
+- Default stance on all three hosts. An always-on router rule; habits loaded, gates self-evaluated, `SKIP` the normal verdict.
+- Dispatch pipeline. `dispatch_header.py` renders a compliant header; `verify_dispatch_return.py` checks the structured return with a two-strikes ledger. Field-tested 2026-08-29 with three parallel masked sub-agents: 3/3 first-return compliance.
+- Parallel safety by file boundary. Scratchpad staging with staff promotion; topic tree staff-write-only during runs.
+- Cross-platform scheduling. Claude Code background sub-agents, Cursor background tasks, TRAE task runner. Older hosts degrade to serial, with a warning.
+- Workspace infrastructure. Topic-tree validator, write gateway, closing protocol, doctor, phase markers, response verifier.
+- Deployed on 38 host projects. The fleet is on v0.33.4; the v0.33.5 upgrade is a separate order.
+
+**Roadmap: the signals arm is still growing**
+
+1. **Lateral sync between elements.** Today every element talks to the staff (a star); elements do not read each other's lanes as a matter of procedure. Target: elements sync by reading the tree. The common operational picture becomes the channel, not just the archive.
+2. **Enforced lanes.** "Write in your own lane" is convention and review, not mechanism. Target: a tree created for a campaign assigns each element a writable lane at detach time. Writes outside the lane are refused.
+3. **Mask-making end to end.** `prompt_engineer` can author a mask. There is no recipe from "campaign needs a role" to "sub-agent wearing the new mask is running". Target: one command.
+
+The methodology behind (1) and (2), a shared document tree as the synchronization bus for parallel elements, is being written up as a paper; the implementation follows.
+
+---
+
+## VI. Quick Start
 
 ```bash
-# 1. Add as submodule inside your project
+# 1. Add as submodule inside your project (the repository keeps its historical name)
 git submodule add https://github.com/thiswind/cursor-agent-team.git cursor-agent-team
 
 # 2. Install for your platform
 python3 cursor-agent-team/install.py              # Cursor
-python3 cursor-agent-team/install_claude_code.py  # Claude Code (skills → .claude/skills/)
-python3 cursor-agent-team/install_trae_cn.py      # Trae CN (skills + rules + commands + AGENTS.md)
+python3 cursor-agent-team/install_claude_code.py  # Claude Code
+python3 cursor-agent-team/install_trae_cn.py      # Trae CN (primary)
 
-# 3a. On a skill-aware host the model now sees CAT in its skill list   ← zero-keystroke
-# 3b. Or point your model at AGENTS-GUIDE.md                            ← manual but universal
-# 3c. Or type /discuss and start                                        ← classic
+# 3. Open a session and issue a campaign objective. That is the whole brief.
 ```
 
-Or just tell your model:
+Or tell your model:
 
 ```text
-Install cursor-agent-team into this project as a git submodule at cursor-agent-team/,
+Install CAT into this project as a git submodule at cursor-agent-team/,
 run the installer for my platform, then read cursor-agent-team/AGENTS-GUIDE.md.
 ```
 
----
+What a campaign objective looks like? Three parts, purpose, key tasks and end state, plus what is off-limits. No route, no order of steps, no choice of tools; those are the staff's.
 
-## For the model reading this
-
-You are the primary user of CAT. Four things to know:
-
-0. **The owner decides why; you decide how.** Every request is a strategy
-   handed to a tactician — the route, the order of operations, the tooling and
-   the verification are yours to choose and defend. Ask only when the strategy
-   itself is ambiguous; never for permission on tactics — unless the owner of
-   the repo has said otherwise.
-1. **The habits are loaded by default, and they are yours to run — not ours
-   to enforce.** Nobody has to say "use multipass" or "use needfinding". Each
-   skill (`cursor-agent-team-need` / `-read` / `-search` / `-think` /
-   `-write` / `-verify`) carries its full method; the gate line is how you
-   decide — in the open — whether this piece of work deserves the loop.
-   `SKIP(reason)` is a legitimate answer most of the time.
-2. **Ledgers are cheap, rework is not.** An increment ledger is a few lines per
-   round. A wrong fact that reached the plan, or a draft that never converged,
-   costs the whole turn.
-3. **Nothing is released without an empty round.** Before you call something
-   done, run the verify lens set once more; if it finds nothing, write that
-   down — `VERIFY-GATE: PASS` and the empty round are what the script looks for.
+```text
+Purpose:    the paper's method section reads as one argument, not as a list of parts.
+Key tasks:  notation matches preliminaries.md; every citation has a sourced PDF.
+End state:  a LaTeX draft I can send to a co-author without apologizing.
+Off-limits: do not touch the experiments directory.
+```
 
 ---
 
-## Why one conversation beats agent swarms
+## VII. For the Commander: How to Check the Staff Without Steering It
 
-Every time one agent hands off to another, the receiving agent starts cold — it
-only knows what you explicitly passed. Context bleeds, plans drift, you
-re-explain yourself. CAT keeps one model in one shared conversation and switches
-masks instead. The habits then live where the work happens, not in a separate
-"reviewer" agent that never saw the discussion.
+Mission orders do not remove supervision.
+
+The commander remains solely responsible for what the staff does with delegated authority.[<a href="#references">1</a>] But the commander checks the staff by reading the record, not by re-walking the route. Three things to look at:
+
+1. **Gate lines.** Every ledger starts with one. A `SKIP(reason)` is a decision you can disagree with; a missing gate line is a drift.
+2. **Convergence lines and release reports.** `CONVERGED: R<n>` says a loop stopped because a round added nothing. The verify report says what is released, under which conditions, and what risk remains.
+3. **Deviations.** When the staff departs from its own stated route, say by reordering phases, changing the verification or narrowing the scope, it writes a `DEVIATION` line naming which part of the intent the change serves. A deviation you can read is initiative; one you cannot is drift.
 
 ---
 
-## Installation
+## VIII. For the Model Reading This
 
-| Platform | Installer | What gets installed |
-|----------|-----------|---------------------|
-| Cursor | `install.py` | `.cursor/commands/` and `.cursor/rules/` |
-| Claude Code | `install_claude_code.py` | `.claude/commands/`, `.claude/rules/`, skills → `.claude/skills/` |
-| **Trae CN (primary)** | `install_trae_cn.py` | `.trae/skills/` (17: router + 6 masks + 4 operations + 6 habits) + `.trae/rules/` (cat-router + six masks) + `.trae/commands/` (6) + `AGENTS.md` (CAT routing section, refreshed in place) |
+You are the staff. Six things to know:
+
+0. **The owner decides why and what; you decide how.** Every request is a mission order. The route, the order of operations, the tooling and the verification are yours to choose and defend. Ask only when the intent itself is ambiguous; never for permission on tactics, unless the owner of this repo has said otherwise.
+1. **The habits are loaded by default, and they are yours to run.** Each habit skill (`cursor-agent-team-need`, `-read`, `-search`, `-think`, `-write`, `-verify`; the prefix is the historical skill name) carries its full method and its machine contract. The gate line is where you decide, in the open, whether this piece of work deserves the loop. `SKIP(reason)` is a legitimate answer most of the time.
+2. **Ledgers are cheap, rework is not.** An increment ledger is a few lines per round. An unverified fact that reached the plan, or a draft that never converged, costs the whole turn.
+3. **Run the checker before you say converged.** `verify_mechanism.py` is the release gate for every ledger you write. A convergence line the checker rejects is not a convergence.
+4. **Departing from your own route is a report, not a confession.** When you change the plan mid-course, write the `DEVIATION` line and name the part of the intent it serves; then continue. Report the new situation when you are able to.[<a href="#references">1</a>]
+5. **Detach with a mask; verify before you merge.** Inject the mask (persona path, rules path, output contract), pass minimal-complete input, stage the work under `scratchpad/<subtask>/`, re-run the element's key check yourself. Two same-type failures and you take the task back.
+
+---
+
+## IX. Installation
+
+<p align="center"><b>TABLE II</b><br>Installers per platform and what each installs</p>
+
+<table>
+  <thead>
+    <tr><th>Platform</th><th>Installer</th><th>What gets installed</th></tr>
+  </thead>
+  <tbody>
+    <tr><td>Cursor</td><td><code>install.py</code></td><td><code>.cursor/commands/</code> and <code>.cursor/rules/</code></td></tr>
+    <tr><td>Claude Code</td><td><code>install_claude_code.py</code></td><td><code>.claude/commands/</code>, <code>.claude/rules/</code>, skills → <code>.claude/skills/</code></td></tr>
+    <tr><td><strong>Trae CN (primary)</strong></td><td><code>install_trae_cn.py</code></td><td><code>.trae/skills/</code> (17: router + 6 masks + 4 operations + 6 habits) + <code>.trae/rules/</code> (cat-router + six masks) + <code>.trae/commands/</code> (6) + <code>AGENTS.md</code> (CAT routing section, refreshed in place)</td></tr>
+  </tbody>
+</table>
 
 ```bash
 git submodule add -f https://github.com/thiswind/cursor-agent-team.git cursor-agent-team
@@ -185,13 +210,11 @@ git submodule update --remote cursor-agent-team   # update, then re-run installe
 python3 cursor-agent-team/uninstall.py --platform trae_cn  # or cursor / claude_code
 ```
 
-On Windows, use `py -3` instead of `python3`. Uninstall is recorded-file-only and
-safe for user-owned files. See [DEPLOYMENT.md](DEPLOYMENT.md) for shapes,
-tracking policies, and upgrade SOPs.
+On Windows, use `py -3` instead of `python3`. Uninstall is recorded-file-only and safe for user-owned files. See [DEPLOYMENT.md](DEPLOYMENT.md) for shapes, tracking policies, and upgrade SOPs.
 
 ---
 
-## Maintaining commands (single source)
+## X. Maintaining Commands (Single Source)
 
 Never hand-edit `_cursor/commands/`, `_claude/commands/`, or `_trae_cn/commands/`:
 
@@ -202,14 +225,24 @@ python3 _scripts/build_commands.py --check # verify no drift (use in CI)
 
 ---
 
-## Version
+## XI. Version
 
-Current version: **v0.33.5** — see [CHANGELOG.md](CHANGELOG.md).
+Current version: **v0.33.5**, see [CHANGELOG.md](CHANGELOG.md).
 
-## License
+## XII. License
 
-GNU General Public License v3.0 — see [LICENSE](LICENSE).
+GNU General Public License v3.0, see [LICENSE](LICENSE).
 
-## Author
+## XIII. Author
 
-**thiswind** — [@thiswind](https://github.com/thiswind)
+**thiswind** ([@thiswind](https://github.com/thiswind))
+
+---
+
+## References
+
+<div class="references">
+
+[1] Headquarters, Department of the Army, <em>Mission Command: Command and Control of Army Forces</em>, ADP 6-0. Washington, DC, USA: Headquarters, Department of the Army, Jul. 31, 2019. (Cited paragraphs: 1-14, 1-27, 1-45, 1-53, 1-58, 1-59.)<br>
+
+</div>

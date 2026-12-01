@@ -8,6 +8,7 @@ closing_protocol step logic, cat_doctor form detection.
 
 import json
 import os
+import re
 import subprocess
 import sys
 import tempfile
@@ -556,6 +557,17 @@ class TestWorkspaceTemplatesSingleSource(unittest.TestCase):
     at install time and intentionally not tracked in a fresh checkout."""
     ROOT = Path(__file__).resolve().parent.parent.parent
     LIVE = {"discussion_topics.md", "plans/INDEX.md"}
+    # Templates that bake in today's date at render time (generate_ai_workspace
+    # uses _dt.now()); py↔json comparison must normalise the date or it goes red
+    # every midnight. Observed 2026-12-02: py said 12-02, the JSON written on
+    # 12-01 said 12-01.
+    DATED = {"discussion_topics.md"}
+    _DATE = re.compile(r"\d{4}-\d{2}-\d{2}")
+
+    @classmethod
+    def _norm(cls, key, text):
+        text = str(text).strip()
+        return cls._DATE.sub("<DATE>", text) if key in cls.DATED else text
 
     def test_py_json_and_disk_agree_for_every_template(self):
         import json, sys
@@ -565,7 +577,7 @@ class TestWorkspaceTemplatesSingleSource(unittest.TestCase):
         js = json.loads((self.ROOT / "ai_workspace_config.json").read_text(encoding="utf-8"))["files"]
         self.assertEqual(set(py), set(js), "config JSON and Python source list different templates — run --write-config")
         for k, v in py.items():
-            self.assertEqual(str(v).strip(), str(js[k]).strip(), f"{k}: Python source != config JSON — run --write-config")
+            self.assertEqual(self._norm(k, v), self._norm(k, js[k]), f"{k}: Python source != config JSON — run --write-config")
             if k in self.LIVE:
                 continue
             p = self.ROOT / "ai_workspace" / k

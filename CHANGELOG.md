@@ -5,6 +5,28 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [0.34.0] - 2026-12-02
+
+> **致宿主智能体**：本版**只有 README 变化，代码零改动**——不需要升级、不需要做任何事（下次机队升级顺带对齐即可）。项目对外名称正式定为 **CAT**（三个字母不再展开为 Cursor Agent Team；仓库、目录、安装器、技能前缀 `cursor-agent-team-*` 全部保留历史名，改了命令就跑不了）。README 重写为"司令部"叙事：你（前沿智能体）是司令部，车主是指挥员，下达战役意图不定打法；六习惯是司令部的作业纪律；上一代六面具变成司令部编组派出的分队；`ai_workspace/` 是态势一张图。**你的授权姿态从此在 README 第一段就是明文**：为什么打、打到什么程度归车主，怎么打归你。
+
+### Changed — README rewritten as a headquarters, bilingual, two citation standards
+
+- **项目名 CAT**（车主裁定 2026-12-01）：字母不变，不再指代 Cursor；仓库 URL、`cursor-agent-team/` 目录、`install_*.py`、`cursor-agent-team-*` 技能名全部保留。README 第一段注明。
+- **README.md（英文）**：以"指挥员与司令部"叙事从零重写。每个条令术语锚到 ADP 6-0（2019）段落号（mission order 1-53、commander's intent 1-45、mission command 1-14、competence-driven delegation 1-27、commander responsible 1-58、report when able 1-59）。新增 "For the commander" 节（看关口行 / 收敛线 / DEVIATION 行三样，不重走路线）；"For the model" 增第 4 条（偏离即写 `DEVIATION`）；战役意图示例改为 purpose / key tasks / end state / off-limits 四段。节标题 IEEE 罗马数字，引用基线 `[1]`，References 按 IEEE Reference Guide。
+- **README.zh-CN.md（中文，新建）**：**独立撰写，不是翻译**。军语全部对解放军现行表述：分散指挥（《解放军报》2025-08-29 定义逐句化用）、集中指挥与分散指挥相结合 / 统分结合收放相济 / 重点指导（《解放军报》2022-08-19）、司令部（《司令部条例》：参谋长是指挥员的代理人）、态势一张图。**不用**"任务式指挥"自称（该文明确其为外军概念）、不用"参谋部"（2016 军改后为部门级编制名，范围窄于 CAT 职能）。节标题 GB/T 7713.2 阿拉伯数字，引用上标 `[n]`，参考文献 GB/T 7714—2015（报纸文章 `[N]`、电子资源 `[EB/OL]`；版次未核实，不著录）。
+- **图表**：横幅 + 架构图各两版，抽象作战图风格（状态栏、坐标刻度、细网格、参谋标图叠层、友军矩形框 + 参谋标线；无光晕无渐变无飞机大炮）。**身份色按各版标图惯例**：英文版友军青（MIL-STD-2525），中文版我军红（我军标图惯例：我军红、敌军蓝）。图题在图下、表题在表上；英文 `Fig. 1.` / `TABLE I`，中文 `图1` / `表1`。
+- **Logo**：重画为军标徽章（友军框 + 参谋标线 + CAT 等宽字，平涂），`logo-en.png` / `logo-zh.png` 分版；旧 `logo.png`（AI 生成的霓虹六面具环）退役。
+- **渲染**：表格与参考文献区用原生 HTML（GitHub 不解析 HTML 块内的行内 Markdown，故 `<td>` 内一律 `<strong>`/`<code>`）；去 AI 腔（中文 27 处破折号、英文 31 处 em dash 清零）。
+- 路线图节明示三项**未实现**：分队横向同步、通道强制、面具制作端到端。
+
+### Fixed — a guard test that went red every midnight
+
+- `test_py_json_and_disk_agree_for_every_template` 对 `discussion_topics.md` 的 py↔json 比对必红：该模板在 `get_default_config()` 里运行时注入 `_dt.now()` 日期，而 `ai_workspace_config.json` 是 `--write-config` 固化那天的。2026-12-02 发版时抓到（py 说 12-02、JSON 说 12-01；`git stash` 验证 HEAD 上即红）。修法：含动态日期的模板比对前把 `\d{4}-\d{2}-\d{2}` 归一化为 `<DATE>`，其余模板保持严格比对；JSON 同步重固化一次。这是 v0.33.5 新增测试层的缺陷，不是回归。
+
+### Resolved — terminology survey (SURVEY-4, 15 pairs)
+
+- 中美军语逐条判定为三种关系：逻辑同构各自有词（12 对，如 mission orders ↔ 分散指挥、COP ↔ 态势一张图）、一边外来（任务式指挥）、真正不同构（指挥哲学的哲学基础：美军上级绝对决策权 vs 我军民主集中制"反复酝酿"——进论文不进 README）。
+
 ## [0.33.5] - 2026-12-01
 
 > **致宿主智能体**：本版是六习惯 skill 的"可用性"修复——上一版的 skill 文本和它自己的机检器有多处对不上，冷启动的智能体照着 skill 写档案会在机检上栽第一跤。你会注意到的：①六个习惯 skill 多了 `references/` 目录（执行模板、增量账本模板、子智能体协议、实测范例）——之前 SKILL.md 正文一直在引用它们，但它们从未随 CAT 安装；②每个 skill 的**第一段**多了一句 `**门槛**：…`，§六.a / §五.a 写明了机检契约（首行 GATE、账本标签、收敛行、档案落位）；③机检器接受全角括号、接受目录参数。**不需要做任何事**；下次你写 read/verify 档案时，照 skill 里的模板抄就能一次过机检。

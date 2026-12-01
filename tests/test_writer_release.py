@@ -36,7 +36,8 @@ class WriterReleaseTests(unittest.TestCase):
         sys.path.insert(0, str(ROOT / "_scripts"))
         import _install_utils as utils
 
-        self.assertEqual(utils.get_version(str(ROOT)), "v0.33.5")
+        expected = "v" + (ROOT / "VERSION").read_text(encoding="utf-8").strip()
+        self.assertEqual(utils.get_version(str(ROOT)), expected)
 
     def test_changelog_covers_every_published_version(self):
         """2026-12-01 audit: [0.32.2] had silently vanished from HEAD — the
