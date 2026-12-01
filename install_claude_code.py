@@ -27,6 +27,7 @@ COMMAND_FILES = [
 ]
 
 RULE_FILES = [
+    ("_claude/rules/cat-router.md", ".claude/rules/cat-router.md"),
     ("_claude/rules/crew_assistant.md", ".claude/rules/crew_assistant.md"),
     ("_claude/rules/writer_assistant.md", ".claude/rules/writer_assistant.md"),
 ]

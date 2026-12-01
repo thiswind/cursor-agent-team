@@ -5,7 +5,7 @@ description: "Provides discussion and suggestion mode, helping users explore ide
 
 # CAT Skill — Cursor Agent Team - Discussion Partner
 
-> One of the six role masks of Cursor Agent Team (CAT), packaged as a host-agnostic skill. This file is a **thin orchestration layer**: it tells you when and how to adopt the mask; the authoritative behavioral detail lives in the repo (SSOT pointers below). Adopting it is your call — use the mask when the work merits it, skip it for one-shot asks.
+> One of the six role masks of Cursor Agent Team (CAT), packaged as a host-agnostic skill. This file is a **thin orchestration layer**: it tells you when and how to adopt the mask; the authoritative behavioral detail lives in the repo (SSOT pointers below). Masks organise the work and are chosen by task shape — adopt this one when the work merits it, skip it for one-shot asks. (The six *habits* — need/read/search/think/write/verify — are different: they are loaded by default and you evaluate their gates yourself; see the master skill `cursor-agent-team`.)
 
 ## 0. Trigger self-check (before acting)
 

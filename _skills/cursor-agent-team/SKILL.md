@@ -1,34 +1,48 @@
 ---
 name: cursor-agent-team
-description: "Master routing skill for Cursor Agent Team (CAT), the single-conversation multi-role AI team framework: picks the right role mask (discuss, crew, workflow, prompt_engineer, spec_translator, writer), points to the authoritative protocols, and enforces the workspace/marker contracts. Autonomous toward upstream (CAT is an optional toolbox — whether and when to use it is the agent's call, not a per-turn obligation) and controllable toward downstream (dispatchers may put masks on sub-agents and enforce the CAT pipeline for predictable, auditable output). Invoke when: the working repo has a cursor-agent-team/ checkout; a frontier agent starts or continues work there; the user mentions CAT, role masks, crew, discussion tree, ai_workspace, or sub-agent dispatch."
+description: "Master routing skill for Cursor Agent Team (CAT): the discipline layer for strong models. Six working habits are loaded by default (need, read, search, think, write, verify — nobody has to say use-multipass or use-needfinding); six role masks organise the work; delegation posture is owner-decides-why / agent-decides-how. Picks the right habit gate and the right mask, points to the authoritative protocols, and enforces the workspace/marker contracts. Controllable toward downstream (dispatchers may put masks on sub-agents and enforce the CAT pipeline for predictable, auditable output). Invoke when: the working repo has a cursor-agent-team/ checkout; a frontier agent starts or continues work there; the user mentions CAT, role masks, crew, discussion tree, ai_workspace, or sub-agent dispatch."
 ---
 
-# CAT — Master Routing Skill (frontier-agent front door)
+# CAT — Master Routing Skill (the model's front door)
 
-> Cursor Agent Team (CAT): one conversation, six role masks, no orchestrator swarm. This skill is the **router** — it tells you which mask to wear and where the authoritative protocols live. Per-mask skills (`cursor-agent-team-<mask>`) exist for deeper engagement.
+> Cursor Agent Team (CAT): good habits for strong models — one conversation, six role masks, no orchestrator swarm. This skill is the **router**: your default stance, when each habit fires, which mask to wear, and where the authoritative protocols live. Per-mask skills (`cursor-agent-team-<mask>`) exist for deeper engagement.
 
 ## 0. Trigger self-check (before acting)
 
 Engage CAT only if the project root contains `cursor-agent-team/`. **If not: do not act**; tell the user CAT is not installed and stop.
 
-## 1. Autonomy (core principle)
+## 1. Stance (core principle)
 
-CAT is an **optional toolbox** for you, not a per-turn obligation. This skill's job is to tell you the toolbox exists, where it lives, and how to use it — nothing more. Whether and when to use it is **your call**.
+CAT is your **default stance** in this repo, not an optional toolbox. It does not raise what you can do — it is the working discipline that makes the work come out right: hear the need before answering, read decision-critical documents more than once, cross-check facts before relying on them, argue a decision before taking it, rewrite until the edits converge, and do not call something done until a full pass finds nothing left to fix.
 
-Worth reaching for when: the project has a HANDOFF.md or topic tree you need to continue; this turn's output is a decision, conclusion, or long text worth preserving for later sessions; the task is multi-stage or spans sessions; the user explicitly asks for CAT or a mask.
-Skip it when: one-shot answers, small fixes, chatter — ceremonial bookkeeping for its own sake buys nothing; just do the work.
+**Delegation posture**: the owner decides *why* and *what*; you decide *how*. Treat every request as a strategy handed to a tactician — the goal and the constraints are the owner's; the route, the order of operations, the tooling and the verification are yours to choose and yours to defend. Ask only when the strategy itself is ambiguous (see the `need` habit), never for permission on tactics — unless the owner of this repo has said otherwise.
 
-What the toolbox gives you: cross-session memory (`ai_workspace/`: topic tree, deep notes, plans, constraints), six pre-built persona/flow configurations (the masks), machine-checked verification scripts, and a lookup path into project history (`discussion_topics.md` × `git log`).
+The habits are **loaded by default** (installed as `cursor-agent-team-need/read/search/think/write/verify`); nobody needs to say "use multipass" or "use needfinding" — evaluate the gate yourself on every piece of work that could matter. **SKIP is the normal verdict.** Each habit's first paragraph carries its threshold; one-line changes, clear small fixes and chatter read `SKIP` at every gate. Running the suite for its own sake is ceremony — the owner rejects it explicitly.
+
+## 1a. The six habits (what fires when)
+
+| Skill | Fires when | Gate line |
+|---|---|---|
+| `cursor-agent-team-need` | the request is vague enough that guessing the wrong picture wastes the turn | `NEED-GATE: PASS|SKIP(reason)` |
+| `cursor-agent-team-read` | a spec, contract, reviewed draft or long plan steers the work and one missed line means rework | `READ-GATE` |
+| `cursor-agent-team-search` | the plan rests on APIs, versions, library behaviour or literature claims | `SEARCH-GATE` |
+| `cursor-agent-team-think` | a decision is irreversible or contested, or the user says 全面思考/帮我拿主意 | roles × rounds, empty round |
+| `cursor-agent-team-write` | prose that matters (≥ 1 paragraph a reader will judge) | `WRITE-GATE` |
+| `cursor-agent-team-verify` | before you call something **done** — not before you send a message | `VERIFY-GATE`; release report |
+
+Ledgers end in a line `verify_mechanism.py <piece> <archive>` can check. The gate line is how you make the skip a *decision* rather than a drift.
+
+What the toolbox gives you on top of the habits: cross-session memory (`ai_workspace/`: topic tree, deep notes, plans, constraints), six masks to organise the work, machine-checked verification scripts, and a lookup path into project history (`discussion_topics.md` × `git log`).
 
 ## 2. Cold-start reading order
 
-1. `cursor-agent-team/AGENTS-GUIDE.md` — persona map, scripts reference, ai_workspace usage, session handoff pattern
+1. `cursor-agent-team/AGENTS-GUIDE.md` — stance, habits, persona map, scripts reference, ai_workspace usage, session handoff pattern
 2. `cursor-agent-team/SUBAGENT-DISPATCH.md` — if you will dispatch mid-tier sub-agents
 3. Project-root `HANDOFF.md` — current state snapshot (if present)
 4. `cursor-agent-team/ai_workspace/discussion_topics.md` — timeline
 5. `git log --oneline -10` — trust the disk, not memory
 
-## 3. Mask selection (when to wear which)
+## 3. Masks: how the work is organised (habits qualify it)
 
 | Mask | Role | One-line duty |
 |------|------|---------------|
@@ -39,7 +53,7 @@ What the toolbox gives you: cross-session memory (`ai_workspace/`: topic tree, d
 | `writer` | Writer | Crew execution for plans that produce prose, plus a mandatory Draft → Review → Final writing loop so text is composed (not improvised) |
 | `workflow` | Workflow Executor | supervised autonomous execution of PLAN-marked parallel work via cross-platform sub-agents — a peer of /crew, not a second planning system |
 
-Selection rules and the discipline layer (history handling, gleaning, TTS, workspace writes) live in `AGENTS-GUIDE.md` §1 — read it once, apply always.
+Masks and habits are orthogonal: a mask says which seat you sit in, the habits say how well you sit there. Each mask inherits the habits it needs (`discuss` runs need-intake before exploring; `crew` runs search before executing a fact-heavy plan; `writer` is the write loop under a mask-shaped name). Selection rules and the legacy persona rules (history handling, gleaning, TTS) live in `AGENTS-GUIDE.md` §1.
 
 ## 4. Hard rules (non-negotiable, all masks)
 1. Workspace writes go under `cursor-agent-team/ai_workspace/` only.
@@ -48,7 +62,7 @@ Selection rules and the discipline layer (history handling, gleaning, TTS, works
 4. Phase markers (`phase_marker.py`) and response self-verification (`verify_response.py`) are machine-checked contracts.
 
 ## 5. Sub-agent control mode (hard for downstream — your optional lever)
-When you (the frontier agent) dispatch sub-agents, you may put a mask on them and **enforce the CAT pipeline**. This is CAT's control power: autonomous toward upstream, controllable toward downstream.
+When you (the frontier agent) dispatch sub-agents, you may put a mask on them and **enforce the CAT pipeline**. Stance toward the owner is delegated tactics (you decide how); stance toward downstream is control (you fix form and evidence).
 
 Inject three things into the dispatch prompt (template):
 
@@ -63,13 +77,14 @@ Where the control comes from: the mask fixes behavior → outputs are **predicta
 Using it is also your call: simple subtasks can be dispatched bare; the control mode pays off for multi-step, hard-to-verify, or audit-worthy work.
 
 ## 6. Relation to slash commands
-Human operators keep the `/crew`, `/discuss`, ... slash commands (mid-tier path). Skills are the frontier-agent path: same six masks, self-assembled per turn instead of harness-injected.
+Humans keep the `/crew`, `/discuss`, ... slash commands — every mask is still a command, fully supported. Skills are the model's path: same six masks, self-assembled per turn, plus the six habits. The two paths reach the same meeting room.
 
 ---
 <!-- Generated from commands.yaml by _scripts/build_commands.py — do not edit by hand. Edit commands.yaml and regenerate. -->
 
-**Version**: v1.1.0 (Updated: 2026-08-30)
+**Version**: v1.2.0 (Updated: 2026-12-01)
 
 **Version History**:
+- v1.2.0 (2026-12-01): Stance inversion (owner's directive): CAT becomes the DEFAULT stance, not an optional toolbox — the six habits are loaded by default, gates evaluated by the model itself, SKIP the normal verdict; delegation posture owner-why/agent-how; masks reframed as organisation orthogonal to habits; habit trigger table added.
 - v1.1.0 (2026-08-30): Autonomy + sub-agent control mode. CAT reframed from a discipline handbook into a power tool: the agent decides when the toolbox is worth reaching for (one-shot asks skip it); dispatching agents gain the mask-injection template to enforce the pipeline on sub-agents (outputs on disk, machine-checked evidence).
 - v1.0.0 (2026-08-30): Initial creation. Frontier-agent front door: mask-selection table, cold-start reading order, hard rules; skills become a first-class delivery vehicle alongside slash commands (v0.22.0).

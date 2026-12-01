@@ -38,6 +38,7 @@ COMMAND_FILES = [
 ]
 
 RULE_FILES = [
+    ("_cursor/rules/cat-router.mdc", ".cursor/rules/cat-router.mdc"),
     ("_cursor/rules/discussion_assistant.mdc", ".cursor/rules/discussion_assistant.mdc"),
     ("_cursor/rules/prompt_engineer_assistant.mdc", ".cursor/rules/prompt_engineer_assistant.mdc"),
     ("_cursor/rules/crew_assistant.mdc", ".cursor/rules/crew_assistant.mdc"),

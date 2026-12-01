@@ -274,9 +274,12 @@ def render_skill(cmd) -> str:
         "> One of the six role masks of Cursor Agent Team (CAT), packaged as "
         "a host-agnostic skill. This file is a **thin orchestration layer**: "
         "it tells you when and how to adopt the mask; the authoritative "
-        "behavioral detail lives in the repo (SSOT pointers below). "
-        "Adopting it is your call — use the mask when the work merits it, "
-        "skip it for one-shot asks."
+        "behavioral detail lives in the repo (SSOT pointers below). Masks "
+        "organise the work and are chosen by task shape — adopt this one when "
+        "the work merits it, skip it for one-shot asks. (The six *habits* — "
+        "need/read/search/think/write/verify — are different: they are loaded "
+        "by default and you evaluate their gates yourself; see the master "
+        "skill `cursor-agent-team`.)"
     )
     out.append("## 0. Trigger self-check (before acting)")
     out.append(
@@ -371,7 +374,7 @@ def render_master_skill(commands, master) -> str:
             "mentions CAT, role masks, crew, discussion tree, ai_workspace, "
             "or sub-agent dispatch.",
         )
-    )
+    ).replace('"', '\\"')
     rows = []
     for name, cmd in commands.items():
         summary = " ".join((cmd.get("role_summary") or "").split())
@@ -384,61 +387,99 @@ def render_master_skill(commands, master) -> str:
         f'description: "{fm_desc}"\n'
         "---"
     )
-    out.append("# CAT — Master Routing Skill (frontier-agent front door)")
+    out.append("# CAT — Master Routing Skill (the model's front door)")
     out.append(
-        "> Cursor Agent Team (CAT): one conversation, six role masks, no "
-        "orchestrator swarm. This skill is the **router** — it tells you "
-        "which mask to wear and where the authoritative protocols live. "
-        "Per-mask skills (`cursor-agent-team-<mask>`) exist for deeper "
-        "engagement."
+        "> Cursor Agent Team (CAT): good habits for strong models — one "
+        "conversation, six role masks, no orchestrator swarm. This skill is "
+        "the **router**: your default stance, when each habit fires, which "
+        "mask to wear, and where the authoritative protocols live. Per-mask "
+        "skills (`cursor-agent-team-<mask>`) exist for deeper engagement."
     )
     out.append("## 0. Trigger self-check (before acting)")
     out.append(
         "Engage CAT only if the project root contains `cursor-agent-team/`. "
         "**If not: do not act**; tell the user CAT is not installed and stop."
     )
-    out.append("## 1. Autonomy (core principle)")
+    out.append("## 1. Stance (core principle)")
     out.append(
-        "CAT is an **optional toolbox** for you, not a per-turn obligation. "
-        "This skill's job is to tell you the toolbox exists, where it lives, "
-        "and how to use it — nothing more. Whether and when to use it is "
-        "**your call**."
+        "CAT is your **default stance** in this repo, not an optional toolbox. "
+        "It does not raise what you can do — it is the working discipline that "
+        "makes the work come out right: hear the need before answering, read "
+        "decision-critical documents more than once, cross-check facts before "
+        "relying on them, argue a decision before taking it, rewrite until the "
+        "edits converge, and do not call something done until a full pass "
+        "finds nothing left to fix."
     )
     out.append(
-        "Worth reaching for when: the project has a HANDOFF.md or topic "
-        "tree you need to continue; this turn's output is a decision, "
-        "conclusion, or long text worth preserving for later sessions; the "
-        "task is multi-stage or spans sessions; the user explicitly asks "
-        "for CAT or a mask.\n"
-        "Skip it when: one-shot answers, small fixes, chatter — ceremonial "
-        "bookkeeping for its own sake buys nothing; just do the work."
+        "**Delegation posture**: the owner decides *why* and *what*; you decide "
+        "*how*. Treat every request as a strategy handed to a tactician — the "
+        "goal and the constraints are the owner's; the route, the order of "
+        "operations, the tooling and the verification are yours to choose and "
+        "yours to defend. Ask only when the strategy itself is ambiguous "
+        "(see the `need` habit), never for permission on tactics — unless the "
+        "owner of this repo has said otherwise."
     )
     out.append(
-        "What the toolbox gives you: cross-session memory "
-        "(`ai_workspace/`: topic tree, deep notes, plans, constraints), "
-        "six pre-built persona/flow configurations (the masks), "
-        "machine-checked verification scripts, and a lookup path into "
-        "project history (`discussion_topics.md` × `git log`)."
+        "The habits are **loaded by default** (installed as "
+        "`cursor-agent-team-need/read/search/think/write/verify`); nobody "
+        "needs to say \"use multipass\" or \"use needfinding\" — evaluate the "
+        "gate yourself on every piece of work that could matter. "
+        "**SKIP is the normal verdict.** Each habit's first paragraph carries "
+        "its threshold; one-line changes, clear small fixes and chatter read "
+        "`SKIP` at every gate. Running the suite for its own sake is "
+        "ceremony — the owner rejects it explicitly."
+    )
+    out.append("## 1a. The six habits (what fires when)")
+    out.append(
+        "| Skill | Fires when | Gate line |\n|---|---|---|\n"
+        "| `cursor-agent-team-need` | the request is vague enough that guessing "
+        "the wrong picture wastes the turn | `NEED-GATE: PASS|SKIP(reason)` |\n"
+        "| `cursor-agent-team-read` | a spec, contract, reviewed draft or long "
+        "plan steers the work and one missed line means rework | "
+        "`READ-GATE` |\n"
+        "| `cursor-agent-team-search` | the plan rests on APIs, versions, "
+        "library behaviour or literature claims | `SEARCH-GATE` |\n"
+        "| `cursor-agent-team-think` | a decision is irreversible or "
+        "contested, or the user says 全面思考/帮我拿主意 | roles × rounds, "
+        "empty round |\n"
+        "| `cursor-agent-team-write` | prose that matters (≥ 1 paragraph a "
+        "reader will judge) | `WRITE-GATE` |\n"
+        "| `cursor-agent-team-verify` | before you call something **done** — "
+        "not before you send a message | `VERIFY-GATE`; release report |\n\n"
+        "Ledgers end in a line `verify_mechanism.py <piece> <archive>` can "
+        "check. The gate line is how you make the skip a *decision* rather "
+        "than a drift."
+    )
+    out.append(
+        "What the toolbox gives you on top of the habits: cross-session "
+        "memory (`ai_workspace/`: topic tree, deep notes, plans, "
+        "constraints), six masks to organise the work, machine-checked "
+        "verification scripts, and a lookup path into project history "
+        "(`discussion_topics.md` × `git log`)."
     )
     out.append("## 2. Cold-start reading order")
     out.append(
-        "1. `cursor-agent-team/AGENTS-GUIDE.md` — persona map, scripts "
-        "reference, ai_workspace usage, session handoff pattern\n"
+        "1. `cursor-agent-team/AGENTS-GUIDE.md` — stance, habits, persona map, "
+        "scripts reference, ai_workspace usage, session handoff pattern\n"
         "2. `cursor-agent-team/SUBAGENT-DISPATCH.md` — if you will dispatch "
         "mid-tier sub-agents\n"
         "3. Project-root `HANDOFF.md` — current state snapshot (if present)\n"
         "4. `cursor-agent-team/ai_workspace/discussion_topics.md` — timeline\n"
         "5. `git log --oneline -10` — trust the disk, not memory"
     )
-    out.append("## 3. Mask selection (when to wear which)")
+    out.append("## 3. Masks: how the work is organised (habits qualify it)")
     out.append(
         "| Mask | Role | One-line duty |\n|------|------|---------------|\n"
         + table
     )
     out.append(
-        "Selection rules and the discipline layer (history handling, "
-        "gleaning, TTS, workspace writes) live in `AGENTS-GUIDE.md` §1 — "
-        "read it once, apply always."
+        "Masks and habits are orthogonal: a mask says which seat you sit in, "
+        "the habits say how well you sit there. Each mask inherits the habits "
+        "it needs (`discuss` runs need-intake before exploring; `crew` runs "
+        "search before executing a fact-heavy plan; `writer` is the write loop "
+        "under a mask-shaped name). Selection rules and the legacy persona "
+        "rules (history handling, gleaning, TTS) live in `AGENTS-GUIDE.md` "
+        "§1."
     )
     out.append(
         "## 4. Hard rules (non-negotiable, all masks)\n"
@@ -457,9 +498,9 @@ def render_master_skill(commands, master) -> str:
         "## 5. Sub-agent control mode (hard for downstream — your "
         "optional lever)\n"
         "When you (the frontier agent) dispatch sub-agents, you may put a "
-        "mask on them and **enforce the CAT pipeline**. This is CAT's "
-        "control power: autonomous toward upstream, controllable toward "
-        "downstream.\n\n"
+        "mask on them and **enforce the CAT pipeline**. Stance toward the "
+        "owner is delegated tactics (you decide how); stance toward "
+        "downstream is control (you fix form and evidence).\n\n"
         "Inject three things into the dispatch prompt (template):\n\n"
         "```text\n"
         "[CAT mask] Your role: <mask> "
@@ -486,9 +527,10 @@ def render_master_skill(commands, master) -> str:
     )
     out.append(
         "## 6. Relation to slash commands\n"
-        "Human operators keep the `/crew`, `/discuss`, ... slash commands "
-        "(mid-tier path). Skills are the frontier-agent path: same six "
-        "masks, self-assembled per turn instead of harness-injected."
+        "Humans keep the `/crew`, `/discuss`, ... slash commands — every mask "
+        "is still a command, fully supported. Skills are the model's path: "
+        "same six masks, self-assembled per turn, plus the six habits. The "
+        "two paths reach the same meeting room."
     )
     out.append("---\n" + history_footer({"history": master["history"]}))
     return "\n\n".join(out) + "\n"

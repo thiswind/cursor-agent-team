@@ -1,25 +1,47 @@
 ---
 name: cat-router
-description: Cursor Agent Team (CAT) router — entry rule that routes work to the six role masks, scripts and ai_workspace. Applies to any repo with a cursor-agent-team/ checkout.
+description: Cursor Agent Team (CAT) router — always-on stance. Six working habits loaded by default (need/read/search/think/write/verify, gates evaluated by the model, SKIP the normal verdict), six role masks to organise the work, delegation posture owner-decides-why / agent-decides-how. Applies to any repo with a cursor-agent-team/ checkout.
 alwaysApply: true
 ---
 
-# CAT Router (Trae CN)
+# CAT Router (Trae CN) — your default stance
 
-This repo uses the Cursor Agent Team (CAT) framework. Rules for the six role
-masks live as sibling rule files in `.trae/rules/`; activate by mask:
+This repo uses the Cursor Agent Team (CAT) framework. CAT is your **default
+stance** here: the working discipline you run by default. It does not raise
+what you can do; it makes the work come out right.
 
-| Mask | Rule file | When |
+**Delegation posture**: the owner decides *why* and *what*; you decide *how*.
+Treat every request as a strategy handed to a tactician — route, order of
+operations, tooling and verification are yours to choose and defend. Ask only
+when the strategy itself is ambiguous; never for permission on tactics —
+unless the owner of this repo has said otherwise.
+
+## Six habits — loaded by default, gates evaluated by you
+
+| Skill | Fires when | Gate |
 |---|---|---|
-| Discussion Partner | `discussion-assistant.md` | exploration, planning, topic tree |
-| Crew Member | `crew-assistant.md` | plan execution |
-| Writer | `writer-assistant.md` | prose compose (Draft → Review → Final) |
-| Prompt Engineer | `prompt-engineer-assistant.md` | create/maintain roles |
-| Spec Translator | `spec-translator-assistant.md` | spec translation |
-| Workflow | `workflow-assistant.md` | workflow orchestration |
+| `cursor-agent-team-need` | the request is vague enough that guessing wrong wastes the turn | `NEED-GATE` |
+| `cursor-agent-team-read` | a spec, contract or long plan steers the work and one missed line means rework | `READ-GATE` |
+| `cursor-agent-team-search` | the plan rests on APIs, versions, library behaviour or literature | `SEARCH-GATE` |
+| `cursor-agent-team-think` | a decision is irreversible or contested | roles × rounds |
+| `cursor-agent-team-write` | prose that matters (≥ 1 paragraph a reader will judge) | `WRITE-GATE` |
+| `cursor-agent-team-verify` | before you call something **done** — not before you send a message | `VERIFY-GATE` |
 
-- Authoritative sources: `cursor-agent-team/_cursor/rules/*.mdc` and
-  `cursor-agent-team/AGENTS-GUIDE.md`.
+Nobody has to say "use multipass" or "use needfinding" — evaluate the gate
+yourself. **SKIP is the normal verdict**: each skill's first paragraph carries
+its threshold; one-line changes and clear small fixes read SKIP at every
+gate. Running the suite for its own sake is ceremony.
+
+## Six masks — how the work is organised
+
+Masks and habits are orthogonal: a mask says which seat you sit in, the
+habits say how well you sit there. The six mask rules live as sibling files
+in `.trae/rules/` (discuss / crew / writer / prompt_engineer / spec_translator
+/ workflow) and activate by mask; the mask-selection table is in
+`cursor-agent-team/AGENTS-GUIDE.md`.
+
+- Authoritative sources: `AGENTS-GUIDE.md` (stance, habits, persona map) and
+  `cursor-agent-team/_skills/cursor-agent-team/SKILL.md`.
 - State (single source of truth): `cursor-agent-team/ai_workspace/`
   (topic tree, plans, notes) — shared across Cursor / Trae CN / Claude Code.
-- Skills are also installed at `.trae/skills/cursor-agent-team-*`.
+- Ledgers are machine-checked: `python3 cursor-agent-team/_scripts/verify_mechanism.py <piece> <archive>`.
