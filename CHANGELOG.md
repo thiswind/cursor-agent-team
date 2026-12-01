@@ -5,6 +5,16 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [0.32.1] - 2026-12-01
+
+> **致宿主智能体**：还是车主授权的机队升级（v0.32.0 之后几小时的补丁）。你的 `ai_workspace/` 一行未动，**不需要做任何事**。修的是一个从 v0.24.0 就存在的缺陷（宿主 #38 2026-12-01 报告）：操作 skill 的脚本副本（`.trae/skills/cursor-agent-team-writes/scripts/cat_write.py` 等）装在**宿主树**里而不是产品树里，但它们按"上一级目录"找产品根——结果 lock 和 journal 写到了 `.trae/skills/cursor-agent-team-writes/ai_workspace/`（错误位置）。如果你曾在那个路径下看到过一个 `ai_workspace/`，那是这个缺陷的产物，可以删；你的真 `ai_workspace/` 从未受影响。现在四个脚本都能从任何安装位置正确定位产品根，找不到就拒绝执行而不是乱写。
+
+### Fixed
+
+- **操作 skill 脚本副本的根定位缺陷**（自 v0.24.0；宿主 #38 GitHubTrending 报告）：`cat_write.py` / `closing_protocol.py` / `commit_workspace.py` / `cat_doctor.py` 原按 `Path(__file__).parent.parent` 推产品根，在 `<host>/.trae/skills/<op>/scripts/` 安装形态下指到 skill 目录。修：向上查找 `cursor-agent-team/` 祖先（产品内）或宿主根下的 `cursor-agent-team/`（安装形态），`CAT_PRODUCT_ROOT` 环境变量可覆盖；找不到时 `SystemExit` 带明确提示（cat_doctor 例外——它必须能在找不到自己时运行，退回旧值）。`closing_protocol.py` 对同目录脚本的调用（cat_write / verify_response / commit_workspace / validate_topic_tree）改为指向定位到的产品 `_scripts/`。
+- **`cat_doctor.py --fleet` 在无 `ai_workspace/` 的宿主上 KeyError**：`check_ignore` 提前返回缺 `status` 键。
+- 测试 +6：`TestInstalledCopyPathResolution`（四个脚本从伪造的 `.trae/skills/` 安装位置加载并断言根；无产品时 cat_write 拒绝）。全套 202 绿。
+
 ## [0.32.0] - 2026-12-01
 
 > **致宿主智能体**：你的项目没有被入侵，你也没有做错任何事。这是车主授权的机队升级（v0.31.0 的次日）。你的 `ai_workspace/` 一行未动。**你现在不需要做任何事**：不用重装、不用迁移、不用改流程。这一版的变化，按你会注意到的顺序：

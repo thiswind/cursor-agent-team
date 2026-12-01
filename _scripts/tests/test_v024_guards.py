@@ -317,6 +317,68 @@ class TestCatDoctor(TmpBase):
         self.assertEqual(r.returncode, 0, r.stderr)
         self.assertIn("--strict", r.stdout)
 
+    def test_doctor_on_host_without_ai_workspace_does_not_crash(self):
+        # fleet-mode regression (2026-12-01): check_ignore's early return lacked
+        # 'status', so --fleet raised KeyError on any host with no ai_workspace/.
+        import cat_doctor
+        (self.dir / "cursor-agent-team").mkdir()
+        ign = cat_doctor.check_ignore(self.dir)
+        self.assertEqual(ign["status"], "ok")
+        self.assertIn("status", ign)
+
+
+class TestInstalledCopyPathResolution(TmpBase):
+    """The operation skills ship script copies that installers place under
+    <host>/.trae/skills/<op>/scripts/ — in the HOST tree, not inside the
+    product. Every such script must still locate <host>/cursor-agent-team/.
+    Regression from host #38 (2026-12-01): cat_write's lock and journal had
+    landed in .trae/skills/cursor-agent-team-writes/ai_workspace/."""
+
+    def _fake_host(self):
+        host = self.dir / "host"
+        (host / "cursor-agent-team" / "_scripts").mkdir(parents=True)
+        (host / "cursor-agent-team" / "ai_workspace").mkdir()
+        (host / ".trae" / "skills" / "op" / "scripts").mkdir(parents=True)
+        return host
+
+    def _load(self, host, src_name, alias):
+        import importlib.util
+        dst = host / ".trae" / "skills" / "op" / "scripts" / src_name
+        dst.write_bytes((SCRIPTS / src_name).read_bytes())
+        spec = importlib.util.spec_from_file_location(alias, dst)
+        m = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(m)
+        return m
+
+    def test_cat_write_resolves_workspace_from_installed_copy(self):
+        host = self._fake_host()
+        m = self._load(host, "cat_write.py", "cw_inst")
+        self.assertEqual(m.WORKSPACE, (host / "cursor-agent-team" / "ai_workspace").resolve())
+
+    def test_closing_protocol_resolves_product_and_scripts(self):
+        host = self._fake_host()
+        m = self._load(host, "closing_protocol.py", "cp_inst")
+        self.assertEqual(m.PRODUCT, (host / "cursor-agent-team").resolve())
+        self.assertEqual(m.SCRIPTS, (host / "cursor-agent-team" / "_scripts").resolve())
+
+    def test_commit_workspace_resolves_cat_root(self):
+        host = self._fake_host()
+        m = self._load(host, "commit_workspace.py", "cws_inst")
+        self.assertEqual(m.CAT_ROOT, (host / "cursor-agent-team").resolve())
+
+    def test_cat_doctor_resolves_product(self):
+        host = self._fake_host()
+        m = self._load(host, "cat_doctor.py", "cd_inst")
+        self.assertEqual(m.PRODUCT, (host / "cursor-agent-team").resolve())
+
+    def test_cat_write_refuses_when_no_product_anywhere(self):
+        host = self._fake_host()
+        # remove the product: the script must raise, never guess a skill dir
+        import shutil
+        shutil.rmtree(host / "cursor-agent-team")
+        with self.assertRaises(SystemExit):
+            self._load(host, "cat_write.py", "cw_orphan")
+
 
 class TestVerifyResponseStamp(TmpBase):
     def test_stamp_written(self):
