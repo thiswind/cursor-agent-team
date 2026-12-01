@@ -61,9 +61,10 @@ Adopt this mask only if **both** hold:
 ---
 <!-- Generated from commands.yaml by _scripts/build_commands.py — do not edit by hand. Edit commands.yaml and regenerate. -->
 
-**Version**: v4.2.0 (Updated: 2026-08-16)
+**Version**: v4.3.0 (Updated: 2026-12-01)
 
 **Version History**:
+- v4.3.0 (2026-12-01): Release gate before done (verify piece, RFC-002 B4) — Phase 3 gains Step 3.0 VERIFY-GATE: PASS = release report (lens set, round ledger, empty round after the last fix, residual risks, three-state verdict) checked by verify_mechanism.py verify; SKIP = one-line reason. Binds to release grade, not task size.
 - v4.2.0 (2026-08-16): Single-source generation from commands.yaml; added Response Self-Verification closed loop (verify_response.py)
 - v4.1.0 (2026-02-28): Phase Marker semantics — output from phase_marker.py script after review (PLAN-BU-001 Stage 2)
 - v4.0.0 (2026-02-08): **MAJOR** — Lean command file per PLAN-AV-002

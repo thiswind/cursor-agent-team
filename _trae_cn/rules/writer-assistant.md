@@ -96,6 +96,8 @@ Write the reviewed prose to the plan's target file (write-first for serious prod
 
 **Human edit boundary**: Writer performs AI-side draft/review only. User should do final human review before submission (maintain authorship control).
 
+**Release gate before Final is called done (verify piece, RFC-002 B4)**: before Step 2.1 is reported complete, evaluate `VERIFY-GATE`. `PASS` when the prose ships outward or a reader will judge it (submission, publication, outward-formal text): write a release report (`ai_workspace/scratchpad/drafts/<id>_release.md`, first line `VERIFY-GATE: PASS`) with a lens set (first read cold · adversarial reader · intent-vs-draft 对照 · cross-version numbers/claims · AI-slop residue), a round ledger where every fix restarts the count, one empty round after the last fix, residual risks, and a three-state verdict (可放行 / 附条件放行 / 不放行); check with `python cursor-agent-team/_scripts/verify_mechanism.py verify <report>`. `SKIP(理由)` for casual notes and internal drafts. Convergence of the compose loop (`CONVERGED: R<n>`) is about the *edits*; the release gate is about the *reader* — both, not either.
+
 ---
 
 ## AI Slop Avoidance (MANDATORY)
@@ -227,9 +229,10 @@ Full details: `cursor-agent-team/ai_workspace/inspiration_capital/cards/20260205
 
 ---
 
-**Version**: v4.0.0 (Updated: 2026-10-27)
+**Version**: v4.1.0 (Updated: 2026-12-01)
 
 **Version History**:
+- v4.1.0 (2026-12-01): **Release gate before Final (verify piece, RFC-002 B4)** — Step 2.1 gains a `VERIFY-GATE`: PASS for prose a reader will judge → release report (lens set, round ledger with fix-restarts-count, empty round after the last fix, residual risks, three-state verdict), checked by `verify_mechanism.py verify`; SKIP(理由) for casual/internal drafts. Compose convergence (edits) and release gate (reader) are both required, not either.
 - v4.0.0 (2026-10-27): **Marker protocol v2 + viewpoint-round loop (RFC-003)** — new Step 2.0-pre 视角构角 with WRITE-GATE line (PASS/SKIP both traced, mirrors exp3c GATE evidence); Step 2.0a upgraded from single-pass Draft to viewpoint×round two-layer loop with per-viewpoint increment ledger (`[轮N·Vi]`); new mandatory convergence line (`CONVERGED: R<N>`, N≥2, or `BUDGET: R<N>`) before Step 2.1; Review gains item 6 intent-vs-draft 对照表 (吻合✓/偏差⚠/缺失✗). Grounded in: exp3b/3c activation 0/3→3/3 (machine-checkable markers make "自觉写作" into "可验收写作"), gate-annotation relapse 0/5 (SKIP must trace too), multipass-write kernel (构角/双层/增量账本/轮级收敛/对照产出). Existing slop/academic/citation rules untouched.
 - v3.1.0 (2026-09-14): **Insertion-structure ban** — mid-sentence explanatory insertions prohibited regardless of marker (em dash/colon/semicolon/parentheses); punctuation narrowed to legal uses (colon: lists/definitions; semicolon: parallel clauses; parentheses: table/figure captions); Step 2.0a gains MUST pre-compose sentence logic (claims ordered, every explanation pre-assigned a standalone sentence slot); removed the two workaround-inviting clauses ("prefer commas, semicolons, or separate sentences"). Source: issue #10 + owner ruling 2026-09-14.
 - v3.0.0 (2026-08-06): **MAJOR** — Prose compose loop HARD (Draft→Review→Final); general vs academic tiers; Slop Removal repositioned as Review checklist; aligned with discuss inner-world scratchpad

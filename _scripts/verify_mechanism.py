@@ -43,6 +43,16 @@ Checks (need piece, RFC-002 B3): archive is the needfinding record:
      raising m afterwards is NOT allowed (use NEED-BUDGET instead).
   3. 原话封存 / 诉求书 present (warning-level).
 
+Checks (think piece, v0.33.3): archive is the meeting ledger:
+  1. THINK-GATE: PASS | SKIP(...) as above.
+  2. On PASS: at least one round with ≥2 distinct roles speaking (`## R<n>`
+     headings, `[R<n>·<role>]` speech labels); single-round stop banned.
+  3. Convergence line as above (CONVERGED: R<n>, n>=2, optional parenthetical).
+  4. CONVERGED requires an empty-round affirmation; the empty round may be a
+     single-voice sweep ([R<n>·全体]) — every round before it needs ≥2 roles.
+  5. Verdict heading and fact-status markers ([实证]/[记忆]/[未核实]) — warning-level.
+  'deliberation' is an alias of 'think'.
+
 Exit codes: 0 = valid, 1 = invalid or usage error.
 JSON mode: --json prints {"valid":bool,"errors":[...],"warnings":[...]}.
 """
@@ -55,7 +65,7 @@ import sys
 
 GATE_RE = re.compile(r"^(WRITE|READ|SEARCH|NEED)-GATE:\s*(PASS|SKIP)\s*(\([^)]*\))?\s*$")
 ROUND_RE = re.compile(r"\[轮(\d+)·[VK](\d+)")   # V = viewpoint (write/read), K = keyword set (search)
-CONVERGED_RE = re.compile(r"^CONVERGED:\s*R(\d+)\s*$", re.M)
+CONVERGED_RE = re.compile(r"^CONVERGED:\s*R(\d+)\s*(\([^)]*\))?\s*$", re.M)
 BUDGET_RE = re.compile(r"^BUDGET:\s*R(\d+)\s*(\([^)]*\))?\s*$", re.M)
 # need piece: convergence is "gaps closed / gaps found at signal stage", not rounds
 NEED_CONVERGED_RE = re.compile(
@@ -89,6 +99,15 @@ LENSES_RE = re.compile(r"(镜头清单|lens list|Lens set|镜头集|镜头（构
 # Deliberately broad; the empty-round line itself never matches (it carries no F-id).
 FIX_RE = re.compile(r"^[^\n]*\bF[-_]?\d+\b[^\n]*(?:修|fix|reverted|回退|→)", re.I | re.M)
 FIX_RE_ALT = re.compile(r"^[^\n]*(?:修复台账|\*\*Fix|修法[:：]|\| *修)[^\n]*$", re.M)
+# think piece (v0.33.3): the archive is a MEETING ledger. Rounds are `## R<n>`
+# headings or `[R<n>·<role>]` speech labels; a round is real only if ≥2 roles spoke.
+# Convergence is round-based like write/read/search; the empty-round rule is shared.
+THINK_GATE_RE = re.compile(r"^THINK-GATE:\s*(PASS|SKIP)\s*(\([^)]*\))?\s*$")
+THINK_ROUND_RE = re.compile(r"(?:^##\s*R(\d+)\b|\[R(\d+)·[^\]]+\])", re.M)
+THINK_ROLE_RE = re.compile(r"\[R(\d+)·([^\]]+)\]")
+THINK_SPEAKER_RE = re.compile(r"^\*\*\[R(\d+)·([^\]]+)\]", re.M)
+THINK_VERDICT_RE = re.compile(r"(^|\n)#{1,3}\s*(?:Verdict|Decision|结论|裁决|裁定)", re.I)
+FACT_MARK_RE = re.compile(r"\[(?:实证|记忆|未核实|核实|fact|mem)", re.I)
 
 
 def first_gate_line(text: str):
@@ -106,6 +125,8 @@ def check_archive(piece: str, text: str) -> tuple[list, list]:
 
     if piece == "verify":
         return _check_verify(text, errors, warnings)
+    if piece in ("think", "deliberation"):
+        return _check_think(text, errors, warnings)
 
     m = first_gate_line(text)
     if not m:
@@ -233,6 +254,99 @@ def _check_need(text: str, errors: list, warnings: list) -> tuple[list, list]:
     return errors, warnings
 
 
+def _check_think(text: str, errors: list, warnings: list) -> tuple[list, list]:
+    """think piece (v0.33.3): the archive is a meeting ledger — roles × rounds,
+    facts verified before entering the reason chain, convergence when a round adds
+    no new argument. Shape (taken from real archives, 2026-11-30/12-01):
+        THINK-GATE: PASS (reason)                  ← first non-empty line
+        ## R1  /  **[R1·提案人]**  …               ← rounds; a round is real
+        ## R2  …                                   if ≥2 distinct roles spoke
+        ## Verdict  CONVERGED: R3  … empty round   ← exactly one convergence line
+    A 'think' that stops at R1, where only one voice argues, or that converges
+    without an empty round is a monologue dressed as a meeting."""
+    first = next((ln.strip() for ln in text.splitlines() if ln.strip()), "")
+    m = THINK_GATE_RE.match(first)
+    if not m:
+        errors.append("M1: no gate line (expected 'THINK-GATE: PASS|SKIP(reason)' "
+                      "as first non-empty line)")
+        return errors, warnings
+    verdict, reason = m.group(1), (m.group(2) or "").strip("()").strip()
+    if verdict == "SKIP":
+        if not reason:
+            warnings.append("M1: SKIP without a reason string")
+        if CONVERGED_RE.search(text) or BUDGET_RE.search(text):
+            errors.append("M3: convergence line present on a SKIP gate "
+                          "(SKIP path writes no meeting ledger)")
+        return errors, warnings
+    if not reason:
+        warnings.append("M1: PASS without a reason string (why was this decision "
+                        "worth a meeting?)")
+
+    # rounds: from headings and speech labels; a round counts only with ≥2 roles
+    rounds = {}
+    for mm in THINK_ROUND_RE.finditer(text):
+        rounds.setdefault(int(mm.group(1) or mm.group(2)), set())
+    for mm in THINK_SPEAKER_RE.finditer(text):
+        rounds.setdefault(int(mm.group(1)), set()).add(mm.group(2).strip())
+    real_rounds = sorted(n for n, roles in rounds.items() if len(roles) >= 2)
+    if not real_rounds:
+        errors.append("M2: no round with ≥2 distinct roles found (expected "
+                      "'## R<n>' headings and '[R<n>·<role>]' speech labels)")
+    elif real_rounds[-1] < 2:
+        errors.append(f"M2/M3: only round(s) {real_rounds} present — single-round "
+                      "stop is banned (a meeting needs at least round 2)")
+
+    convs = CONVERGED_RE.findall(text)
+    budget = BUDGET_RE.search(text)
+    conv = CONVERGED_RE.search(text)
+    if len(convs) > 1:
+        errors.append(f"M3: {len(convs)} CONVERGED lines present (exactly one required)")
+    if len(BUDGET_RE.findall(text)) > 1:
+        errors.append("M3: more than one BUDGET line (exactly one required)")
+    if conv and budget:
+        errors.append("M3: both CONVERGED and BUDGET lines present (exactly one required)")
+    if not conv and not budget:
+        errors.append("M3: no convergence line (expected 'CONVERGED: R<n>' with n>=2 "
+                      "or 'BUDGET: R<n>(ruling reason)')")
+    if conv:
+        n = int(conv.group(1))
+        if n < 2:
+            errors.append(f"M3: CONVERGED: R{n} invalid — n must be >= 2")
+    if budget and not budget.group(2):
+        warnings.append("M3: BUDGET line lacks a ruling reason")
+
+    # empty round: the convergence must be *because* a round added nothing.
+    # The empty round is by nature a one-voice sweep ("[R3·全体] nothing new"),
+    # so it is allowed to have a single role — every round BEFORE it needs ≥2.
+    empties = [mm.group(0) for mm in EMPTY_ROUND_RE.finditer(text)
+               if not NEGATED_EMPTY_RE.search(mm.group(0))]
+    if conv and not empties:
+        errors.append("M4: CONVERGED claimed but no empty-round line found "
+                      "(expected an affirmation such as 'R3 … → 空轮' or "
+                      "'R3 was an empty round'); a meeting that merely stops "
+                      "has not converged")
+    if conv:
+        n = int(conv.group(1))
+        all_rounds = sorted(rounds)
+        if real_rounds and n > real_rounds[-1]:
+            # allowed only if n is the declared empty round AND n is the last round
+            one_voice_ok = bool(empties) and all_rounds and all_rounds[-1] == n and n in rounds
+            if not one_voice_ok:
+                errors.append(f"M3: CONVERGED: R{n} exceeds the last real round "
+                              f"R{real_rounds[-1]} (only the declared empty round "
+                              "may be a single-voice round)")
+
+    # verdict section
+    if not THINK_VERDICT_RE.search(text):
+        warnings.append("M5: no Verdict/Decision heading found (the meeting must "
+                        "end with a ruling, not with the last speaker)")
+    # fact-check discipline: unverified facts must be marked; marked facts must exist
+    if not FACT_MARK_RE.search(text):
+        warnings.append("M6: no fact-status markers ([实证]/[记忆]/[未核实]) found — "
+                        "the evidence officer's loop leaves no trace")
+    return errors, warnings
+
+
 def _check_verify(text: str, errors: list, warnings: list) -> tuple[list, list]:
     """verify piece (RFC-002 B4, the sixth habit = the release gate): the archive
     is a RELEASE REPORT. Structure checked (multipass-verify §七):
@@ -319,19 +433,13 @@ def read_piece_text(path: str) -> tuple[str, str]:
 def main() -> int:
     ap = argparse.ArgumentParser(description=__doc__,
                                  formatter_class=argparse.RawDescriptionHelpFormatter)
-    ap.add_argument("piece", choices=["write", "read", "search", "need", "verify", "deliberation"],
-                    help="mechanism piece")
+    ap.add_argument("piece", choices=["write", "read", "search", "need", "verify", "think", "deliberation"],
+                    help="mechanism piece ('deliberation' = alias of 'think')")
     ap.add_argument("archive", help="process archive: drafts file (write) or "
-                                    "ledger file/dir (read/search/need) or release "
-                                    "report (verify)")
+                                    "ledger file/dir (read/search/need/think) or "
+                                    "release report (verify)")
     ap.add_argument("--json", action="store_true", dest="as_json")
     args = ap.parse_args()
-
-    if args.piece == "deliberation":
-        print("note: deliberation piece markers are checked by its own "
-              "protocol (RFC-001 v2); this script covers write/read/search/need",
-              file=sys.stderr)
-        return 1
 
     try:
         if args.piece == "write":

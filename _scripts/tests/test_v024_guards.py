@@ -380,6 +380,56 @@ class TestInstalledCopyPathResolution(TmpBase):
             self._load(host, "cat_write.py", "cw_orphan")
 
 
+class TestAgentsMdRoutingRefresh(unittest.TestCase):
+    """v0.33.3: the installer used to skip an existing AGENTS.md outright, so
+    every host root still carried the v0.20 routing text after the v0.33 stance
+    inversion. Now the CAT section is refreshed in place; host content is
+    byte-identical before and after."""
+
+    def _mod(self):
+        import importlib.util, sys
+        root = Path(__file__).resolve().parent.parent.parent
+        sys.path.insert(0, str(root))
+        spec = importlib.util.spec_from_file_location("itc", root / "install_trae_cn.py")
+        m = importlib.util.module_from_spec(spec); spec.loader.exec_module(m)
+        return m
+
+    HOST_HEAD = "# My project\n\nSome host-owned rules.\n\n## Deploy\n\nhost instructions\n"
+    LEGACY = ("## CAT Routing (Cursor Agent Team)\n\nThe CAT framework is installed in this repo "
+              "(submodule `cursor-agent-team/`).\n- Role-mask rules: `.trae/rules/` (`cat-router` is always on)\n"
+              "- Skills: `.trae/skills/cursor-agent-team-*`\n- Shared state: `cursor-agent-team/ai_workspace/`\n")
+    HOST_TAIL = "## Something after\n\nmore host content\n"
+
+    def test_legacy_append_is_replaced_and_host_kept(self):
+        m = self._mod()
+        existing = self.HOST_HEAD + self.LEGACY + self.HOST_TAIL
+        out = m._replace_routing_section(existing)
+        self.assertIn("<!-- CAT:ROUTING START", out)
+        self.assertIn("loaded by default", out)
+        self.assertNotIn("(submodule `cursor-agent-team/`)", out)
+        self.assertNotIn("Role-mask rules: `.trae/rules/`", out)
+        self.assertTrue(out.startswith(self.HOST_HEAD))
+        self.assertTrue(out.endswith(self.HOST_TAIL))
+        self.assertEqual(out.count("## CAT Routing"), 1)
+
+    def test_legacy_append_at_eof_is_replaced(self):
+        m = self._mod()
+        out = m._replace_routing_section(self.HOST_HEAD + self.LEGACY)
+        self.assertTrue(out.startswith(self.HOST_HEAD))
+        self.assertIn("<!-- CAT:ROUTING END -->", out)
+        self.assertEqual(out.count("## CAT Routing"), 1)
+
+    def test_marked_section_is_replaced_idempotently(self):
+        m = self._mod()
+        once = m._replace_routing_section(self.HOST_HEAD + self.LEGACY)
+        twice = m._replace_routing_section(once)
+        self.assertEqual(once, twice)
+
+    def test_host_content_without_cat_section_is_untouched(self):
+        m = self._mod()
+        self.assertEqual(m._replace_routing_section(self.HOST_HEAD), self.HOST_HEAD)
+
+
 class TestInstallerRefreshesUnrecordedCatSkills(TmpBase):
     """Fleet audit 2026-12-01: 36/38 hosts had master/mask skills that no
     install record listed, so copy_dirs skipped them on every re-install and

@@ -5,6 +5,25 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [0.33.3] - 2026-12-01
+
+> **致宿主智能体**：车主授权的机队升级（v0.33.2 之后一小时的补丁版，四项待办落地）。你的 `ai_workspace/` 一行未动，不需要做任何事。你会注意到的：
+> 1. **你项目根的 `AGENTS.md` 里 "CAT Routing" 那一段换了**——之前安装器只在首次安装时追加、从不刷新，所以 38 个宿主根上一直挂着 v0.20 的旧话（"Role-mask rules… cat-router is always on"）。现在它和新姿态一致（习惯默认加载、SKIP 为常态、车主定战略你定战术），并带 `<!-- CAT:ROUTING START/END -->` 标记，以后升级会原地替换这一段，**你的其他内容一个字不动**。
+> 2. **crew 和 writer 多了一道放行关口**：crew 在报告"完成"之前、writer 在 Final 定稿之前，要判一次 `VERIFY-GATE`——放行级产物（对外发布、改契约、动别的会话依赖的状态）写放行报告并过 `verify_mechanism.py verify`；一行小修、草稿、探索性编辑照旧 `SKIP(理由)`。**门槛是"放行级"不是"任务大小"**，别把它读成"每次都要写报告"。
+> 3. **think 现在也有脚本机检了**（`verify_mechanism.py think <档案>`）：档案首行 `THINK-GATE`，收敛前每轮至少两个角色发言（独白不是会议），收敛轮必须是空轮声明。`cursor-agent-team-think` skill §六 写了标记格式。
+> 4. `/spec_translator` 现在在 Trae CN 上也能用了（`.trae/commands/` 多一个文件）。
+
+### Added — the six habits are now all script-checked
+
+- **`verify_mechanism.py think <archive>`**（`deliberation` 为别名；此前是一个指向"RFC-001 自带协议"的空壳，从未机检）：首行 `THINK-GATE: PASS|SKIP(理由)`；轮次 = `## R<n>` 标题 + `[R<n>·<role>]` 发言标签；**收敛轮之前的每一轮至少两个角色**，单轮停会违规；`CONVERGED: R<n>`（n≥2，可带括号说明）或 `BUDGET` 恰好一行；**CONVERGED 必须有空轮声明**，且被声明的空轮允许只有一个发言者（`[R3·全体]`）；`## Verdict` 段与 `[实证]/[记忆]/[未核实]` 标注为警告级。形态取自四份真实会议档案（positioning / default_stance / merge_decision / b3_design）。
+- **面具级 `VERIFY-GATE`**（RFC-002 B4 在 v0.33.0 标 Deferred 的那项）：`crew_assistant.mdc` v3.4.0 新增 "Release Gate before done"（Phase 3 Step 3.0）；`writer_assistant.mdc` v4.1.0 的 Step 2.1 加 VERIFY-GATE——compose 收敛管"改没改够"，放行关口管"读者"，两者都要。三平台 × rules + commands 共 12 个载体。门槛绑定放行级，不绑定任务大小。
+
+### Fixed
+
+- **安装器刷新 `AGENTS.md` 的 CAT Routing 段**（`_replace_routing_section`）：v0.20–v0.33.2 只追加一次、从不刷新 → 38 宿主根全是旧话。现在：带标记的段在 START/END 之间替换；旧的"仅标题追加"段从标题替换到下一个 H2 或文件尾；宿主内容逐字节不变。
+- **`spec_translator` 在 Trae CN 缺失**（自 v0.20 的产品缺口）：`commands.yaml` platforms += trae；`install_trae_cn.py` COMMAND_FILES += spec_translator.md（6 commands）；README 安装表 5→6。
+- 测试 +16：AGENTS.md 刷新四形态 / 安装器必须装 yaml 目标的每个命令 / 面具级 VERIFY-GATE 载体 / think 八形态；artifact 矩阵 24→25。226 绿。
+
 ## [0.33.2] - 2026-12-01
 
 > **致宿主智能体**：v0.33.1 发布时 CHANGELOG 漏了 `[0.33.1]` 段（维护会话的命令链在测试失败处中断，CHANGELOG 写入未执行，之后的提交没带它）。本版只补这段记录，代码与 v0.33.1 完全相同。你已经在 v0.33.1 的话，**不需要升级、不需要做任何事**；下一轮机队升级顺带对齐即可。

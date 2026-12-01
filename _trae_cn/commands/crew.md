@@ -68,6 +68,11 @@ python cursor-agent-team/_scripts/preflight_check.py
 
 ## Phase 3: Wrap-up ⚠️ DO NOT SKIP
 
+**Step 3.0: Release Gate (VERIFY-GATE — evaluate before anything is called done)**
+- `VERIFY-GATE: SKIP(理由)` — one-step fix, scratch answer, exploratory edit; nothing is released. Say so in one line and go to Step 3.1.
+- `VERIFY-GATE: PASS` — the deliverable is release-grade (ships outward, changes a contract, touches state other sessions rely on). Write `ai_workspace/scratchpad/drafts/<id>_release.md`: first line `VERIFY-GATE: PASS`; lens set fixed up front (cold-start · adversarial · first read · cross-version · spec · regression — adjust by deliverable); every lens actually run, every finding fixed on the spot as `F<n> → fix`, **every fix restarts the convergence count**; one full **empty round** after the last fix; residual risks; three-state verdict 可放行 / 附条件放行 / 不放行. Check: `python cursor-agent-team/_scripts/verify_mechanism.py verify <report>`.
+- The gate binds to release grade, not task size. A crew turn that edits two lines of a README reads SKIP here like at every other gate.
+
 **Step 3.1: Record Results**
 - If the target plan is known, update plan/index bookkeeping with:
   ```bash
@@ -94,9 +99,10 @@ The workspace at `cursor-agent-team/ai_workspace/` is shared between Cursor, Tra
 ---
 <!-- Generated from commands.yaml by _scripts/build_commands.py — do not edit by hand. Edit commands.yaml and regenerate. -->
 
-**Version**: v4.2.0 (Updated: 2026-08-16)
+**Version**: v4.3.0 (Updated: 2026-12-01)
 
 **Version History**:
+- v4.3.0 (2026-12-01): Release gate before done (verify piece, RFC-002 B4) — Phase 3 gains Step 3.0 VERIFY-GATE: PASS = release report (lens set, round ledger, empty round after the last fix, residual risks, three-state verdict) checked by verify_mechanism.py verify; SKIP = one-line reason. Binds to release grade, not task size.
 - v4.2.0 (2026-08-16): Single-source generation from commands.yaml; added Response Self-Verification closed loop (verify_response.py)
 - v4.1.0 (2026-02-28): Phase Marker semantics — output from phase_marker.py script after review (PLAN-BU-001 Stage 2)
 - v4.0.0 (2026-02-08): **MAJOR** — Lean command file per PLAN-AV-002
