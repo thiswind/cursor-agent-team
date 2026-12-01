@@ -429,6 +429,36 @@ class TestAgentsMdRoutingRefresh(unittest.TestCase):
         m = self._mod()
         self.assertEqual(m._replace_routing_section(self.HOST_HEAD), self.HOST_HEAD)
 
+    def test_fresh_host_gets_current_routing_section(self):
+        """v0.33.5: a fresh install copied the static template and returned —
+        the template still carried the v0.20 heading-only routing text, so a
+        brand-new host was born one stance behind every refreshed one. The
+        clean-room test found it; the 38 upgraded hosts never could."""
+        import tempfile, shutil, subprocess, sys
+        root = Path(__file__).resolve().parent.parent.parent
+        with tempfile.TemporaryDirectory() as td:
+            project = Path(td) / "host"; project.mkdir(); (project / ".git").mkdir()
+            source = project / "cursor-agent-team"
+            shutil.copytree(root, source, ignore=shutil.ignore_patterns(".git", "ai_workspace", "__pycache__", ".pytest_cache"))
+            subprocess.run([sys.executable, str(source / "install_trae_cn.py")], cwd=project, check=True, capture_output=True, text=True)
+            agents = (project / "AGENTS.md").read_text(encoding="utf-8")
+            self.assertIn("<!-- CAT:ROUTING START", agents)
+            self.assertIn("<!-- CAT:ROUTING END -->", agents)
+            self.assertIn("loaded by default", agents)
+            self.assertIn("SKIP(reason)", agents)
+            self.assertEqual(agents.count("## CAT Routing"), 1)
+            self.assertNotIn("Role-mask rules are installed", agents)
+            self.assertNotIn("see the `cursor-agent-team` submodule", agents)
+            # reinstall is a no-op on the section
+            subprocess.run([sys.executable, str(source / "install_trae_cn.py")], cwd=project, check=True, capture_output=True, text=True)
+            self.assertEqual((project / "AGENTS.md").read_text(encoding="utf-8"), agents)
+
+    def test_template_carries_no_routing_section(self):
+        root = Path(__file__).resolve().parent.parent.parent
+        t = (root / "_trae_cn" / "AGENTS.md.template").read_text(encoding="utf-8")
+        self.assertNotIn("## CAT Routing", t, "routing text must have one source: _CAT_ROUTING_SECTION")
+        self.assertNotIn("CAT:ROUTING", t)
+
 
 class TestInstallerRefreshesUnrecordedCatSkills(TmpBase):
     """Fleet audit 2026-12-01: 36/38 hosts had master/mask skills that no
@@ -512,3 +542,30 @@ class TestVerifyResponseStamp(TmpBase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class TestWorkspaceTemplatesSingleSource(unittest.TestCase):
+    """v0.33.5: every ai_workspace template lives in THREE places — the Python
+    source (generate_ai_workspace.get_default_config), ai_workspace_config.json
+    (what the installer actually reads; written by --write-config), and the
+    tracked file under ai_workspace/. The scratchpad README was updated in the
+    file only; the next install reverted it from the stale JSON. Pin all three.
+    Live state files (discussion_topics.md, plans/INDEX.md) are compared py↔json
+    only — their on-disk copy is the host's own tree."""
+
+    ROOT = Path(__file__).resolve().parent.parent.parent
+    LIVE = {"discussion_topics.md", "plans/INDEX.md"}
+
+    def test_py_json_and_disk_agree_for_every_template(self):
+        import json, sys
+        sys.path.insert(0, str(self.ROOT / "_scripts"))
+        import generate_ai_workspace as g
+        py = g.get_default_config()["files"]
+        js = json.loads((self.ROOT / "ai_workspace_config.json").read_text(encoding="utf-8"))["files"]
+        self.assertEqual(set(py), set(js), "config JSON and Python source list different templates — run --write-config")
+        for k, v in py.items():
+            self.assertEqual(str(v).strip(), str(js[k]).strip(), f"{k}: Python source != config JSON — run --write-config")
+            if k in self.LIVE:
+                continue
+            disk = (self.ROOT / "ai_workspace" / k).read_text(encoding="utf-8")
+            self.assertEqual(str(js[k]).strip(), disk.strip(), f"{k}: config JSON != tracked file (an install would revert it)")

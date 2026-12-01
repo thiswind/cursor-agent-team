@@ -63,17 +63,23 @@ import os
 import re
 import sys
 
-GATE_RE = re.compile(r"^(WRITE|READ|SEARCH|NEED)-GATE:\s*(PASS|SKIP)\s*(\([^)]*\))?\s*$")
+# A parenthetical on a marker line: ASCII (...) or full-width （...）. The skills
+# are written in Chinese and a Chinese-writing agent naturally types full-width
+# parens; the third clean-room run failed THINK on exactly that (v0.33.5).
+# Capturing, named `note` at each use site so group numbers never shift again.
+_P = r"(?P<note>\([^)\n]*\)|（[^）\n]*）)"
+
+GATE_RE = re.compile(r"^(WRITE|READ|SEARCH|NEED)-GATE:\s*(PASS|SKIP)\s*" + _P + r"?\s*$")
 ROUND_RE = re.compile(r"\[轮(\d+)·[VK](\d+)")   # V = viewpoint (write/read), K = keyword set (search)
-CONVERGED_RE = re.compile(r"^CONVERGED:\s*R(\d+)\s*(\([^)]*\))?\s*$", re.M)
-BUDGET_RE = re.compile(r"^BUDGET:\s*R(\d+)\s*(\([^)]*\))?\s*$", re.M)
+CONVERGED_RE = re.compile(r"^CONVERGED:\s*R(\d+)\s*" + _P + r"?\s*$", re.M)
+BUDGET_RE = re.compile(r"^BUDGET:\s*R(\d+)\s*" + _P + r"?\s*$", re.M)
 # need piece: convergence is "gaps closed / gaps found at signal stage", not rounds
 NEED_CONVERGED_RE = re.compile(
-    r"^NEED-CONVERGED:\s*(\d+)/(\d+)\s*(\(user-closed\))?\s*$", re.M)
-NEED_BUDGET_RE = re.compile(r"^NEED-BUDGET:\s*(\d+)/(\d+)\s*(\([^)]*\))?\s*$", re.M)
+    r"^NEED-CONVERGED:\s*(\d+)/(\d+)\s*(?P<note>\(user-closed\)|（user-closed）)?\s*$", re.M)
+NEED_BUDGET_RE = re.compile(r"^NEED-BUDGET:\s*(\d+)/(\d+)\s*" + _P + r"?\s*$", re.M)
 GATE_PREFIX = {"write": "WRITE", "read": "READ", "search": "SEARCH", "need": "NEED"}
 # verify piece is different in kind: it audits a RELEASE REPORT, not a gate ledger.
-VERIFY_GATE_RE = re.compile(r"^VERIFY-GATE:\s*(PASS|SKIP)\s*(\([^)]*\))?\s*$")
+VERIFY_GATE_RE = re.compile(r"^VERIFY-GATE:\s*(PASS|SKIP)\s*" + _P + r"?\s*$")
 # The empty-round line must be an AFFIRMATION ("... -> 空轮", "R3 为空轮", "empty round"),
 # optionally followed by a parenthetical. A trailing 'not yet empty' / '尚未空轮' /
 # '未空轮' is a negation and must NOT count. Line-anchored; no leading wildcard,
@@ -102,12 +108,19 @@ FIX_RE_ALT = re.compile(r"^[^\n]*(?:修复台账|\*\*Fix|修法[:：]|\| *修)[^
 # think piece (v0.33.3): the archive is a MEETING ledger. Rounds are `## R<n>`
 # headings or `[R<n>·<role>]` speech labels; a round is real only if ≥2 roles spoke.
 # Convergence is round-based like write/read/search; the empty-round rule is shared.
-THINK_GATE_RE = re.compile(r"^THINK-GATE:\s*(PASS|SKIP)\s*(\([^)]*\))?\s*$")
+THINK_GATE_RE = re.compile(r"^THINK-GATE:\s*(PASS|SKIP)\s*" + _P + r"?\s*$")
 THINK_ROUND_RE = re.compile(r"(?:^##\s*R(\d+)\b|\[R(\d+)·[^\]]+\])", re.M)
 THINK_ROLE_RE = re.compile(r"\[R(\d+)·([^\]]+)\]")
 THINK_SPEAKER_RE = re.compile(r"^\*\*\[R(\d+)·([^\]]+)\]", re.M)
 THINK_VERDICT_RE = re.compile(r"(^|\n)#{1,3}\s*(?:Verdict|Decision|结论|裁决|裁定)", re.I)
 FACT_MARK_RE = re.compile(r"\[(?:实证|记忆|未核实|核实|fact|mem)", re.I)
+
+
+def _note(m):
+    """The parenthetical of a marker-line match, without its parens (either width)."""
+    if m is None or "note" not in m.groupdict():
+        return None
+    return (m.group("note") or "").strip().strip("()（）").strip()
 
 
 def first_gate_line(text: str):
@@ -147,7 +160,7 @@ def check_archive(piece: str, text: str) -> tuple[list, list]:
                       f"first (archive must carry exactly one {expected}-GATE)")
 
     if verdict == "SKIP":
-        if not (m.group(3) and m.group(3).strip("()")):
+        if not (_note(m) and _note(m).strip()):
             warnings.append("M1: SKIP without a reason string")
         if CONVERGED_RE.search(text) or BUDGET_RE.search(text):
             errors.append("M3: convergence line present on a SKIP gate "
@@ -195,7 +208,7 @@ def check_archive(piece: str, text: str) -> tuple[list, list]:
                               f"R{rounds[-1]}")
         if budget:
             n = int(budget.group(1))
-            if not budget.group(2):
+            if not _note(budget):
                 warnings.append("M3: BUDGET line lacks a ruling reason")
             if n < 2:
                 errors.append(f"M3: BUDGET: R{n} invalid — N must be >= 2")
@@ -242,11 +255,11 @@ def _check_need(text: str, errors: list, warnings: list) -> tuple[list, list]:
     if n > m:
         errors.append(f"M3: NEED n={n} exceeds gap ceiling m={m} — raise m via "
                       "NEED-BUDGET, never by editing the denominator")
-    if conv and n < m and not conv.group(3):
+    if conv and n < m and not _note(conv):
         errors.append(f"M3: NEED-CONVERGED: {n}/{m} is not closed (n<m) and "
                       "is not marked (user-closed) — use NEED-BUDGET if you "
                       "stopped early")
-    if budget and not budget.group(3):
+    if budget and not _note(budget):
         warnings.append("M3: NEED-BUDGET line lacks a reason")
     if "诉求书" not in text and "原话" not in text:
         warnings.append("M2: no 原话封存 / 诉求书 found (needfinding archive "
@@ -270,7 +283,7 @@ def _check_think(text: str, errors: list, warnings: list) -> tuple[list, list]:
         errors.append("M1: no gate line (expected 'THINK-GATE: PASS|SKIP(reason)' "
                       "as first non-empty line)")
         return errors, warnings
-    verdict, reason = m.group(1), (m.group(2) or "").strip("()").strip()
+    verdict, reason = m.group(1), _note(m)
     if verdict == "SKIP":
         if not reason:
             warnings.append("M1: SKIP without a reason string")
@@ -312,7 +325,7 @@ def _check_think(text: str, errors: list, warnings: list) -> tuple[list, list]:
         n = int(conv.group(1))
         if n < 2:
             errors.append(f"M3: CONVERGED: R{n} invalid — n must be >= 2")
-    if budget and not budget.group(2):
+    if budget and not _note(budget):
         warnings.append("M3: BUDGET line lacks a ruling reason")
 
     # empty round: the convergence must be *because* a round added nothing.
@@ -364,7 +377,7 @@ def _check_verify(text: str, errors: list, warnings: list) -> tuple[list, list]:
         return errors, warnings
     verdict = m.group(1)
     if verdict == "SKIP":
-        if not (m.group(2) and m.group(2).strip("()")):
+        if not (_note(m) and _note(m).strip()):
             warnings.append("M1: SKIP without a reason string")
         if VERDICT_RE.search(text):
             warnings.append("M2: verdict present on a SKIP gate (no audit ran)")
@@ -411,17 +424,19 @@ def _check_verify(text: str, errors: list, warnings: list) -> tuple[list, list]:
 
 
 def read_piece_text(path: str) -> tuple[str, str]:
-    """Resolve read archive (dir with ledger.md, or single file) -> (name, text)."""
+    """Resolve archive (dir with ledger.md, or single file) -> (name, text).
+    Directory fallback: the first .md whose first non-empty line is ANY piece's
+    gate line (the original check used only GATE_RE, which has no VERIFY/THINK,
+    so a verify/think directory could never resolve)."""
     if os.path.isdir(path):
         ledger = os.path.join(path, "ledger.md")
         if not os.path.isfile(ledger):
-            # fall back: any .md in dir containing the gate line
             cands = [os.path.join(path, f) for f in sorted(os.listdir(path))
                      if f.endswith(".md")]
             for c in cands:
                 with open(c, encoding="utf-8") as fh:
                     t = fh.read()
-                if first_gate_line(t):
+                if first_gate_line(t) or VERIFY_GATE_RE.match(_first_line(t) or "") or THINK_GATE_RE.match(_first_line(t) or ""):
                     return os.path.basename(c), t
             raise SystemExit(f"error: no ledger.md or gate-bearing .md in {path}")
         with open(ledger, encoding="utf-8") as fh:
@@ -430,23 +445,29 @@ def read_piece_text(path: str) -> tuple[str, str]:
         return os.path.basename(path), fh.read()
 
 
+def _first_line(text: str):
+    for ln in text.splitlines():
+        if ln.strip():
+            return ln.strip()
+    return ""
+
+
 def main() -> int:
     ap = argparse.ArgumentParser(description=__doc__,
                                  formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("piece", choices=["write", "read", "search", "need", "verify", "think", "deliberation"],
                     help="mechanism piece ('deliberation' = alias of 'think')")
-    ap.add_argument("archive", help="process archive: drafts file (write) or "
-                                    "ledger file/dir (read/search/need/think) or "
-                                    "release report (verify)")
+    ap.add_argument("archive", help="process archive: a file, or a directory "
+                                    "resolved to its ledger.md (else the first .md "
+                                    "carrying a gate line) — for every piece")
     ap.add_argument("--json", action="store_true", dest="as_json")
     args = ap.parse_args()
 
     try:
-        if args.piece == "write":
-            with open(args.archive, encoding="utf-8") as fh:
-                text = fh.read()
-        else:
-            _, text = read_piece_text(args.archive)
+        # every piece resolves through read_piece_text: a directory (the shape
+        # all six skills name as the archive root) is accepted for write too,
+        # not only for read/search/need/think (v0.33.5, third clean-room run)
+        _, text = read_piece_text(args.archive)
     except OSError as e:
         print(f"error: {e}", file=sys.stderr)
         return 1

@@ -6,6 +6,7 @@ description: "Audit a deliverable through lenses (cold-start journey, adversaria
 # CAT Discipline Skill — verify（多镜头×多轮收敛审计·万无一失放行关口）
 
 对即将放行的交付物做**多镜头、多轮次**的深度审计，直到收敛才放行。一句话原理：**单一镜头只能看见"这副眼镜照着的那一面"，换镜头会照出完全看不见的缺陷；任何固定镜头集都不完备，整组镜头必须重复多轮；而每一轮修掉的东西又可能弄坏别的东西——所以收敛的唯一证据是最后一次修复之后的一个完整空轮，不是"我觉得查完了"。**
+**门槛**：放行级产物——对外发布、改契约、动别的会话依赖的状态、用户说"万无一失/确保没问题" → 值得上；一行小修、草稿、探索性编辑、发一条消息 → 不上，普通自查即可（门槛绑放行级，不绑任务大小）。
 
 ## 一、与五姐妹的分工（先对号入座）
 
@@ -51,7 +52,7 @@ read 榨信息（输入侧）、search 查文献（证据侧）、think 拿决�
       榨干增量才许下"无新发现"结论；每镜头落盘：查了什么 → 怎么查 → 结果）
       镜头间冲突/修复方案取舍等争议点 → cursor-agent-team-think 快速会议裁决，留痕
       发现即修（当场修+留痕），修法有备选时 cursor-agent-team-think 裁，记增量账本 + 修复台账
-      轮末若有发现 → mini-cursor-agent-team-need 复核：这些发现暴露了验收线的哪处误解？
+      轮末若有发现 → mini-need 复核：这些发现暴露了验收线的哪处误解？
       校准理解（必要时调整镜头）再进下轮——三个嵌套方法论每轮全挂：
       镜头内 cursor-agent-team-read、争议 cursor-agent-team-think、轮末 cursor-agent-team-need 复核
 第2轮 同镜头集重扫 + 回归上轮全部修复点；只记增量；可补新镜头（补镜头仍走 think 裁定）
@@ -88,7 +89,7 @@ read 榨信息（输入侧）、search 查文献（证据侧）、think 拿决�
 4. 残余风险区（不能修 / 不必修 / 待外部决策，逐条列明）
 5. 放行结论：可放行 / 附条件放行（条件是什么）/ 不放行
 
-留痕进 CAT `ai_workspace`（非 CAT 项目写 `<项目根>/docs/` 或用户指定处，报告内注明留痕位置）。执行模板与实测范例见 [references/execution-template.md](references/execution-template.md)。
+留痕进 CAT `ai_workspace`：放行报告写入 `<项目根>/cursor-agent-team/ai_workspace/scratchpad/verify/<产物名>-<YYYYMMDD>.md`（与 read 的 `scratchpad/reads/`、think 的 `scratchpad/thinks/` 同构）。非 CAT 项目写 `<项目根>/docs/verify/`，报告内注明留痕位置。写完必过机检：`python3 cursor-agent-team/_scripts/verify_mechanism.py verify <报告>`——首行 `VERIFY-GATE: PASS`；空轮行整行以 `→ 空轮` 结尾且在最后一次修复之后（空轮后任何 `F<n>`+修 的句子都会把收敛计数清零，残余风险区内的回顾除外）。执行模板、机检认的空轮行字面形状与实测范例见 [references/execution-template.md](references/execution-template.md)。
 
 ## 八、反模式
 

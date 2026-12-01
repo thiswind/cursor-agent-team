@@ -609,7 +609,11 @@ def find_extra_files(root, known_rel_paths):
                 rel = os.path.relpath(abs_path, root)
                 if rel in known:
                     continue
-                if os.path.dirname(rel).replace(os.sep, "/") in STATIC_SKILL_DIRS:
+                # static skill dirs own everything beneath them (SKILL.md and
+                # references/*, v0.33.5)
+                if any(os.path.dirname(rel).replace(os.sep, "/") == d or
+                       os.path.dirname(rel).replace(os.sep, "/").startswith(d + "/")
+                       for d in STATIC_SKILL_DIRS):
                     continue
                 extras.append(rel)
     return sorted(extras)

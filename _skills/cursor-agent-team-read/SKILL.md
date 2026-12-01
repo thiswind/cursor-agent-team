@@ -6,6 +6,7 @@ description: "Read a decision-critical document through several viewpoints, seve
 # CAT Discipline Skill — read（多角度×多轮双层深读文档）
 
 对重要文档做**多视角、多轮次**双层反复阅读，彻底榨干有效信息。一句话原理：**单遍阅读只能提取"读者带着的那个目的"所对应的信息，换个目的再读，会读出第一遍完全没注意到的东西；而任何固定角度集都不完备，整组角度还必须重复多轮，每轮都可能发现上轮漏掉的东西。**
+**门槛**：重要会议记录、要据以做决策的论文/报告、评审意见、长篇需求规范、法律合同——凡"读漏一条就可能返工或误判"→ 值得上；快速浏览、查单一事实、随手翻的资料 → 不上。
 
 本 skill 与 cursor-agent-team-search（搜）、cursor-agent-team-write（写）同构，三者的关系见文末对照表。
 
@@ -52,7 +53,7 @@ description: "Read a decision-critical document through several viewpoints, seve
 
 **收敛判据（轮级，不是视角级）**：某一轮结束时，所有视角的增量记录只有重复确认、措辞性修正，没有新事实、新约束、新立场、新问题——才允许停。**只做一轮不允许停**；判断"新视角无增量"只是轮内信号，不构成收敛证明。
 
-**增量账本纪律**：每轮每视角的增量单独成条记录（格式：`[轮2·视角3] 新发现：…`），无增量写"无增量"。账本是收敛判定的唯一依据，也是后续对照轮的原材料。
+**增量账本纪律**：每轮每视角的增量单独成条记录（格式：`[轮2·V3：名称] 新发现：…`——机检只认 `V<序号>` 大写紧贴，不认"视角3"），无增量写"无增量"。账本是收敛判定的唯一依据，也是后续对照轮的原材料。
 
 ## 四、每视角的操作纪律
 
@@ -79,6 +80,12 @@ description: "Read a decision-critical document through several viewpoints, seve
 - ❌ 只提取不对照：读完不落到"和我的任务什么关系"，白读。
 - ❌ 把"读了很多遍"当成果，不产出对照表/待决清单/行动项。
 - ❌ 对不重要文档上全套双层结构（成本浪费，本方法论只用于值得榨干的文档）。
+
+## 六.a 档案落位与机检契约
+
+视角清单 + 增量账本写入 CAT：`<项目根>/cursor-agent-team/ai_workspace/scratchpad/reads/<文档名>-<YYYYMMDD>/`（`viewpoints.md` + `ledger.md`）——与 think 的 `scratchpad/thinks/` 同构。非 CAT 项目写到 `<项目根>/docs/reads/`，在交付物里注明留痕位置。
+
+**机检**（读完必过）：`python3 cursor-agent-team/_scripts/verify_mechanism.py read <该目录>`——①`ledger.md` 首行 `READ-GATE: PASS`（或 `SKIP(理由)`）；②`[轮1·V<i>]` 至少一条 + 至少两个不同轮次；③收敛行恰好一行 `CONVERGED: R<n>`（n ≥ 2）或 `BUDGET: R<n>(理由)`——§四的"轮末收敛判定"块是给人读的，机检不读它，必须另写这一行；④`对照` 标题/`对照表` 在场。
 
 ## 七、何时用 / 不用
 

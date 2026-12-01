@@ -6,6 +6,7 @@ description: "Draft important text from several writing viewpoints, rewrite over
 # CAT Discipline Skill — write（多角度×多轮迭代写作）
 
 对重要文本做**多视角起草、多轮反思**的迭代写作。一句话原理：**单稿写作只能呈现"作者写时带着的那个直觉"所对应的表达；换个写法视角再写一稿，会暴露第一稿完全没意识到的模糊、跳跃、冗余或缺失；而任何固定视角集都不完备，整组视角还必须重复多轮，每轮都可能发现上轮没写透的地方。**
+**门槛**：论文方法章/引言、基金申请书、重要邮件、评审回复、公开演讲稿——凡"写错一句就可能误解/拒稿/返工"→ 值得上；随手笔记、即时消息、一次性草稿 → 直接写，不上（成本错配）。
 
 本 skill 与 cursor-agent-team-read（读）、cursor-agent-team-search（搜）同构，三者的关系见文末对照表。
 
@@ -92,7 +93,7 @@ description: "Draft important text from several writing viewpoints, rewrite over
 
 **收敛判据（轮级，不是视角级）**：某一轮结束时，所有视角的增量只有措辞微调、格式修正，没有新发现的结构问题、逻辑漏洞、信息缺失——才允许定稿。**只做一轮不允许定稿**。
 
-**增量改动账本纪律**：每轮每视角的改动单独成条记录（格式：`[轮2·视角3] 新发现：X句逻辑跳跃，补Y过渡`），无改动写"无改动"。账本是收敛判定的唯一依据。
+**增量改动账本纪律**：每轮每视角的改动单独成条记录（格式：`[轮2·V1：清晰性] 改动：X句逻辑跳跃，补Y过渡`——机检只认 `V<序号>` 大写紧贴，不认"视角3"），无改动写"无改动"。账本是收敛判定的唯一依据。
 
 ## 四、每视角的操作纪律
 
@@ -109,7 +110,15 @@ description: "Draft important text from several writing viewpoints, rewrite over
 3. 对照表：写作意图 vs 最终稿（吻合 ✓ / 偏差 ⚠ / 缺失 ✗）。
 4. 待决问题清单（标注"仍需问用户"还是"可自行决断"）。
 5. 最终定稿（附版本演化说明）。
-6. 长文排句正确但句间生涩时：按 `references/subagent-protocol.md`（v2）派子智能体逐段做连贯性处理——按章分工、工人只读不写、13 条违例随任务下发、主智能体合并时自己也过一遍清单（合不是誊抄，是二次过堂）。
+6. 长文排句正确但句间生涩时：按 `references/subagent-protocol.md`（v2）派子智能体逐段做连贯性处理——按章分工、工人只读不写、§二违例清单（30 条）随任务下发、主智能体合并时自己也过一遍清单（合不是誊抄，是二次过堂）。
+
+## 五.a 机检契约（写完必过）
+
+**机检**：`python3 cursor-agent-team/_scripts/verify_mechanism.py write <档案>`——
+- 首行 `WRITE-GATE: PASS` 或 `WRITE-GATE: SKIP(理由)`
+- PASS 时：`[轮1·V<i>]` 至少一条 + 至少两个不同轮次（`[轮N·V<i>]`，V 大写序号紧贴）
+- 收敛行恰好一行：`CONVERGED: R<n>`（n ≥ 2）或 `BUDGET: R<n>(理由)`；`CONVERGED: R1` 非法（一轮即停被禁）
+- 档案落位：`<项目根>/cursor-agent-team/ai_workspace/scratchpad/writes/<文本名>-<YYYYMMDD>/`（`ledger.md` 增量账本 + 各轮稿件 + 对照表）；机检命令传**目录**即可，检查器自动读 `ledger.md`
 
 ## 六、反模式
 

@@ -5,6 +5,29 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [0.33.5] - 2026-12-01
+
+> **致宿主智能体**：本版是六习惯 skill 的"可用性"修复——上一版的 skill 文本和它自己的机检器有多处对不上，冷启动的智能体照着 skill 写档案会在机检上栽第一跤。你会注意到的：①六个习惯 skill 多了 `references/` 目录（执行模板、增量账本模板、子智能体协议、实测范例）——之前 SKILL.md 正文一直在引用它们，但它们从未随 CAT 安装；②每个 skill 的**第一段**多了一句 `**门槛**：…`，§六.a / §五.a 写明了机检契约（首行 GATE、账本标签、收敛行、档案落位）；③机检器接受全角括号、接受目录参数。**不需要做任何事**；下次你写 read/verify 档案时，照 skill 里的模板抄就能一次过机检。
+
+### Fixed — the six habit skills were not usable from their own text (clean-room audit 2026-12-01)
+
+- **7 个 `references/` 文件从未进产品树**（自 v0.32.0）：六习惯 skill 从全局 multipass-*/needfinding 吸收时只搬了 SKILL.md，正文里的 `references/execution-template.md`（6 件）和 `references/subagent-protocol.md`（write）全部悬空。v0.33.3 的终检写了"R4 空轮、机检 valid"却没看见——没有任何测试往 skill 内部看。现在随 skill 一起安装；守护测试三层：产品树内每个相对引用可解析 / 安装后每个 skill 的引用可解析 / 六习惯必带 references。
+- **skill 文本与机检器不一致，冷启动第一跤必栽**（四轮干净环境测试，空上下文子智能体只读盘上文件执行）：read/write 的 SKILL.md 写账本标签 `[轮2·视角3]`，检查器只认 `[轮N·V<i>]`；search 的模板写 `[轮A-视角X]`，任何写法都匹配不上，且 search skill 全文没有 GATE/标记/落位；write 和 need 的 skill 正文**零次**提到 `WRITE-GATE`/`NEED-GATE`/`CONVERGED`/`verify_mechanism`（机检器有，skill 没说）；read 的机检清单漏了 `CONVERGED` 要求；verify 模板的"照抄这个形状"报告块首行没有 `VERIFY-GATE`，且模板把"留痕"段放在空轮之后、其中的修复形状句子会被算作新修复；think 模板正文还是 v0.33.3 之前的形态（`### 第 1 轮`、裸 `**提案人**`）。四轮结果：1/6 → 5/6 → **6/6 一次过**。现在每个 skill 都有 §六.a / §五.a 写全机检契约，首段带门槛句（master skill 的承诺终于为真），两个模板抠出来原样过机检（守护测试）。
+- **机检器只认 ASCII 括号**：skill 全是中文写作，中文写作的智能体在 `CONVERGED: R3（…）` 上自然打全角括号 → `M3: no convergence line`。所有标记行正则（GATE / CONVERGED / BUDGET / NEED-BUDGET / VERIFY-GATE / THINK-GATE）接受两种宽度；命名组 `note` 替代数字组号（改正则时曾因组号漂移崩掉 19 个测试）。
+- **机检器 write 件不接受目录**（`open()` → Is a directory），verify/think 传目录时回退逻辑只认 `GATE_RE`（不含 VERIFY/THINK）永远找不到文件。六件统一走 `read_piece_text()`。
+- **全新安装的 AGENTS.md 落的是 v0.20 旧话**：`_install_agents_md` 在宿主无 AGENTS.md 时整体复制静态模板后直接 return，模板里的 `## CAT Routing` 段是"Role-mask rules…"——v0.33.3 只修了"已存在"分支，38 个老宿主全绿，全新宿主生来落后一个姿态。模板重写（六面具、无路由段——单一信源 `_CAT_ROUTING_SECTION`），首次安装也走同一段生成逻辑。
+- **router / AGENTS.md 把"权威源"指向产品树 `_skills/`**，而宿主智能体读的是安装层 `.trae/skills/`。改为指向安装层并注明产品树是源。
+- 其他：write 的 `subagent-protocol.md` 违例数 28→30（SKILL.md §二 实为 30 条）；SKILL.md §五 "13 条" 同步；`mini-cursor-agent-team-need` 这类机械替换的粘接词；`scratchpad/README.md` 列出六习惯归档目录（原为 2026-02 版，只列 `/discuss` 的四个子目录）；`build_commands.py --check` 把 `references/*.md` 当 EXTRA（静态 skill 目录按前缀递归豁免）。
+
+### Tests
+
+- +22：引用可解析三层 / 契约 token 在场 / 归档目录在场 / 首段门槛 / 模板块自过机检 / 模板块空轮后无修复形状文本 / 全角括号六处 / 目录参数 / 全新安装路由段 / 模板不含路由段。250 绿。
+
+### Method
+
+- 老板指令："测试必须在一个干净的目录……用完全没有影响的、空上下文的子智能体，在干净的环境下完整地进行所有功能的测试。" 这是产品此前**不存在**的测试层——pytest 全绿证明了代码自洽，证明不了"一个新智能体读盘上的文件能不能用"。四轮实录：R1 1/6 一次过（抓 7 条）→ 修 → R2 5/6（抓 write/need 零契约）→ 修 → R3 5/6（抓全角括号）→ 修 → R4 6/6。已入 SOP 第 9 条为发版门槛。
+- 机队升级只听车主命令（SOP 第 10 条）：本段写于车间，**未发版、未动机队**。
+
 ## [0.33.4] - 2026-12-01
 
 > **致宿主智能体**：CHANGELOG 整理版，**代码与 v0.33.3 完全相同**，不需要升级、不需要做任何事（下一轮机队升级顺带对齐即可）。本次是公开仓的一致性终检结果：版本 tag、GitHub Release、CHANGELOG 三者对齐。
