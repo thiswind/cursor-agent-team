@@ -564,7 +564,6 @@ class TestWorkspaceTemplatesSingleSource(unittest.TestCase):
         py = g.get_default_config()["files"]
         js = json.loads((self.ROOT / "ai_workspace_config.json").read_text(encoding="utf-8"))["files"]
         self.assertEqual(set(py), set(js), "config JSON and Python source list different templates — run --write-config")
-        pinned = 0
         for k, v in py.items():
             self.assertEqual(str(v).strip(), str(js[k]).strip(), f"{k}: Python source != config JSON — run --write-config")
             if k in self.LIVE:
@@ -574,11 +573,15 @@ class TestWorkspaceTemplatesSingleSource(unittest.TestCase):
                 continue
             disk = p.read_text(encoding="utf-8")
             self.assertEqual(str(js[k]).strip(), disk.strip(), f"{k}: config JSON != tracked file (an install would revert it)")
-            pinned += 1
         # the guard must actually guard: a fresh checkout tracks at least these
         for must in ("README.md", "scratchpad/README.md", "plans/README.md"):
             self.assertTrue((self.ROOT / "ai_workspace" / must).exists(), f"{must} missing from the tree")
-        # 14 = 16 config templates minus the 2 live files (self-use copy);
-        # release tracks one more (scratchpad/README.md) — anything below 14
-        # means a tracked template vanished from the tree
-        self.assertGreaterEqual(pinned, 14, f"only {pinned} templates pinned — the tracked set shrank")
+        # Every config template that is neither live state nor install-time-only
+        # must be on disk. Install-time-only = samples under gitignored zones
+        # (cards/**, notes/) that a fresh checkout does not carry.
+        INSTALL_TIME_ONLY = {"inspiration_capital/cards/example_card.md", "notes/example_note.md"}
+        expected = set(py) - self.LIVE - INSTALL_TIME_ONLY
+        on_disk = {k for k in py if (self.ROOT / "ai_workspace" / k).exists()}
+        self.assertEqual(expected - on_disk, set(), f"tracked templates missing from the tree: {sorted(expected - on_disk)}")
+        for must in ("README.md", "scratchpad/README.md", "plans/README.md"):
+            self.assertIn(must, on_disk, f"{must} missing from the tree")
