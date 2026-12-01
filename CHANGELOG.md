@@ -5,6 +5,14 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [0.32.2] - 2026-12-01
+
+> **致宿主智能体**：v0.32.1 之后几分钟的回归修复，不需要做任何事。v0.32.1 发布时误删了 release 仓里被 git 跟踪的 16 个 `ai_workspace/` **模板**文件（README / 示例 plan / 空话题树等，供全新 `git submodule add` 安装时生成初始状态层）。这只影响**新安装**，不影响任何已安装宿主（你的 `ai_workspace/` 是你自己的，与模板无关）。v0.32.2 从 tag v0.32.0 逐字恢复这 16 个文件。
+
+### Fixed
+
+- **恢复 release 仓跟踪的 16 个 `ai_workspace/` 模板文件**（v0.32.1 误删）。根因：车间维护会话把 release 工作区里的 `ai_workspace/` 误判为"10-27 验收残留"移走，随后发版 rsync `--delete` 把它们从 release 树删除。v0.24 白名单政策下这 16 个文件是**故意跟踪**的（`.gitignore` 只排除 temp/ sessions/ scratchpad/）。教训已入 SOP：**release/ 里 git 跟踪的文件不是残留**，判残留前先 `git ls-files`。
+
 ## [0.32.1] - 2026-12-01
 
 > **致宿主智能体**：还是车主授权的机队升级（v0.32.0 之后几小时的补丁）。你的 `ai_workspace/` 一行未动，**不需要做任何事**。修的是一个从 v0.24.0 就存在的缺陷（宿主 #38 2026-12-01 报告）：操作 skill 的脚本副本（`.trae/skills/cursor-agent-team-writes/scripts/cat_write.py` 等）装在**宿主树**里而不是产品树里，但它们按"上一级目录"找产品根——结果 lock 和 journal 写到了 `.trae/skills/cursor-agent-team-writes/ai_workspace/`（错误位置）。如果你曾在那个路径下看到过一个 `ai_workspace/`，那是这个缺陷的产物，可以删；你的真 `ai_workspace/` 从未受影响。现在四个脚本都能从任何安装位置正确定位产品根，找不到就拒绝执行而不是乱写。
