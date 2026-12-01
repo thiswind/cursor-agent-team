@@ -36,7 +36,42 @@ class WriterReleaseTests(unittest.TestCase):
         sys.path.insert(0, str(ROOT / "_scripts"))
         import _install_utils as utils
 
-        self.assertEqual(utils.get_version(str(ROOT)), "v0.33.3")
+        self.assertEqual(utils.get_version(str(ROOT)), "v0.33.4")
+
+    def test_changelog_covers_every_published_version(self):
+        """2026-12-01 audit: [0.32.2] had silently vanished from HEAD — the
+        v0.33.0 section was inserted with a replace() whose anchor line was not
+        re-emitted. A CHANGELOG that drops a released version is a broken public
+        record. Every tag of the form vX.Y.Z that exists in this checkout's git
+        history must have a '## [X.Y.Z]' section, and VERSION must have one too.
+        Skip silently when git/tags are unavailable (fresh export, no .git)."""
+        import re, subprocess
+        text = (ROOT / "CHANGELOG.md").read_text(encoding="utf-8")
+        sections = set(re.findall(r"^## \[(\d+\.\d+\.\d+)\]", text, re.M))
+        version = (ROOT / "VERSION").read_text().strip()
+        self.assertIn(version, sections, f"VERSION {version} has no CHANGELOG section")
+        try:
+            r = subprocess.run(["git", "-C", str(ROOT), "tag", "-l"], capture_output=True, text=True, timeout=30)
+            tags = [t for t in r.stdout.split() if re.fullmatch(r"v\d+\.\d+\.\d+", t)]
+        except (OSError, subprocess.SubprocessError):
+            self.skipTest("git unavailable")
+        if not tags:
+            self.skipTest("no tags in this checkout")
+        missing = sorted(t[1:] for t in tags if t[1:] not in sections)
+        self.assertEqual(missing, [], f"published tags without a CHANGELOG section: {missing}")
+
+    def test_changelog_sections_are_in_descending_order(self):
+        import re
+        text = (ROOT / "CHANGELOG.md").read_text(encoding="utf-8")
+        pairs = re.findall(r"^## \[(\d+\.\d+\.\d+)\] - (\S+)", text, re.M)
+        keys = [tuple(int(x) for x in n.split(".")) for n, _ in pairs]
+        self.assertEqual(keys, sorted(keys, reverse=True), f"CHANGELOG out of order: {[n for n, _ in pairs]}")
+        # one historical duplicate number is allowed (0.14.0 draft 2026-03-06 vs the
+        # 2026-04-08 release that reused it) and must carry an explicit note
+        from collections import Counter
+        dup = [n for n, c in Counter(n for n, _ in pairs).items() if c > 1]
+        self.assertEqual(dup, ["0.14.0"], f"unexpected duplicate version sections: {dup}")
+        self.assertIn("(duplicate number)", text)
 
     def test_installers_list_writer(self):
         self.assertIn("_cursor/commands/writer.md", (ROOT / "install.py").read_text())
