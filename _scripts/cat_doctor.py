@@ -29,7 +29,29 @@ import subprocess
 import sys
 from pathlib import Path
 
-PRODUCT = Path(__file__).resolve().parent.parent
+SCRIPT_DIR = Path(__file__).resolve().parent
+
+
+def _locate_product(script_dir: Path) -> Path:
+    """The cursor-agent-team/ this script was installed FROM — from any install
+    location (canonical _scripts/, _skills copy, or <host>/.trae/skills/<op>/
+    scripts/ where parent/ is the skill dir, not the product). Used only as the
+    default --root and the fallback cat dir; CAT_PRODUCT_ROOT overrides. Never
+    raises — the doctor must run even when it cannot find itself."""
+    env_root = os.environ.get("CAT_PRODUCT_ROOT")
+    if env_root:
+        return Path(env_root).expanduser().resolve()
+    for anc in script_dir.parents:
+        if anc.name == "cursor-agent-team" and (anc / "_scripts").is_dir():
+            return anc                                      # inside the product
+        if (anc / ".trae").is_dir() or (anc / ".claude").is_dir() or (anc / ".git").exists():
+            cat = anc / "cursor-agent-team"                 # installed form: host root
+            if (cat / "_scripts").is_dir():
+                return cat
+    return script_dir.parent
+
+
+PRODUCT = _locate_product(SCRIPT_DIR)
 
 
 def run_git(cwd, *args):
@@ -109,7 +131,8 @@ def check_ignore(host_root: Path, cat_dir_name="cursor-agent-team"):
     """State-layer tracking check (v0.24.0 whitelist default)."""
     ws = host_root / cat_dir_name / "ai_workspace"
     if not ws.is_dir():
-        return {"tracked": None, "detail": "no ai_workspace/"}
+        return {"tracked_files": None, "policy": "none", "status": "ok",
+                "detail": "no ai_workspace/"}
     tracked = run_git(host_root, "ls-files", "--",
                       f"{cat_dir_name}/ai_workspace")
     n = len([l for l in (tracked or "").splitlines() if l.strip()])

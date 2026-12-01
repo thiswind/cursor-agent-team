@@ -37,7 +37,28 @@ import sys
 from pathlib import Path
 
 SCRIPT_DIR = Path(__file__).resolve().parent
-CAT_ROOT = SCRIPT_DIR.parent            # cursor-agent-team/
+
+
+def _locate_cat_root(script_dir: Path) -> Path:
+    """cursor-agent-team/ from any install location (canonical, _skills copy,
+    or <host>/.trae/skills/<op>/scripts/ — where parent/ is the SKILL dir, not
+    the product; host #38 FR 2026-12-01). CAT_PRODUCT_ROOT overrides."""
+    env_root = os.environ.get("CAT_PRODUCT_ROOT")
+    if env_root:
+        return Path(env_root).expanduser().resolve()
+    for anc in script_dir.parents:
+        if anc.name == "cursor-agent-team" and (anc / "_scripts").is_dir():
+            return anc                                      # inside the product
+        if (anc / ".trae").is_dir() or (anc / ".claude").is_dir() or (anc / ".git").exists():
+            cat = anc / "cursor-agent-team"                 # installed form: host root
+            if (cat / "_scripts").is_dir():
+                return cat
+    raise SystemExit(
+        "commit_workspace: cannot locate cursor-agent-team/ from "
+        f"{script_dir}; set CAT_PRODUCT_ROOT=<path to cursor-agent-team>")
+
+
+CAT_ROOT = _locate_cat_root(SCRIPT_DIR)   # cursor-agent-team/
 HOST_ROOT = Path(os.environ.get("CAT_HOST_ROOT", str(CAT_ROOT.parent))).resolve()  # the host project root
 
 

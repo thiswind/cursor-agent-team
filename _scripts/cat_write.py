@@ -43,7 +43,40 @@ from datetime import datetime
 from pathlib import Path
 
 SCRIPT_DIR = Path(__file__).resolve().parent
-WORKSPACE = SCRIPT_DIR.parent / "ai_workspace"
+
+
+def _locate_workspace(script_dir: Path) -> Path:
+    """Find the product's ai_workspace/ regardless of where this file is
+    installed. The same file ships in three places:
+      <product>/_scripts/cat_write.py                      (canonical)
+      <product>/_skills/cursor-agent-team-writes/scripts/   (shipped copy)
+      <host>/.trae/skills/cursor-agent-team-writes/scripts/ (installed copy)
+    In the installed form the file lives in the HOST tree, not inside the
+    product: walk up to the host root (the dir holding .trae/) and take its
+    cursor-agent-team/ child; inside the product, walk up to the
+    cursor-agent-team/ ancestor. CAT_PRODUCT_ROOT overrides for renamed
+    checkouts. Raises rather than writing state into the wrong tree (FR from
+    host #38, 2026-12-01: lock and journal had landed inside the skill dir)."""
+    env_root = os.environ.get("CAT_PRODUCT_ROOT")
+    if env_root:
+        ws = Path(env_root).expanduser().resolve() / "ai_workspace"
+        if ws.is_dir():
+            return ws
+        raise SystemExit(f"cat_write: CAT_PRODUCT_ROOT={env_root} has no ai_workspace/")
+    for anc in script_dir.parents:
+        if anc.name == "cursor-agent-team" and (anc / "ai_workspace").is_dir():
+            return anc / "ai_workspace"                    # inside the product
+        if (anc / ".trae").is_dir() or (anc / ".claude").is_dir() or (anc / ".git").exists():
+            # candidate host root: accept only if it actually holds the product
+            cat = anc / "cursor-agent-team"
+            if (cat / "ai_workspace").is_dir():
+                return cat / "ai_workspace"
+    raise SystemExit(
+        "cat_write: cannot locate cursor-agent-team/ai_workspace from "
+        f"{script_dir}; set CAT_PRODUCT_ROOT=<path to cursor-agent-team>")
+
+
+WORKSPACE = _locate_workspace(SCRIPT_DIR)
 JOURNAL_DIR = WORKSPACE / "temp" / "cat_write_journal"
 LOCK_PATH = WORKSPACE / "temp" / "cat_write.lock"
 DEFAULT_WAIT = 30.0

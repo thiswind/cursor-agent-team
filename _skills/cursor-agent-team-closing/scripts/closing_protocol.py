@@ -23,13 +23,42 @@ Exit codes: 0 all ok, 1 any step failed (see output for recovery hint).
 
 import argparse
 import json
+import os
 import subprocess
 import sys
 from datetime import datetime
 from pathlib import Path
 
 SCRIPT_DIR = Path(__file__).resolve().parent
-PRODUCT = SCRIPT_DIR.parent
+
+
+def _locate_product(script_dir: Path) -> Path:
+    """cursor-agent-team/ root, from any install location (canonical _scripts/,
+    _skills/<op>/scripts/, or <host>/.trae/skills/<op>/scripts/). Walk up to the
+    nearest ancestor named cursor-agent-team that holds _scripts/ and
+    ai_workspace/. CAT_PRODUCT_ROOT overrides. Refuses rather than guessing —
+    the closing protocol must never run against a skill dir (host #38 FR)."""
+    env_root = os.environ.get("CAT_PRODUCT_ROOT")
+    if env_root:
+        p = Path(env_root).expanduser().resolve()
+        if (p / "_scripts").is_dir():
+            return p
+        raise SystemExit(f"closing_protocol: CAT_PRODUCT_ROOT={env_root} has no _scripts/")
+    for anc in script_dir.parents:
+        if anc.name == "cursor-agent-team" and (anc / "_scripts").is_dir() and (anc / "ai_workspace").is_dir():
+            return anc                                      # inside the product
+        if (anc / ".trae").is_dir() or (anc / ".claude").is_dir() or (anc / ".git").exists():
+            # candidate host root (installed form lives in the HOST tree)
+            cat = anc / "cursor-agent-team"
+            if (cat / "_scripts").is_dir() and (cat / "ai_workspace").is_dir():
+                return cat
+    raise SystemExit(
+        "closing_protocol: cannot locate cursor-agent-team/ from "
+        f"{script_dir}; set CAT_PRODUCT_ROOT=<path to cursor-agent-team>")
+
+
+PRODUCT = _locate_product(SCRIPT_DIR)
+SCRIPTS = PRODUCT / "_scripts"             # the scripts this protocol calls live here
 WORKSPACE = PRODUCT / "ai_workspace"
 PY = sys.executable or "python3"
 
@@ -58,7 +87,7 @@ def step_tree(args):
                 f"changes, pass them; stale file exists: {uncommitted.exists()}")
         return True, hint
     r = subprocess.run(
-        [PY, str(SCRIPT_DIR / "cat_write.py"), "topic-round", args.tree_file,
+        [PY, str(SCRIPTS / "cat_write.py"), "topic-round", args.tree_file,
          "--wait", "30"] + (["--force"] if args.force else []),
         capture_output=True, text=True)
     ok = r.returncode == 0
@@ -70,7 +99,7 @@ def step_verify(args):
     if not args.verify_file:
         return True, "skipped (no --verify-file)"
     r = subprocess.run(
-        [PY, str(SCRIPT_DIR / "verify_response.py"),
+        [PY, str(SCRIPTS / "verify_response.py"),
          "--phases", str(args.verify_phases), "--file", args.verify_file,
          "--stamp"],
         capture_output=True, text=True)
@@ -84,7 +113,7 @@ def step_note(args):
         return True, "skipped (no --note)"
     note_file = args.note_file or "closing-log.md"
     r = subprocess.run(
-        [PY, str(SCRIPT_DIR / "cat_write.py"), "notes", "--append", note_file,
+        [PY, str(SCRIPTS / "cat_write.py"), "notes", "--append", note_file,
          args.note, "--wait", "30"],
         capture_output=True, text=True)
     ok = r.returncode == 0
@@ -116,7 +145,7 @@ def step_commit(args):
         return True, "skipped (--no-commit)"
     msg = args.commit_msg or f"chore: CAT session closing {datetime.now().strftime('%Y-%m-%d %H:%M')}"
     r = subprocess.run(
-        [PY, str(SCRIPT_DIR / "commit_workspace.py"), "-m", msg],
+        [PY, str(SCRIPTS / "commit_workspace.py"), "-m", msg],
         capture_output=True, text=True,
         cwd=str(PRODUCT.parent))
     ok = r.returncode == 0
