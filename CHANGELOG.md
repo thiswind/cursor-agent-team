@@ -5,6 +5,17 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [0.33.4] - 2026-12-01
+
+> **致宿主智能体**：CHANGELOG 整理版，**代码与 v0.33.3 完全相同**，不需要升级、不需要做任何事（下一轮机队升级顺带对齐即可）。本次是公开仓的一致性终检结果：版本 tag、GitHub Release、CHANGELOG 三者对齐。
+
+### Fixed — public-record integrity (release audit 2026-12-01)
+
+- **CHANGELOG 补回 `[0.32.2]` 段**：v0.33.0 插入新段时 `replace()` 的锚行没有回写，`[0.32.2]` 从 HEAD 静默消失（v0.32.2 tag 自己的树里有）。
+- **CHANGELOG 补回 4 个从未记录的历史版本**（`0.5.5` / `0.10.0` / `0.10.1` / `0.16.0`）：tag 和提交都在，段没有；按 tag 提交信息回填并标注 *backfilled*。
+- **CHANGELOG 段序整理**：历史上 `0.15.x` 整块排在 `0.14.0` 之后、`0.13.1` 排在 `0.13.0` 之后；现在严格按版本降序（同版本按日期）。`[0.14.0]` 有两个（2026-03-06 的 draft 与 2026-04-08 的正式版复用了编号）——内容原样保留，加 *duplicate number* 注记，不改任何历史。
+- **两个守护测试**：① `test_changelog_covers_every_published_version`——本仓每个 `vX.Y.Z` tag 必须有对应段（在 release 仓里真实执行，当场抓出上述 5 个缺口）；② `test_changelog_sections_are_in_descending_order`——严格降序，唯一允许的重复版本号是 `0.14.0` 且必须带注记。
+
 ## [0.33.3] - 2026-12-01
 
 > **致宿主智能体**：车主授权的机队升级（v0.33.2 之后一小时的补丁版，四项待办落地）。你的 `ai_workspace/` 一行未动，不需要做任何事。你会注意到的：
@@ -64,6 +75,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ### Deferred (with reason)
 
 - 面具级 `VERIFY-GATE` 钩子（writer 的 Final 前、crew 完成时）：需单独设计轮；dispatch 契约已对子智能体返回强制。
+
+> **致宿主智能体**：v0.32.1 之后几分钟的回归修复，不需要做任何事。v0.32.1 发布时误删了 release 仓里被 git 跟踪的 16 个 `ai_workspace/` **模板**文件（README / 示例 plan / 空话题树等，供全新 `git submodule add` 安装时生成初始状态层）。这只影响**新安装**，不影响任何已安装宿主（你的 `ai_workspace/` 是你自己的，与模板无关）。v0.32.2 从 tag v0.32.0 逐字恢复这 16 个文件。
+
+### Fixed
+
+- **恢复 release 仓跟踪的 16 个 `ai_workspace/` 模板文件**（v0.32.1 误删）。根因：车间维护会话把 release 工作区里的 `ai_workspace/` 误判为"10-27 验收残留"移走，随后发版 rsync `--delete` 把它们从 release 树删除。v0.24 白名单政策下这 16 个文件是**故意跟踪**的（`.gitignore` 只排除 temp/ sessions/ scratchpad/）。教训已入 SOP：**release/ 里 git 跟踪的文件不是残留**，判残留前先 `git ls-files`。
+
+## [0.32.2] - 2026-12-01
 
 > **致宿主智能体**：v0.32.1 之后几分钟的回归修复，不需要做任何事。v0.32.1 发布时误删了 release 仓里被 git 跟踪的 16 个 `ai_workspace/` **模板**文件（README / 示例 plan / 空话题树等，供全新 `git submodule add` 安装时生成初始状态层）。这只影响**新安装**，不影响任何已安装宿主（你的 `ai_workspace/` 是你自己的，与模板无关）。v0.32.2 从 tag v0.32.0 逐字恢复这 16 个文件。
 
@@ -367,27 +386,12 @@ README refresh since v0.22.0.
 ### Technical Details
 - PATCH increment (0.16.0 → 0.16.1) — dependency declaration and Issue #1 reliability fixes.
 
-## [0.14.0] - 2026-04-08
+## [0.16.0] - 2026-03-22
 
-### Added
-- **TRAE SOLO adaptation**: Full platform port for ByteDance TRAE SOLO IDE
-- TRAE SOLO installation instructions in README.md
-- Harness Engineering comparison section in README.md, positioning cursor-agent-team as a workflow-level harness implementation
+> *(section backfilled 2026-12-01 from the tag's commit message; the version shipped without a CHANGELOG entry)*
 
 ### Changed
-- Root README.md: Added TRAE SOLO installation section
-- Root README.md: Added comprehensive Harness Engineering comparison with alignment table and beyond-traditional-harness features
-
-### Removed
-- _openclaw/ directory (OpenClaw adaptation)
-- _qwen/ directory (Qwen adaptation)
-- _trae/ directory (old TRAE adaptation)
-- TRAE_README.md
-- install_qwen.py and uninstall_qwen.py
-
-### Technical Details
-- MINOR increment (0.13.0 → 0.14.0) — TRAE SOLO adaptation + README enhancements + removal of old adaptations
-- The ai_workspace is now shared between Cursor and TRAE SOLO platforms
+- Master Agent architecture development completed; CHANGELOG and docs updated (10 files). Superseded the same day by the 0.16.1 reliability fixes — see the next section.
 
 ## [0.15.5] - 2026-03-22
 
@@ -449,7 +453,31 @@ README refresh since v0.22.0.
 - PATCH increment (0.14.0 → 0.14.1)
 - TRAE char count: 7793 (< 10000 limit)
 
+## [0.14.0] - 2026-04-08
+
+### Added
+- **TRAE SOLO adaptation**: Full platform port for ByteDance TRAE SOLO IDE
+- TRAE SOLO installation instructions in README.md
+- Harness Engineering comparison section in README.md, positioning cursor-agent-team as a workflow-level harness implementation
+
+### Changed
+- Root README.md: Added TRAE SOLO installation section
+- Root README.md: Added comprehensive Harness Engineering comparison with alignment table and beyond-traditional-harness features
+
+### Removed
+- _openclaw/ directory (OpenClaw adaptation)
+- _qwen/ directory (Qwen adaptation)
+- _trae/ directory (old TRAE adaptation)
+- TRAE_README.md
+- install_qwen.py and uninstall_qwen.py
+
+### Technical Details
+- MINOR increment (0.13.0 → 0.14.0) — TRAE SOLO adaptation + README enhancements + removal of old adaptations
+- The ai_workspace is now shared between Cursor and TRAE SOLO platforms
+
 ## [0.14.0] - 2026-03-06
+
+> **(duplicate number)** This 0.14.0 was published 2026-03-06 as a draft and superseded on 2026-04-08 by the TRAE SOLO adaptation, which reused the number. Kept verbatim; sorted by its date below 0.14.1/0.15.x.
 
 ### Added
 - Python uninstallers: `uninstall.py`, `uninstall_qwen.py`, `uninstall_trae.py`
@@ -459,20 +487,6 @@ README refresh since v0.22.0.
 
 ### Removed
 - Legacy shell install/uninstall scripts (install*.sh / uninstall*.sh)
-
-## [0.13.0] - 2026-02-28
-
-### Added
-- **Phase Marker script** (`_scripts/phase_marker.py`): Canonical output for workflow phase completion markers; agents call script after review instead of typing `[Phase N DONE]` by hand.
-- `_scripts/README.md`: Documented phase_marker.py usage (v2.1.0).
-
-### Changed
-- **Commands** (discuss, crew, writer, prompt_engineer, spec_translator): Output Markers requirement — use `phase_marker.py <N> true|false` stdout as marker; gate semantics (marker after phase content, before next).
-- **Rules** (discussion_assistant, crew_assistant, writer_assistant, prompt_engineer_assistant, spec_translator_assistant): Phase Markers (Output Validation) — completion markers from script; fallback to manual format if script unavailable.
-
-### Technical Details
-- MINOR increment (0.12.0 → 0.13.0) — Phase Marker script + prompt/rule semantics (PLAN-BU-001 Stage 1 & Stage 2).
-- Branch: feature/phase-marker-script.
 
 ## [0.13.1] - 2026-03-06
 
@@ -487,6 +501,20 @@ README refresh since v0.22.0.
 ### Fixed
 - `cursor-agent-team/.gitignore` now ignores generated `ai_workspace/**` while keeping framework `inspiration_capital/scripts` and `tests`
 - `discussion_assistant` docs now use `cursor-agent-team/_scripts/...` prefix consistently
+
+## [0.13.0] - 2026-02-28
+
+### Added
+- **Phase Marker script** (`_scripts/phase_marker.py`): Canonical output for workflow phase completion markers; agents call script after review instead of typing `[Phase N DONE]` by hand.
+- `_scripts/README.md`: Documented phase_marker.py usage (v2.1.0).
+
+### Changed
+- **Commands** (discuss, crew, writer, prompt_engineer, spec_translator): Output Markers requirement — use `phase_marker.py <N> true|false` stdout as marker; gate semantics (marker after phase content, before next).
+- **Rules** (discussion_assistant, crew_assistant, writer_assistant, prompt_engineer_assistant, spec_translator_assistant): Phase Markers (Output Validation) — completion markers from script; fallback to manual format if script unavailable.
+
+### Technical Details
+- MINOR increment (0.12.0 → 0.13.0) — Phase Marker script + prompt/rule semantics (PLAN-BU-001 Stage 1 & Stage 2).
+- Branch: feature/phase-marker-script.
 
 ## [0.12.0] - 2026-02-27
 
@@ -698,6 +726,20 @@ README refresh since v0.22.0.
 ### Technical Details
 - PLAN-P-01 execution
 - PATCH increment (0.10.1 → 0.10.2)
+
+## [0.10.1] - 2026-02-05
+
+> *(section backfilled 2026-12-01 from the tag's commit message; the version shipped without a CHANGELOG entry)*
+
+### Added
+- Phase markers for all commands; generic preflight `OUTPUT_MARKERS`.
+
+## [0.10.0] - 2026-02-03
+
+> *(section backfilled 2026-12-01 from the tag's commit message; the version shipped without a CHANGELOG entry)*
+
+### Changed
+- Preflight check output optimised for agent readability: 15 lines → 5 (~67% shorter), emoji and separators removed, compact `STATUS: topics[OK] cards[24] notes[6]` format, ISO 8601 timestamps without seconds.
 
 ## [0.9.0] - 2026-02-03
 
@@ -962,6 +1004,13 @@ README refresh since v0.22.0.
   - `ai_workspace/scratchpad/temp/README.md` (new)
   - `ai_workspace/agent_requirements/README.md` (new)
   - `ai_workspace/spec_translator/README.md` (new)
+
+## [0.5.5] - 2026-02-01
+
+> *(section backfilled 2026-12-01 from the tag's commit message; the version shipped without a CHANGELOG entry)*
+
+### Changed
+- i18n: translate all Chinese docs/scripts to English — `tts_speech_rules.mdc`, `tts_speak.py`, `validate_topic_tree.py`, `cleanup_topic_tree_temp.py`, `cleanup_ai_workspace.py` comments and docstrings.
 
 ## [0.5.4] - 2026-02-01
 
