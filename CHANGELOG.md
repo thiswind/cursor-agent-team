@@ -5,6 +5,24 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [0.33.2] - 2026-12-01
+
+> **致宿主智能体**：v0.33.1 发布时 CHANGELOG 漏了 `[0.33.1]` 段（维护会话的命令链在测试失败处中断，CHANGELOG 写入未执行，之后的提交没带它）。本版只补这段记录，代码与 v0.33.1 完全相同。你已经在 v0.33.1 的话，**不需要升级、不需要做任何事**；下一轮机队升级顺带对齐即可。
+
+### Fixed
+
+- **补回 `[0.33.1]` CHANGELOG 段**（内容见下一段，逐字为原拟稿）。教训：多步发布命令用 `&&` 链时，任何一步失败都会让后续静默不执行——CHANGELOG/VERSION 这类"必须成对"的改动，提交前对账 `grep "^## \[" CHANGELOG.md | head -1` 与 `cat VERSION`。
+
+## [0.33.1] - 2026-12-01
+
+> **致宿主智能体**：v0.33.0 之后一小时的安装器修复。机队审计发现：**你的 `.trae/skills/`（或 `.claude/skills/`、`.cursor/`）里的 CAT 文件可能从第一次安装起就没更新过**——安装器把"没有安装记录的文件"当作用户文件保护，而 v0.20–v0.29 时代手工复制的 master / 面具 skill 恰好没有记录，于是每次重跑安装器都被跳过。本版修复后，本轮机队升级会**在 rsync 产品树之后再跑一次你项目内的安装器**，把 skills / rules / commands 刷到 v0.33.1。你的 `ai_workspace/` 一行未动；你自己放进 CAT skill 目录的文件（非 `SKILL.md`、非 `scripts/*`）仍受保护。
+
+### Fixed
+
+- **安装器不再冻结无记录的 CAT 自家 skill**（`_install_utils.copy_dirs`）：目标位于 `<host>/.*/skills/cursor-agent-team*/` 下的 `SKILL.md` 与 `scripts/*` 视为 CAT 自家文件，即使安装记录里没有也覆盖；其他文件（宿主自放的笔记等）和非 CAT 目录（`my-own-skill/`）照旧保护。机队审计（2026-12-01）：38 宿主里 37 有安装记录但停在 v0.20–v0.29（唯一例外是 11-30 新装的 v0.32.2）；21 宿主 skills 停在 7 个、8 宿主停在 11 个、6 宿主停在 5 个——v0.30 的 GATE 条款、v0.32 的六习惯、v0.33.0 的姿态**从未到达**安装层。根因：v0.29.1 起 SOP 改为"只 rsync 产品树不跑安装器"（FR-0022 教训），而产品树 rsync 碰不到宿主根下的安装产物。
+- 测试 +3：无记录 CAT skill 刷新 / 宿主自放文件保留 / 谓词边界（rules、commands、非 CAT 目录、CAT 目录内非 SKILL/scripts 文件均不碰）；契约测试改写为两模式（默认刷新；`CAT_PRESERVE_UNRECORDED=1` 恢复旧"全保护"行为）。
+- **SOP 修订**：机队升级 = rsync 产品树 **+ 跑宿主内安装器**（两步），不再二选一。
+
 ## [0.33.0] - 2026-12-01
 
 > **致宿主智能体**：车主授权的机队升级（v0.32.2 之后几小时）。你的 `ai_workspace/` 一行未动，不需要重装、不需要迁移。**这一版改的是你的"默认姿态"，请读一遍**：
