@@ -380,6 +380,62 @@ class TestInstalledCopyPathResolution(TmpBase):
             self._load(host, "cat_write.py", "cw_orphan")
 
 
+class TestInstallerRefreshesUnrecordedCatSkills(TmpBase):
+    """Fleet audit 2026-12-01: 36/38 hosts had master/mask skills that no
+    install record listed, so copy_dirs skipped them on every re-install and
+    the install layer froze at v0.20-v0.29. Files inside a CAT skill dir are
+    CAT's by construction and must be refreshed; foreign files stay."""
+
+    def _host(self):
+        host = self.dir / "host"
+        (host / ".trae" / "skills" / "cursor-agent-team").mkdir(parents=True)
+        (host / ".trae" / "skills" / "cursor-agent-team-crew").mkdir(parents=True)
+        (host / ".trae" / "skills" / "cursor-agent-team-crew" / "scripts").mkdir()
+        (host / ".trae" / "skills" / "cursor-agent-team" / "SKILL.md").write_text("STALE MASTER\n", encoding="utf-8")
+        (host / ".trae" / "skills" / "cursor-agent-team-crew" / "SKILL.md").write_text("STALE CREW\n", encoding="utf-8")
+        (host / ".trae" / "skills" / "cursor-agent-team-crew" / "scripts" / "cat_write.py").write_text("# stale\n", encoding="utf-8")
+        (host / ".trae" / "skills" / "cursor-agent-team-crew" / "my-notes.md").write_text("host-owned\n", encoding="utf-8")
+        (host / ".trae" / "skills" / "my-own-skill").mkdir()
+        (host / ".trae" / "skills" / "my-own-skill" / "SKILL.md").write_text("HOST SKILL\n", encoding="utf-8")
+        return host
+
+    def _src(self):
+        src = self.dir / "src"
+        (src / "cursor-agent-team" / "scripts").mkdir(parents=True)
+        (src / "cursor-agent-team" / "SKILL.md").write_text("FRESH MASTER\n", encoding="utf-8")
+        (src / "cursor-agent-team-crew" / "scripts").mkdir(parents=True)
+        (src / "cursor-agent-team-crew" / "SKILL.md").write_text("FRESH CREW\n", encoding="utf-8")
+        (src / "cursor-agent-team-crew" / "scripts" / "cat_write.py").write_text("# fresh\n", encoding="utf-8")
+        return src
+
+    def test_unrecorded_cat_skill_files_are_refreshed(self):
+        import _install_utils as u
+        host, src = self._host(), self._src()
+        owned = []  # legacy record: lists nothing under skills/cursor-agent-team*
+        u.copy_dirs([("cursor-agent-team", ".trae/skills/cursor-agent-team"),
+                     ("cursor-agent-team-crew", ".trae/skills/cursor-agent-team-crew")],
+                    str(src), str(host), owned_files=owned)
+        self.assertEqual((host / ".trae/skills/cursor-agent-team/SKILL.md").read_text(), "FRESH MASTER\n")
+        self.assertEqual((host / ".trae/skills/cursor-agent-team-crew/SKILL.md").read_text(), "FRESH CREW\n")
+        self.assertEqual((host / ".trae/skills/cursor-agent-team-crew/scripts/cat_write.py").read_text(), "# fresh\n")
+
+    def test_host_files_inside_cat_skill_dir_are_kept(self):
+        import _install_utils as u
+        host, src = self._host(), self._src()
+        u.copy_dirs([("cursor-agent-team-crew", ".trae/skills/cursor-agent-team-crew")],
+                    str(src), str(host), owned_files=[])
+        self.assertEqual((host / ".trae/skills/cursor-agent-team-crew/my-notes.md").read_text(), "host-owned\n")
+
+    def test_host_owned_skill_dirs_are_never_touched(self):
+        import _install_utils as u
+        self.assertFalse(u._is_cat_owned_target("x", ".trae/skills/my-own-skill/SKILL.md"))
+        self.assertFalse(u._is_cat_owned_target("x", ".claude/skills/crew/SKILL.md"))
+        self.assertFalse(u._is_cat_owned_target("x", ".trae/rules/cat-router.md"))
+        self.assertFalse(u._is_cat_owned_target("x", ".cursor/commands/crew.md"))
+        self.assertFalse(u._is_cat_owned_target("x", ".trae/skills/cursor-agent-team/my-notes.md"))
+        self.assertTrue(u._is_cat_owned_target("x", ".trae/skills/cursor-agent-team-writes/scripts/cat_write.py"))
+
+
 class TestVerifyResponseStamp(TmpBase):
     def test_stamp_written(self):
         import verify_response as VR

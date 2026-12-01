@@ -36,7 +36,7 @@ class WriterReleaseTests(unittest.TestCase):
         sys.path.insert(0, str(ROOT / "_scripts"))
         import _install_utils as utils
 
-        self.assertEqual(utils.get_version(str(ROOT)), "v0.33.0")
+        self.assertEqual(utils.get_version(str(ROOT)), "v0.33.1")
 
     def test_installers_list_writer(self):
         self.assertIn("_cursor/commands/writer.md", (ROOT / "install.py").read_text())
@@ -94,6 +94,12 @@ class WriterReleaseTests(unittest.TestCase):
             self.assertTrue((outside / "victim.txt").exists())
 
     def test_trae_conflicts_and_reinstall_preserve_ownership(self):
+        # v0.33.1 contract change: a file at a CAT skill path (SKILL.md /
+        # scripts/*) is CAT's and gets refreshed even without a record — the
+        # fleet audit found 36/38 hosts whose install layer had frozen at
+        # v0.20-v0.29 because these files were never recorded. Hosts that
+        # deliberately customise a CAT skill set CAT_PRESERVE_UNRECORDED=1
+        # (second half of this test). Non-skill files stay protected either way.
         with tempfile.TemporaryDirectory() as td:
             project = Path(td) / "project"
             project.mkdir()
@@ -105,20 +111,29 @@ class WriterReleaseTests(unittest.TestCase):
             conflict.write_text("user-owned")
             unrelated = project / "unrelated.txt"
             unrelated.write_text("unrelated")
-            subprocess.run([sys.executable, str(source / "install_trae_cn.py")], cwd=project, check=True, capture_output=True, text=True)
-            writer_skill = project / ".trae/skills/cursor-agent-team-writer/SKILL.md"
-            writer_rel = ".trae/skills/cursor-agent-team-writer/SKILL.md"
+            env = dict(os.environ, CAT_PRESERVE_UNRECORDED="1")
+            subprocess.run([sys.executable, str(source / "install_trae_cn.py")], cwd=project, check=True, capture_output=True, text=True, env=env)
+            # preserve mode: the pre-existing CAT skill file is kept as-is
+            self.assertEqual(conflict.read_text(), "user-owned")
             record = project / ".trae/.cursor-agent-team-installed"
             first_record = json.loads(record.read_text())
-            self.assertIn(writer_rel, first_record["files"])
             self.assertNotIn(".trae/skills/cursor-agent-team-discuss/SKILL.md", first_record["files"])
+
+            # default mode (no env): the stale CAT skill file IS refreshed and recorded
+            subprocess.run([sys.executable, str(source / "install_trae_cn.py")], cwd=project, check=True, capture_output=True, text=True)
+            self.assertNotEqual(conflict.read_text(), "user-owned")
+            first_record = json.loads(record.read_text())
+            self.assertIn(".trae/skills/cursor-agent-team-discuss/SKILL.md", first_record["files"])
+
+            writer_skill = project / ".trae/skills/cursor-agent-team-writer/SKILL.md"
+            writer_rel = ".trae/skills/cursor-agent-team-writer/SKILL.md"
+            self.assertIn(writer_rel, first_record["files"])
             user_extra = writer_skill.parent / "extra.md"
             user_extra.write_text("extra")
             obsolete = project / ".trae/skills/cursor-agent-team-writer/obsolete.md"
             first_record["files"].append(".trae/skills/cursor-agent-team-writer/obsolete.md")
             record.write_text(json.dumps(first_record))
             subprocess.run([sys.executable, str(source / "install_trae_cn.py")], cwd=project, check=True, capture_output=True, text=True)
-            self.assertEqual(conflict.read_text(), "user-owned")
             second_record = json.loads(record.read_text())
             self.assertIn(writer_rel, second_record["files"])
             self.assertNotIn(".trae/skills/cursor-agent-team-writer/obsolete.md", second_record["files"])
@@ -126,7 +141,6 @@ class WriterReleaseTests(unittest.TestCase):
             subprocess.run([sys.executable, str(source / "uninstall.py"), "--platform", "trae_cn", "--yes"], cwd=project, check=True, capture_output=True, text=True)
             self.assertFalse(writer_skill.exists())
             self.assertTrue(user_extra.exists())
-            self.assertTrue(conflict.exists())
             self.assertTrue(obsolete.exists())
             self.assertTrue(unrelated.exists())
 

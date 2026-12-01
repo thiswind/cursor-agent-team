@@ -79,6 +79,32 @@ def load_owned_files(install_info_path):
         return []
 
 
+def _is_cat_owned_target(dst_rel: str, target_rel: str) -> bool:
+    """Files inside a CAT skill directory are CAT's, not the host's.
+
+    v0.33.1 (fleet audit 2026-12-01): 36 of 38 hosts had master/mask skills
+    that no install record listed (copied by hand or by an older installer),
+    so `copy_dirs` treated them as user files and skipped them on every
+    re-install — the install layer silently froze at v0.20-v0.29 while the
+    product tree moved on. A directory named cursor-agent-team* under
+    <host>/.*/skills/ is by construction CAT-owned: only SKILL.md and
+    scripts/* live there by design, so those are refreshed even without a
+    record; anything else a host dropped in (notes, obsolete files, custom
+    skills) stays protected. Hosts that deliberately customise a CAT skill
+    set CAT_PRESERVE_UNRECORDED=1 to restore the old keep-everything
+    behaviour. `target_rel` is the file path relative to the host root."""
+    if os.environ.get("CAT_PRESERVE_UNRECORDED"):
+        return False
+    parts = target_rel.replace("\\", "/").split("/")
+    if "skills" not in parts:
+        return False
+    i = parts.index("skills")
+    if i + 2 >= len(parts) or not parts[i + 1].startswith("cursor-agent-team"):
+        return False
+    leaf = parts[-1]
+    return leaf == "SKILL.md" or "scripts" in parts[i + 2:]
+
+
 def detect_local_edits(install_info_path, project_root):
     """Detect host modifications to installer-owned files.
 
@@ -156,7 +182,8 @@ def copy_dirs(dir_list, src_base, dst_base, owned_files=None):
                     target_file = os.path.join(target_root, filename)
                     target_rel = os.path.relpath(target_file, dst_base)
                     _validate_destination(target_file, dst_base)
-                    if os.path.lexists(target_file) and target_rel not in owned_files:
+                    if (os.path.lexists(target_file) and target_rel not in owned_files
+                            and not _is_cat_owned_target(dst_rel, target_rel)):
                         continue
                     shutil.copy2(source_file, target_file)
                     copied.append(os.path.relpath(target_file, dst_base))
