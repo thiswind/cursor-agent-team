@@ -550,9 +550,10 @@ class TestWorkspaceTemplatesSingleSource(unittest.TestCase):
     (what the installer actually reads; written by --write-config), and the
     tracked file under ai_workspace/. The scratchpad README was updated in the
     file only; the next install reverted it from the stale JSON. Pin all three.
-    Live state files (discussion_topics.md, plans/INDEX.md) are compared py↔json
-    only — their on-disk copy is the host's own tree."""
-
+    py↔json is pinned for every template. json↔disk is pinned only for files
+    that exist on disk: live state (discussion_topics.md, plans/INDEX.md) is the
+    host's own tree, and a few templates (cards/example_card.md) are generated
+    at install time and intentionally not tracked in a fresh checkout."""
     ROOT = Path(__file__).resolve().parent.parent.parent
     LIVE = {"discussion_topics.md", "plans/INDEX.md"}
 
@@ -563,9 +564,21 @@ class TestWorkspaceTemplatesSingleSource(unittest.TestCase):
         py = g.get_default_config()["files"]
         js = json.loads((self.ROOT / "ai_workspace_config.json").read_text(encoding="utf-8"))["files"]
         self.assertEqual(set(py), set(js), "config JSON and Python source list different templates — run --write-config")
+        pinned = 0
         for k, v in py.items():
             self.assertEqual(str(v).strip(), str(js[k]).strip(), f"{k}: Python source != config JSON — run --write-config")
             if k in self.LIVE:
                 continue
-            disk = (self.ROOT / "ai_workspace" / k).read_text(encoding="utf-8")
+            p = self.ROOT / "ai_workspace" / k
+            if not p.exists():
+                continue
+            disk = p.read_text(encoding="utf-8")
             self.assertEqual(str(js[k]).strip(), disk.strip(), f"{k}: config JSON != tracked file (an install would revert it)")
+            pinned += 1
+        # the guard must actually guard: a fresh checkout tracks at least these
+        for must in ("README.md", "scratchpad/README.md", "plans/README.md"):
+            self.assertTrue((self.ROOT / "ai_workspace" / must).exists(), f"{must} missing from the tree")
+        # 14 = 16 config templates minus the 2 live files (self-use copy);
+        # release tracks one more (scratchpad/README.md) — anything below 14
+        # means a tracked template vanished from the tree
+        self.assertGreaterEqual(pinned, 14, f"only {pinned} templates pinned — the tracked set shrank")
