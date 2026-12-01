@@ -22,16 +22,17 @@
 master_skill:
   name: "cursor-agent-team"
   description: >-
-    Master routing skill for Cursor Agent Team (CAT), the single-conversation
-    multi-role AI team framework: picks the right role mask (discuss, crew,
-    workflow, prompt_engineer, spec_translator, writer), points to the
-    authoritative protocols, and enforces the workspace/marker contracts.
-    Autonomous toward upstream (CAT is an optional toolbox — whether and
-    when to use it is the agent's call, not a per-turn obligation) and
-    controllable toward downstream (dispatchers may put masks on
-    sub-agents and enforce the CAT pipeline for predictable, auditable
-    output).
+    Master routing skill for Cursor Agent Team (CAT): the discipline layer
+    for strong models. Six working habits are loaded by default (need, read,
+    search, think, write, verify — nobody has to say use-multipass or
+    use-needfinding); six role masks organise the work; delegation posture is
+    owner-decides-why / agent-decides-how. Picks the right habit gate and the
+    right mask, points to the authoritative protocols, and enforces the
+    workspace/marker contracts. Controllable toward downstream (dispatchers
+    may put masks on sub-agents and enforce the CAT pipeline for predictable,
+    auditable output).
   history:
+    - "v1.2.0 (2026-12-01): Stance inversion (owner's directive): CAT becomes the DEFAULT stance, not an optional toolbox — the six habits are loaded by default, gates evaluated by the model itself, SKIP the normal verdict; delegation posture owner-why/agent-how; masks reframed as organisation orthogonal to habits; habit trigger table added."
     - "v1.1.0 (2026-08-30): Autonomy + sub-agent control mode. CAT reframed from a discipline handbook into a power tool: the agent decides when the toolbox is worth reaching for (one-shot asks skip it); dispatching agents gain the mask-injection template to enforce the pipeline on sub-agents (outputs on disk, machine-checked evidence)."
     - "v1.0.0 (2026-08-30): Initial creation. Frontier-agent front door: mask-selection table, cold-start reading order, hard rules; skills become a first-class delivery vehicle alongside slash commands (v0.22.0)."
 

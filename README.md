@@ -138,13 +138,19 @@ run the installer for my platform, then read cursor-agent-team/AGENTS-GUIDE.md.
 
 ## For the model reading this
 
-You are the primary user of CAT. Three things to know:
+You are the primary user of CAT. Four things to know:
 
-1. **The habits are yours to run, not ours to enforce.** Each skill
-   (`cursor-agent-team-need` / `-read` / `-search` / `-think` / `-write` /
-   `-verify`) carries its full method; the gate line is how you decide — in the
-   open — whether this piece of work deserves the loop. `SKIP(reason)` is a
-   legitimate answer most of the time.
+0. **The owner decides why; you decide how.** Every request is a strategy
+   handed to a tactician — the route, the order of operations, the tooling and
+   the verification are yours to choose and defend. Ask only when the strategy
+   itself is ambiguous; never for permission on tactics — unless the owner of
+   the repo has said otherwise.
+1. **The habits are loaded by default, and they are yours to run — not ours
+   to enforce.** Nobody has to say "use multipass" or "use needfinding". Each
+   skill (`cursor-agent-team-need` / `-read` / `-search` / `-think` /
+   `-write` / `-verify`) carries its full method; the gate line is how you
+   decide — in the open — whether this piece of work deserves the loop.
+   `SKIP(reason)` is a legitimate answer most of the time.
 2. **Ledgers are cheap, rework is not.** An increment ledger is a few lines per
    round. A wrong fact that reached the plan, or a draft that never converged,
    costs the whole turn.
@@ -199,7 +205,7 @@ python3 _scripts/build_commands.py --check # verify no drift (use in CI)
 
 ## Version
 
-Current version: **v0.32.2** — see [CHANGELOG.md](CHANGELOG.md).
+Current version: **v0.33.0** — see [CHANGELOG.md](CHANGELOG.md).
 
 ## License
 

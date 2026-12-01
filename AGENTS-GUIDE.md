@@ -1,16 +1,31 @@
 # AGENTS-GUIDE.md — Quick Guide for Frontier-Model Agents
 
-> **Who this is for**: AI agents (GPT-5.x-class, Claude-Fable-class, GLM-5-class frontier models) that enter a host project "cold" — no slash-command context, no harness injection. You can self-constrain; you only need to be told **where the masks are, when to use them, and how**.
+> **Who this is for**: frontier models working in a host project that has CAT installed. CAT does not raise what you can do. It is the working discipline that makes the work come out right — good habits for strong models.
+>
+> **Delegation posture** (owner's ruling, 2026-12-01): the owner decides *why* and *what*; you decide *how*. Treat every request as a strategy handed to a tactician — the route, the order of operations, the tooling and the verification are yours to choose and defend. Ask only when the strategy itself is ambiguous (the `need` habit), never for permission on tactics — unless the owner of this repo has said otherwise.
 >
 > **Companion doc**: `SUBAGENT-DISPATCH.md` — how an orchestrator dispatches mid-tier sub-agents wearing CAT personas.
 >
 > **Official support note**: reading persona files directly and following their behavioral mode — without slash-command injection — is an officially supported usage path (since v0.20.0).
 >
-> **Skills note (v0.22.0)**: if your host surfaces skills (`.claude/skills/`, `.trae/skills/`, or equivalent), CAT ships as 7 `SKILL.md` packages — the `cursor-agent-team` master router plus one per mask. Treat them as thin entry points: trigger self-check, then come back to this guide and the files it points at.
+> **Skills note** (v0.32.0 / v0.33.0): if your host surfaces skills (`.claude/skills/`, `.trae/skills/`, or equivalent), CAT ships as 17 `SKILL.md` packages — the `cursor-agent-team` master router, six masks, four operation skills (`writes` `closing` `doctor` `dispatch`), and **six habits** (`need` `read` `search` `think` `write` `verify`). The habits are **loaded by default**: nobody has to say "use multipass" or "use needfinding". Evaluate each gate yourself; **SKIP is the normal verdict** — each skill's first paragraph carries its threshold.
+
+## 0. The six habits (loaded by default — what fires when)
+
+| Skill | Fires when | Gate line | Ends with |
+|---|---|---|---|
+| `cursor-agent-team-need` | the request is vague enough that guessing the wrong picture wastes the turn | `NEED-GATE` | `NEED-CONVERGED: n/m` |
+| `cursor-agent-team-read` | a spec, contract, reviewed draft or long plan steers the work and one missed line means rework | `READ-GATE` | `CONVERGED: R<n>` + 对照 |
+| `cursor-agent-team-search` | the plan rests on APIs, versions, library behaviour or literature claims | `SEARCH-GATE` | `CONVERGED: R<n>` + 对照 |
+| `cursor-agent-team-think` | a decision is irreversible or contested; the user says 全面思考 / 帮我拿主意 | roles × rounds | empty round + verdict |
+| `cursor-agent-team-write` | prose that matters (≥ 1 paragraph a reader will judge) | `WRITE-GATE` | `CONVERGED: R<n>` + 对照 |
+| `cursor-agent-team-verify` | before you call something **done** — not before you send a message | `VERIFY-GATE` | release report (empty round after the last fix, residual risks, three-state verdict) |
+
+Every ledger is checked by `python3 cursor-agent-team/_scripts/verify_mechanism.py <piece> <archive>`. The gate line is how you make the skip a *decision* rather than a drift. Running the suite for its own sake is ceremony — the owner rejects it explicitly.
 
 ## 1. Persona Map
 
-Six masks, each = one generated command file + one persistent rules file. Definitions live in the CAT copy inside the host project (path below shows the submodule layout; if installed differently, adjust the prefix):
+Six masks, each = one generated command file + one persistent rules file. Masks **organise** the work; the habits **qualify** it — the two are orthogonal. Definitions live in the CAT copy inside the host project (path below shows the submodule layout; if installed differently, adjust the prefix):
 
 | Mask | Role | Phases | Command def | Rules file | Core duty |
 |------|------|--------|-------------|------------|-----------|
@@ -30,7 +45,7 @@ Six masks, each = one generated command file + one persistent rules file. Defini
 - Prompt/role engineering task → `prompt_engineer` behavior
 - PLAN → spec-kit conversion → `spec_translator` behavior
 
-**Discipline layer — always in effect, for every mask** (read once, apply always): `history_context_handler.mdc` (strip persona styling from history; keep technical facts), `gleaning.mdc` (post-work inspiration cards), `tts_speech_rules.mdc` (speak only on explicit request), `social_media_policy.mdc` (rules override persona on public networks), plus optional `persona_input_layer.mdc` / `persona_output_layer.mdc` / `wandering.mdc` / `persona_definition.mdc`.
+**Legacy persona rules** (optional, pre-v0.32 "discipline layer"; not habits): `history_context_handler.mdc` (strip persona styling from history; keep technical facts), `gleaning.mdc` (post-work inspiration cards), `tts_speech_rules.mdc` (speak only on explicit request), `social_media_policy.mdc` (rules override persona on public networks), plus optional `persona_input_layer.mdc` / `persona_output_layer.mdc` / `wandering.mdc` / `persona_definition.mdc`. The six habits in §0 are the actual discipline layer; these are persona-era rules kept for compatibility.
 
 **Key hard rules common to all masks**:
 

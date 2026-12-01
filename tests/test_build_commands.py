@@ -182,31 +182,35 @@ class TestFrontierSkills(unittest.TestCase):
         self.assertIn("Cold-start reading order", content)
         self.assertIn("validate_topic_tree.py", content)
 
-    def test_master_skill_declares_autonomy_and_subagent_control(self):
-        """v0.22.1: autonomous upstream / controllable downstream."""
+    def test_master_skill_declares_stance_and_subagent_control(self):
+        """v0.33.0: default stance (habits loaded by default, SKIP the normal
+        verdict, owner-why/agent-how) — replaces the v0.22.1 'optional toolbox'
+        autonomy — plus the unchanged sub-agent control mode."""
         content = self.targets["_skills/cursor-agent-team/SKILL.md"]
-        self.assertIn("Autonomy", content)
-        self.assertIn("your call", content)
-        self.assertIn("not a per-turn obligation", content)
+        self.assertIn("default stance", content)
+        self.assertIn("loaded by default", content)
+        self.assertIn("SKIP is the normal verdict", content)
+        self.assertIn("owner decides *why* and *what*; you decide *how*", content)
         self.assertIn("Sub-agent control mode", content)
         self.assertIn("[CAT mask]", content)
         self.assertIn("[CAT behavior]", content)
         self.assertIn("[CAT output contract]", content)
         self.assertIn("SUBAGENT-DISPATCH.md", content)
         fm = content.split("---")[1]
-        self.assertIn("Autonomous toward upstream", fm)
-        self.assertIn("controllable toward downstream", fm)
+        self.assertIn("loaded by default", fm)
+        self.assertIn("owner-decides-why / agent-decides-how", fm)
 
-    def test_mask_skills_declare_adoption_autonomy(self):
-        """v0.22.1: mask adoption is the agent's call, not obligatory."""
+    def test_mask_skills_distinguish_masks_from_habits(self):
+        """v0.33.0: mask skills say masks are chosen by task shape AND that the
+        habits are loaded by default — so 'your call' is never misread as
+        applying to the habits."""
         for rel, content in self.skill_paths().items():
             if rel == "_skills/cursor-agent-team/SKILL.md":
                 continue
-            self.assertIn(
-                "Adopting it is your call",
-                content,
-                f"{rel} missing adoption-autonomy statement",
-            )
+            self.assertIn("chosen by task shape", content,
+                          f"{rel} missing mask-selection statement")
+            self.assertIn("loaded by default", content,
+                          f"{rel} missing habits-loaded-by-default pointer")
 
     def test_skills_use_python_not_python3(self):
         for rel, content in self.skill_paths().items():
@@ -248,3 +252,59 @@ class TestDisciplineShells(unittest.TestCase):
             for d in self.DISCIPLINE:
                 self.assertIn(f'"_skills/cursor-agent-team-{d}", "{prefix}/skills/cursor-agent-team-{d}"', src,
                               f"{inst} lacks {d}")
+
+
+class TestRouterStance(unittest.TestCase):
+    """v0.33.0 (owner's directive 2026-12-01): the always-on router carries the
+    default stance — habits loaded by default, SKIP the normal verdict,
+    owner-why/agent-how — and ONE body serves all three hosts."""
+
+    ROOT = Path(__file__).resolve().parent.parent
+    CARRIERS = ["_trae_cn/rules/cat-router.md", "_cursor/rules/cat-router.mdc",
+                "_claude/rules/cat-router.md"]
+
+    def _body(self, rel):
+        t = (self.ROOT / rel).read_text(encoding="utf-8")
+        return re.sub(r"^---\n.*?\n---\n", "", t, count=1, flags=re.S).strip()
+
+    def test_three_carriers_share_one_body(self):
+        bodies = [self._body(c) for c in self.CARRIERS]
+        self.assertEqual(bodies[0], bodies[1])
+        self.assertEqual(bodies[1], bodies[2])
+
+    def test_router_carries_the_stance(self):
+        body = self._body(self.CARRIERS[0])
+        for needle in ("default stance", "loaded by default", "SKIP is the normal verdict",
+                       "owner decides *why* and *what*; you decide *how*",
+                       "cursor-agent-team-need", "cursor-agent-team-verify",
+                       "before you call something **done**"):
+            self.assertIn(needle, body, f"router lacks: {needle}")
+        # the old v0.22.1 stance must be gone
+        self.assertNotIn("optional toolbox", body)
+        self.assertNotIn("not a per-turn obligation", body)
+
+    def test_router_is_always_on_on_hosts_that_support_it(self):
+        trae = (self.ROOT / self.CARRIERS[0]).read_text(encoding="utf-8")
+        self.assertIn("alwaysApply: true", trae.split("---")[1])
+        mdc = (self.ROOT / self.CARRIERS[1]).read_text(encoding="utf-8")
+        self.assertIn("alwaysApply: true", mdc.split("---")[1])
+        # Claude Code: plain markdown, no frontmatter (loaded as memory)
+        claude = (self.ROOT / self.CARRIERS[2]).read_text(encoding="utf-8")
+        self.assertFalse(claude.startswith("---"))
+
+    def test_installers_ship_the_router(self):
+        cursor = (self.ROOT / "install.py").read_text(encoding="utf-8")
+        self.assertIn('("_cursor/rules/cat-router.mdc", ".cursor/rules/cat-router.mdc")', cursor)
+        claude = (self.ROOT / "install_claude_code.py").read_text(encoding="utf-8")
+        self.assertIn('("_claude/rules/cat-router.md", ".claude/rules/cat-router.md")', claude)
+        trae = (self.ROOT / "install_trae_cn.py").read_text(encoding="utf-8")
+        self.assertIn("cat-router", trae)
+
+    def test_router_matches_generator_no_drift(self):
+        import sys
+        sys.path.insert(0, str(self.ROOT / "_scripts"))
+        import convert_rules_trae_cn as cv
+        generated = dict(cv.targets())
+        for rel in self.CARRIERS:
+            self.assertEqual(generated[rel], (self.ROOT / rel).read_text(encoding="utf-8"),
+                             f"{rel} drifts from convert_rules_trae_cn.py")

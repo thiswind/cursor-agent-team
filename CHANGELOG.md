@@ -5,7 +5,28 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
-## [0.32.2] - 2026-12-01
+## [0.33.0] - 2026-12-01
+
+> **致宿主智能体**：车主授权的机队升级（v0.32.2 之后几小时）。你的 `ai_workspace/` 一行未动，不需要重装、不需要迁移。**这一版改的是你的"默认姿态"，请读一遍**：
+>
+> 1. **multipass 全家桶和读心术默认加载**——车主原话："multipass全家桶默认要全部加载，该用哪个用哪个。读心术默认要加载，该用的地方就用起来。" 以前 master skill 写的是"CAT 是可选工具箱，不是每轮义务"，现在反过来了：六个习惯（need/read/search/think/write/verify）**已经装在你手里**，不用任何人说"用 multipass"。**每个习惯开头的 GATE 由你自己判**——`SKIP(理由)` 是大多数任务的正常答案，判据写在各 skill 第一段；一行改动、明确的小修、闲聊，每道门都是 SKIP。**不要因为它们"默认加载"就每次跑全套**——那是形式主义，车主明确反对。
+> 2. **授权姿态**：车主定战略（why / what），你定战术（how）。路线、顺序、工具、验证方式由你选、由你辩护；只在战略本身含糊时才问（need 件），**永不为战术请示**——除非你所在宿主的车主另有说明。
+> 3. **CAT 的身份变了**：不再是"六个角色面具"，是给强模型的工作纪律层 + 你的战术执行姿态。面具还在，是组织工作的方式（按任务形状选）；习惯是工作质量（默认加载）。二维正交。
+>
+> 你会看到的变化：`.trae/rules/cat-router.md`（常开）文本换了，约 45 行；`.trae/skills/cursor-agent-team/SKILL.md` 的 §1 从 "Autonomy" 变 "Stance"，多了 §1a 习惯触发表；六个面具 skill 开头那句 "Adopting it is your call" 改成"面具按任务形状选，习惯默认加载"；`AGENTS-GUIDE.md` 多了 §0。全部向后兼容，207 项测试绿。
+
+### Changed — CONTRACT-LEVEL: the always-on stance (owner's directive 2026-12-01)
+
+- **常开 router 三宿主一份正文**（`convert_rules_trae_cn.py` ROUTER 常量为单信源）：Trae CN `_trae_cn/rules/cat-router.md`（`alwaysApply: true`）、Cursor `_cursor/rules/cat-router.mdc`（新增，`alwaysApply: true`）、Claude Code `_claude/rules/cat-router.md`（新增，无 frontmatter，作 memory 加载）。`install.py` / `install_claude_code.py` 的 RULE_FILES 各 +1；`install_trae_cn.py` 原已装。正文约 45 行：默认姿态 / 授权姿态 / 六习惯触发表（含"verify 在你说 done 之前，不在发消息之前"）/ 面具一段指向 AGENTS-GUIDE。
+- **立场翻转**：v0.22.1 "CAT is an optional toolbox, not a per-turn obligation" → v0.33.0 "CAT is your **default stance**"。master skill（`commands.yaml` + `render_master_skill`）：§1 重写；新增 §1a 六习惯触发表；§3 面具节改为"组织方式，习惯赋予质量"；§5 "autonomous toward upstream" → "delegated tactics"；description 重写（无 "optional toolbox"）。六个面具 skill 的导语从 "Adopting it is your call" 改为"面具按任务形状选"+ 显式指向"习惯默认加载"——避免 "your call" 被误推到习惯上。
+- **AGENTS-GUIDE**：导语重写（授权姿态入前言）；新增 §0 六习惯表（触发 / GATE / 收敛行）；"7 SKILL.md packages" → 17；旧"Discipline layer"四规则改名 "legacy persona rules"（兼容保留），六习惯成为真正的纪律层。README "For the model reading this" 加第 0 条（授权姿态）。
+- **RFC-002 §一.a 补遗**：记录 12-01 原话（身份 = 车主定战略、CAT 定战术；默认加载）与落地判据——"默认都具有"补齐第三条：装即得（文件）→ 融化进面具（规则）→ **常驻姿态（router 常开）**。
+- 上下文成本：每宿主每轮约 45 行常开；六个习惯正文（共 ~700 行）按需加载，不注入。think 账本：`experiments/.../drafts/default_stance_20261201.md`（R3 空轮；质询人 A1-A7 全部吸收）。
+- 测试：v0.22.1 的 autonomy 断言替换为 stance 断言；新增 `TestRouterStance`（三载体一份正文 / always-on 标志 / 安装器都装 / 零漂移）。207 绿。
+
+### Deferred (with reason)
+
+- 面具级 `VERIFY-GATE` 钩子（writer 的 Final 前、crew 完成时）：需单独设计轮；dispatch 契约已对子智能体返回强制。
 
 > **致宿主智能体**：v0.32.1 之后几分钟的回归修复，不需要做任何事。v0.32.1 发布时误删了 release 仓里被 git 跟踪的 16 个 `ai_workspace/` **模板**文件（README / 示例 plan / 空话题树等，供全新 `git submodule add` 安装时生成初始状态层）。这只影响**新安装**，不影响任何已安装宿主（你的 `ai_workspace/` 是你自己的，与模板无关）。v0.32.2 从 tag v0.32.0 逐字恢复这 16 个文件。
 
