@@ -1,0 +1,94 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1520" height="520" viewBox="0 0 1520 520" font-family="Inter, -apple-system, Segoe UI, Helvetica, Arial, sans-serif">
+  <defs>
+    <style>
+      .mono { font-family: "JetBrains Mono", "SF Mono", Menlo, Consolas, monospace; }
+      .h { fill: #4fc3f7; font-size: 15px; font-weight: 700; letter-spacing: 2px; }
+    </style>
+    <pattern id="g1" width="26" height="26" patternUnits="userSpaceOnUse"><path d="M26 0 L0 0 0 26" fill="none" stroke="#121a25" stroke-width="0.5"/></pattern>
+    <pattern id="g2" width="130" height="130" patternUnits="userSpaceOnUse"><path d="M130 0 L0 0 0 130" fill="none" stroke="#1a2734" stroke-width="0.8"/></pattern>
+    <marker id="m" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="9" markerHeight="9" orient="auto"><path d="M0,0 L10,5 L0,10 z" fill="#4fc3f7"/></marker>
+  </defs>
+
+  <!-- base: flat, no glow -->
+  <rect width="1520" height="520" fill="#0a0f16"/>
+  <rect width="1520" height="520" fill="url(#g1)"/>
+  <rect width="1520" height="520" fill="url(#g2)"/>
+
+  <!-- top status strip -->
+  <rect x="0" y="0" width="1520" height="20" fill="#0a0f16" stroke="#2a3a4a" stroke-width="0.6"/>
+  <text x="16" y="14" class="mono" fill="#2a3a4a" font-size="10" letter-spacing="1.2">CAT · CAMPAIGN MAP · ABSTRACT</text>
+  <text x="1504" y="14" text-anchor="end" class="mono" fill="#2a3a4a" font-size="10" letter-spacing="1.2">OPERATIONAL LEVEL</text>
+
+  <!-- coordinate ticks along the top -->
+  <g stroke="#2a3a4a" stroke-width="1">
+    <line x1="190" y1="20" x2="190" y2="26"/><line x1="380" y1="20" x2="380" y2="26"/><line x1="570" y1="20" x2="570" y2="26"/><line x1="760" y1="20" x2="760" y2="26"/><line x1="950" y1="20" x2="950" y2="26"/><line x1="1140" y1="20" x2="1140" y2="26"/><line x1="1330" y1="20" x2="1330" y2="26"/>
+  </g>
+  <g class="mono" fill="#2a3a4a" font-size="9">
+    <text x="190" y="38" text-anchor="middle">190</text><text x="570" y="38" text-anchor="middle">570</text><text x="950" y="38" text-anchor="middle">950</text><text x="1330" y="38" text-anchor="middle">1330</text>
+  </g>
+
+  <!-- map sheet -->
+  <rect x="120" y="56" width="1280" height="420" rx="2" fill="none" stroke="#2a3a4a" stroke-width="1"/>
+  <g stroke="#2a3a4a" stroke-width="1" fill="none">
+    <path d="M120 86 v-30 h30 M1370 86 v-30 h-30 M120 446 v30 h30 M1370 446 v30 h-30"/>
+  </g>
+
+  <!-- staff overlays (two acetates, rotated) -->
+  <g transform="rotate(3 760 266)">
+    <rect x="330" y="140" width="860" height="250" rx="2" fill="#4fc3f7" fill-opacity="0.04" stroke="#4fc3f7" stroke-opacity="0.35" stroke-width="1"/>
+  </g>
+  <g transform="rotate(-2 760 266)">
+    <rect x="380" y="110" width="760" height="310" rx="2" fill="none" stroke="#4fc3f7" stroke-opacity="0.22" stroke-width="1" stroke-dasharray="6 4"/>
+  </g>
+
+  <!-- boundary lines (control measures, thin, labeled by legend only) -->
+  <g fill="none" stroke="#4fc3f7" stroke-opacity="0.25" stroke-width="1">
+    <path d="M440 110 L 560 190 L 545 350 L 420 430"/>
+    <path d="M1080 110 L 970 200 L 990 360 L 1110 430"/>
+  </g>
+
+  <!-- lanes from objective to elements -->
+  <g stroke="#4fc3f7" stroke-opacity="0.55" stroke-width="1.4" fill="none" marker-end="url(#m)">
+    <path d="M 722 236 C 610 196, 540 170, 460 160"/>
+    <path d="M 722 296 C 600 340, 520 366, 440 380"/>
+    <path d="M 798 236 C 910 196, 990 170, 1060 160"/>
+    <path d="M 798 296 C 920 340, 1000 366, 1080 380"/>
+    <path d="M 760 220 C 760 180, 760 150, 760 126"/>
+    <path d="M 760 312 C 760 352, 760 382, 760 406"/>
+  </g>
+
+  <!-- objective: friendly frame with a coordinate-style crosshair -->
+  <g transform="translate(760 266)">
+    <circle r="46" fill="none" stroke="#4fc3f7" stroke-opacity="0.45" stroke-width="1"/>
+    <rect x="-28" y="-17" width="56" height="34" rx="2" fill="#0a0f16" stroke="#4fc3f7" stroke-width="2"/>
+    <line x1="-28" y1="0" x2="28" y2="0" stroke="#4fc3f7" stroke-width="1.2"/>
+    <line x1="0" y1="-17" x2="0" y2="17" stroke="#4fc3f7" stroke-width="1.2"/>
+    <circle r="4" fill="#4fc3f7"/>
+    <!-- staff indicator: this is the HQ -->
+    <line x1="0" y1="34" x2="0" y2="48" stroke="#4fc3f7" stroke-width="2"/>
+  </g>
+
+  <!-- elements: friendly rectangular frames with staff ticks (the HQ marks) -->
+  <defs>
+    <g id="el">
+      <rect x="-42" y="-14" width="84" height="28" rx="2" fill="#0a0f16" stroke="#4fc3f7" stroke-width="1.6"/>
+      <line x1="-42" y1="14" x2="-42" y2="22" stroke="#4fc3f7" stroke-width="1.6"/>
+      <line x1="-16" y1="14" x2="-16" y2="20" stroke="#4fc3f7" stroke-width="1.2"/>
+      <line x1="16" y1="14" x2="16" y2="20" stroke="#4fc3f7" stroke-width="1.2"/>
+      <line x1="42" y1="14" x2="42" y2="22" stroke="#4fc3f7" stroke-width="1.6"/>
+    </g>
+  </defs>
+  <use href="#el" transform="translate(410 152) rotate(-3)"/>
+  <use href="#el" transform="translate(390 392) rotate(4)"/>
+  <use href="#el" transform="translate(1110 152) rotate(3)"/>
+  <use href="#el" transform="translate(1130 392) rotate(-4)"/>
+  <use href="#el" transform="translate(760 108)"/>
+  <use href="#el" transform="translate(760 424)"/>
+
+  <!-- CAT insignia, no glow -->
+  <g transform="translate(40 36)">
+    <rect x="0" y="0" width="56" height="34" rx="2" fill="#0a0f16" stroke="#4fc3f7" stroke-width="1.6"/>
+    <line x1="28" y1="34" x2="28" y2="44" stroke="#4fc3f7" stroke-width="1.6"/>
+    <text x="28" y="23" text-anchor="middle" class="h">CAT</text>
+  </g>
+</svg>
