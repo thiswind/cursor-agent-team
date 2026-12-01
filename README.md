@@ -204,7 +204,7 @@ python3 _scripts/build_commands.py --check # verify no drift (use in CI)
 
 ## Version
 
-Current version: **v0.33.4** — see [CHANGELOG.md](CHANGELOG.md).
+Current version: **v0.33.5** — see [CHANGELOG.md](CHANGELOG.md).
 
 ## License
 

@@ -83,7 +83,7 @@ The CAT framework is installed in this repo (`cursor-agent-team/` + installed sk
 - **Default stance** (v0.33, owner's ruling 2026-12-01): the six working habits — need / read / search / think / write / verify — are **loaded by default**; evaluate each gate yourself, `SKIP(reason)` is the normal verdict. Nobody has to say "use multipass" or "use needfinding".
 - **Delegation posture**: the owner decides *why* and *what*; you decide *how*. Ask only when the strategy itself is ambiguous, never for permission on tactics — unless the owner of this repo has said otherwise (one line in this file overrides it).
 - **Masks organise, habits qualify**: six role masks (discuss / crew / writer / workflow / prompt_engineer / spec_translator) choose the seat; the habits decide how well you sit there.
-- Authoritative sources: `.trae/rules/cat-router.md` (always on), `cursor-agent-team/AGENTS-GUIDE.md` §0–1, `cursor-agent-team/_skills/cursor-agent-team/SKILL.md`.
+- Authoritative sources: `.trae/rules/cat-router.md` (always on), `cursor-agent-team/AGENTS-GUIDE.md` §0–1, the installed master skill `.trae/skills/cursor-agent-team/SKILL.md` (installed from `cursor-agent-team/_skills/`, the product source).
 - Shared state: `cursor-agent-team/ai_workspace/` (single source of truth; writes via `cat_write.py`).
 {_CAT_ROUTING_END}
 """
@@ -126,20 +126,26 @@ def _load_owned_files(info_path):
 
 
 def _install_agents_md(submodule_dir, project_root):
-    """Copy AGENTS.md template; append-mode if the host file has foreign content."""
-    import shutil
+    """Install AGENTS.md: copy the template on a fresh host, then make sure the
+    CAT routing section is current — on first install AND on reinstall.
+    The template carries no routing section any more (v0.33.5): the section has
+    one source, _CAT_ROUTING_SECTION, and reaches every host root through the
+    same code path, so a fresh install can never lag a refresh by a stance change."""
     agents_src = os.path.join(submodule_dir, AGENTS_FILE)
     agents_dst = os.path.join(project_root, "AGENTS.md")
     if not os.path.exists(agents_src):
         u.colored_print("Warning: AGENTS.md template not found", "yellow")
         return []
     if not os.path.exists(agents_dst):
-        shutil.copy2(agents_src, agents_dst)
-        u.colored_print("✓ AGENTS.md template copied", "green")
+        with open(agents_src, encoding="utf-8") as f:
+            existing = f.read()
+        with open(agents_dst, "w", encoding="utf-8") as f:
+            f.write(existing.rstrip("\n") + "\n\n" + _CAT_ROUTING_SECTION.rstrip("\n") + "\n")
+        u.colored_print("✓ AGENTS.md template copied with the current CAT routing section", "green")
         return ["AGENTS.md"]
     with open(agents_dst, encoding="utf-8") as f:
         existing = f.read()
-    if _CAT_ROUTING_HEADING in existing:
+    if _CAT_ROUTING_START in existing or _CAT_ROUTING_HEADING in existing:
         # v0.33.3: refresh the section instead of skipping — the routing text
         # is CAT's (stance changes must reach host roots), the rest is the host's.
         updated = _replace_routing_section(existing)

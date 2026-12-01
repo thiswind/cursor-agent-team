@@ -1,29 +1,29 @@
 # Cursor Agent Team Project Rules
 
 ## Overview
-This is the Cursor Agent Team (CAT) framework, hosted primarily on Trae CN.
-For full documentation, see the `cursor-agent-team` submodule.
+This project uses the Cursor Agent Team (CAT) framework: a discipline layer for
+strong models. Documentation lives in `cursor-agent-team/` (AGENTS-GUIDE.md is
+the authoritative source for stance, habits and the persona map).
 
-## Core Roles
-- **Discussion Partner**: Exploration mode - breadth and depth, no execution
-- **Crew Member**: Execution mode - strict adherence to plan as specification
-- **Prompt Engineer**: Creates and maintains new roles
-- **Writer**: Executes prose plans with Draft -> Review -> Final quality control
+## Masks
+Six role masks organise the work — choose by task shape; the six working habits
+(need / read / search / think / write / verify) are loaded by default whatever
+the mask (see the CAT Routing section below and `.trae/rules/cat-router.md`).
+- **Discussion Partner**: exploration mode — breadth and depth, no execution
+- **Crew Member**: execution mode — the plan is the specification
+- **Writer**: prose with a Draft → Review → Final loop
+- **Workflow**: supervised parallel execution of PLAN-marked work
+- **Prompt Engineer**: creates and maintains roles
+- **Spec Translator**: converts PLAN files into spec-kit documents
 
 ## Workflow
-1. **Plan**: Use discussion partner to explore ideas and generate execution plans
-2. **Execute**: Use crew member to execute the plans
-3. **Expand**: Use prompt engineer to create new roles when needed
-
-## CAT Routing
-- Role-mask rules are installed at `.trae/rules/` (`cat-router` is always on;
-  the six mask rules activate on demand).
-- Skills are installed at `.trae/skills/cursor-agent-team-*`.
-- Trae CLI (`traecli`) reads AGENTS.md, `.trae/rules/` and `.trae/skills/`
-  natively, so the same install serves both IDE and CLI.
+1. **Plan**: discuss to explore and write the plan into `ai_workspace/plans/`
+2. **Execute**: crew or workflow against the plan
+3. **Expand**: prompt engineer when a new role is needed
 
 ## AI Workspace
-All plans, notes, and discussion topics are stored in `cursor-agent-team/ai_workspace/`.
+All plans, notes, and discussion topics are stored in `cursor-agent-team/ai_workspace/`
+(the single source of truth, shared across Cursor / Trae CN / Claude Code).
 
 ## Shared Workspace
 This workspace is shared between Trae CN, Cursor and Claude Code.

@@ -6,6 +6,7 @@ description: "Hear the need behind a vague request: anchor the verbatim words, e
 # CAT Discipline Skill — need（需求读心·猜测与补全用户真实诉求）
 
 用户说的不是需求，是需求的影子。大部分用户说不清自己想要什么——不是表达能力问题，而是**没做过那个行业，就不知道自己想要的效果属于哪个领域、叫什么名字、该怎么做**。本 skill 以博物学家（polymath）的姿态听碎片、猜全图、带用户搞明白自己要什么。
+**门槛**：请求含糊、跨领域、出现自造名词（"我不太知道这叫什么"），或猜错一次就浪费整轮 → 值得上；请求清晰具体、对象和验收线都点名了 → 直接执行，不上（成本错配）。
 
 ## 一、立场：博物学家三信念
 
@@ -118,6 +119,14 @@ description: "Hear the need behind a vague request: anchor the verbatim words, e
 - 与 **cursor-agent-team-think**：本 skill 挖的是"用户要什么"（对外读心），think 议的是"我们该怎么定"（对内会议）；需求书确认后若涉及重大方案选择，交 think 开会。
 - 与 **AskUserQuestion 工具**：第 4 步的标准载体。
 - 简单请求不含糊就直接执行，不启用本 skill（成本错配）。
+
+## 五.a 机检契约（写完需求书必过）
+
+**机检**：`python3 cursor-agent-team/_scripts/verify_mechanism.py need <记录>`——
+- 首行 `NEED-GATE: PASS` 或 `NEED-GATE: SKIP(理由)`
+- PASS 时收敛**按缺口不按轮次**，恰好一行：`NEED-CONVERGED: <n>/<m>`（n == m 全部关闭；或 n < m 且带 `(user-closed)`——用户明确说剩下的不问）或 `NEED-BUDGET: <n>/<m>(理由)`。m 在五信号阶段定下后**不得抬高**（抬高分母是作弊，要改就改用 NEED-BUDGET）
+- `原话封存` / `诉求书` 两节在场（缺则 warning）
+- 记录落位：`<项目根>/cursor-agent-team/ai_workspace/scratchpad/needs/<议题>-<YYYYMMDD>.md`
 
 ## 六、借鉴来源
 

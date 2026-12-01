@@ -1,5 +1,6 @@
 """Tests for build_commands.py — single-source generation and drift check."""
 
+import json
 import os
 import re
 import sys
@@ -356,3 +357,173 @@ class TestVerifyGateHooks(unittest.TestCase):
         t = (self.ROOT / "_cursor/rules/crew_assistant.mdc").read_text(encoding="utf-8")
         self.assertIn("release grade", t)
         self.assertIn("SKIP(理由)", t)
+
+
+class TestSkillReferencesResolve(unittest.TestCase):
+    """v0.33.5 guard. The six habit skills were absorbed from the global
+    multipass-* / needfinding skills in v0.32.0 with SKILL.md only — their
+    bodies point at references/execution-template.md and (write)
+    references/subagent-protocol.md, which were never copied into the product
+    tree. Every reference dangled for a day and no test saw it because no test
+    looked INSIDE a skill. Three layers here: static (product tree), post-install
+    (fresh host, the installed copy), and a stale-name check for the rename."""
+
+    ROOT = Path(__file__).resolve().parent.parent
+    HABITS = ("need", "read", "search", "think", "write", "verify")
+
+    # relative link  [text](path)  or backtick path  `references/x.md`
+    LINK_RE = re.compile(r"\]\(([^)#\s]+)(?:#[^)]*)?\)")
+    TICK_RE = re.compile(r"`((?:\./)?references/[^`\s]+)`")
+
+    def _relative_refs(self, text):
+        refs = set(self.LINK_RE.findall(text)) | set(self.TICK_RE.findall(text))
+        return [r for r in refs if not re.match(r"^[a-z]+://|^mailto:", r)]
+
+    def _assert_skill_resolves(self, skill_dir, label):
+        skill_dir = Path(skill_dir)
+        for md in skill_dir.rglob("*.md"):
+            for ref in self._relative_refs(md.read_text(encoding="utf-8")):
+                target = (md.parent / ref).resolve()
+                self.assertTrue(target.exists(), f"{label}: {md.name} points at '{ref}' which does not exist")
+
+    def test_every_skill_reference_resolves_in_product_tree(self):
+        skills = sorted(self.ROOT.glob("_skills/*/SKILL.md"))
+        self.assertGreaterEqual(len(skills), 17)
+        for sk in skills:
+            self._assert_skill_resolves(sk.parent, f"product {sk.parent.name}")
+
+    def test_habit_skills_ship_references(self):
+        for h in self.HABITS:
+            refs = self.ROOT / "_skills" / f"cursor-agent-team-{h}" / "references"
+            self.assertTrue(refs.is_dir(), f"cursor-agent-team-{h}/references missing")
+            self.assertGreaterEqual(len(list(refs.glob("*.md"))), 1, f"cursor-agent-team-{h}/references empty")
+        self.assertTrue((self.ROOT / "_skills/cursor-agent-team-write/references/subagent-protocol.md").is_file())
+
+    def test_habit_skills_carry_no_stale_global_names(self):
+        for h in self.HABITS:
+            for md in (self.ROOT / "_skills" / f"cursor-agent-team-{h}").rglob("*.md"):
+                t = md.read_text(encoding="utf-8")
+                for stale in re.findall(r"\bmultipass-[a-z]+|\bneedfinding\b", t):
+                    self.fail(f"{md.relative_to(self.ROOT)} still names the global skill '{stale}'")
+                for glued in re.findall(r"[A-Za-z]cursor-agent-team-(?:need|read|search|think|write|verify)", t):
+                    self.fail(f"{md.relative_to(self.ROOT)} has a glued rename: '{glued}'")
+
+    def test_installed_copy_references_resolve(self):
+        """Fresh install into a temp host; the INSTALLED skill must resolve too.
+        This is the layer the fleet actually reads."""
+        import shutil, subprocess
+        with tempfile.TemporaryDirectory() as td:
+            project = Path(td) / "host"; project.mkdir(); (project / ".git").mkdir()
+            source = project / "cursor-agent-team"
+            shutil.copytree(self.ROOT, source, ignore=shutil.ignore_patterns(".git", "ai_workspace", "__pycache__", ".pytest_cache"))
+            subprocess.run([sys.executable, str(source / "install_trae_cn.py")], cwd=project, check=True, capture_output=True, text=True)
+            # "cursor-agent-team*" (no hyphen) so the master skill itself is included
+            installed = sorted((project / ".trae/skills").glob("cursor-agent-team*/SKILL.md"))
+            self.assertEqual(len(installed), 17, "installer did not land the full skill set")
+            for sk in installed:
+                self._assert_skill_resolves(sk.parent, f"installed {sk.parent.name}")
+            for h in self.HABITS:
+                d = project / ".trae/skills" / f"cursor-agent-team-{h}" / "references"
+                self.assertTrue(d.is_dir() and any(d.glob("*.md")), f"installed cursor-agent-team-{h} has no references/")
+
+
+class TestHabitSkillsStateMachineContract(unittest.TestCase):
+    """v0.33.5 guard, born from two clean-room runs. The checker existed for all
+    six pieces, but two skills (write, need) never mentioned it and two more
+    (read, verify) stated the contract incompletely — a cold agent following the
+    installed text literally failed the checker on the first run every time.
+    The rule now: a habit skill's own text (SKILL.md + references) must carry
+    every token the checker enforces for that piece, and the master skill's
+    promise 'each habit's first paragraph carries its threshold' must be true."""
+
+    ROOT = Path(__file__).resolve().parent.parent
+    # piece -> tokens the checker enforces that the skill text MUST name
+    CONTRACT = {
+        "need":     ("NEED-GATE", "NEED-CONVERGED", "NEED-BUDGET", "verify_mechanism.py need"),
+        "read":     ("READ-GATE", "CONVERGED: R<n>", "BUDGET: R<n>", "verify_mechanism.py read"),
+        "search":   ("SEARCH-GATE", "CONVERGED: R<n>", "BUDGET: R<n>", "verify_mechanism.py search"),
+        "think":    ("THINK-GATE", "CONVERGED: R<n>", "BUDGET: R<n>", "verify_mechanism.py think"),
+        "write":    ("WRITE-GATE", "CONVERGED: R<n>", "BUDGET: R<n>", "verify_mechanism.py write"),
+        "verify":   ("VERIFY-GATE", "verify_mechanism.py verify", "空轮"),
+    }
+    ARCHIVE_DIR = {"need": "scratchpad/needs", "read": "scratchpad/reads", "search": "scratchpad/searches",
+                   "think": "scratchpad/thinks", "write": "scratchpad/writes", "verify": "scratchpad/verify"}
+
+    def _texts(self, piece):
+        d = self.ROOT / "_skills" / f"cursor-agent-team-{piece}"
+        return {p: p.read_text(encoding="utf-8") for p in d.rglob("*.md")}
+
+    def test_every_habit_names_its_machine_contract(self):
+        for piece, tokens in self.CONTRACT.items():
+            corpus = "\n".join(self._texts(piece).values())
+            for tok in tokens:
+                self.assertIn(tok, corpus, f"cursor-agent-team-{piece} does not state '{tok}' — the checker enforces it")
+
+    def test_every_habit_names_its_archive_location(self):
+        for piece, d in self.ARCHIVE_DIR.items():
+            corpus = "\n".join(self._texts(piece).values())
+            self.assertIn(d, corpus, f"cursor-agent-team-{piece} never says where its archive goes ({d})")
+
+    def test_first_paragraph_carries_a_threshold(self):
+        for piece in self.CONTRACT:
+            t = self._texts(piece)[self.ROOT / "_skills" / f"cursor-agent-team-{piece}" / "SKILL.md"]
+            body = t.split("---", 2)[2]              # after frontmatter
+            paras = [p for p in body.split("\n\n") if p.strip()]
+            first = paras[1] if paras[0].startswith("#") else paras[0]   # skip H1
+            self.assertIn("门槛", first, f"cursor-agent-team-{piece}: first paragraph has no 门槛 line (master skill promises it)")
+
+    def test_read_template_lists_all_four_checks(self):
+        t = (self.ROOT / "_skills/cursor-agent-team-read/references/execution-template.md").read_text(encoding="utf-8")
+        for tok in ("READ-GATE", "CONVERGED: R<n>", "BUDGET: R<n>", "对照"):
+            self.assertIn(tok, t)
+
+    def test_verify_template_starts_with_gate_line(self):
+        t = (self.ROOT / "_skills/cursor-agent-team-verify/references/execution-template.md").read_text(encoding="utf-8")
+        block = t.split("```markdown", 1)[1]
+        first = [l for l in block.splitlines() if l.strip()][0]
+        self.assertEqual(first, "VERIFY-GATE: PASS")
+
+
+class TestTemplatesPassTheirOwnChecker(unittest.TestCase):
+    """v0.33.5. A template that says 'copy this shape' must itself pass the
+    checker it is copied for. The think template carried the pre-v0.33.3 body
+    shape (### 第 1 轮, bare **提案人**) and the verify template lacked the gate
+    line — both failed when a cold agent copied them literally."""
+
+    ROOT = Path(__file__).resolve().parent.parent
+    CHECKER = ROOT / "_scripts" / "verify_mechanism.py"
+
+    def _block(self, piece):
+        t = (self.ROOT / "_skills" / f"cursor-agent-team-{piece}" / "references" / "execution-template.md").read_text(encoding="utf-8")
+        return t.split("```markdown", 1)[1].split("```", 1)[0]
+
+    def test_think_template_block_is_valid(self):
+        import subprocess, tempfile
+        with tempfile.TemporaryDirectory() as td:
+            p = Path(td) / "t.md"; p.write_text(self._block("think"), encoding="utf-8")
+            r = subprocess.run([sys.executable, "-B", str(self.CHECKER), "think", str(p), "--json"], capture_output=True, text=True)
+            self.assertTrue(json.loads(r.stdout)["valid"], r.stdout)
+
+    def test_verify_template_block_is_valid(self):
+        import subprocess, tempfile
+        with tempfile.TemporaryDirectory() as td:
+            p = Path(td) / "v.md"; p.write_text(self._block("verify"), encoding="utf-8")
+            r = subprocess.run([sys.executable, "-B", str(self.CHECKER), "verify", str(p), "--json"], capture_output=True, text=True)
+            self.assertTrue(json.loads(r.stdout)["valid"], r.stdout)
+
+    def test_verify_template_block_has_no_fix_shaped_text_after_empty_round(self):
+        """Fourth clean-room probe: a warning paragraph INSIDE the copy block read
+        'F3 修复后重跑 …' — fix-shaped by the checker's own rule, placed after the
+        empty round, excused only by an incidental '残余风险区' keyword. The block
+        must stay clean: nothing after the empty-round line may match FIX_RE."""
+        import sys
+        sys.path.insert(0, str(self.ROOT / "_scripts"))
+        import verify_mechanism as vm
+        block = self._block("verify")
+        lines = block.splitlines()
+        idx = next(i for i, l in enumerate(lines) if vm.EMPTY_ROUND_RE.match(l.strip()) and not vm.NEGATED_EMPTY_RE.search(l))
+        # residual section starts at the heading; everything between empty round and it is what an author copies verbatim
+        res = next((i for i in range(idx, len(lines)) if lines[i].strip().startswith("## ") and "残余" in lines[i]), len(lines))
+        between = "\n".join(lines[idx + 1:res])
+        self.assertFalse(vm.FIX_RE.search(between), f"fix-shaped text between empty round and residual section:\n{between}")
+        self.assertFalse(vm.FIX_RE_ALT.search(between), between)

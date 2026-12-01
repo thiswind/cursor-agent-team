@@ -371,3 +371,99 @@ def test_think_deliberation_is_an_alias():
     e1, _ = _th(GOOD_THINK)
     e2 = errs(run("deliberation", GOOD_THINK))
     assert e1 == e2 == []
+
+
+# ---------------- full-width parentheses (v0.33.5, third clean-room run) ----------------
+# The skills are written in Chinese; a Chinese-writing agent types （…） on the
+# marker line and the ASCII-only regexes rejected it. Every marker-line regex
+# now accepts either width; mixed or unclosed parens still fail.
+
+FW = {
+    "gate":      ("THINK-GATE: PASS（值得开会：决策有争议）", "THINK-GATE: PASS (a decision worth a meeting)"),
+    "converged": ("CONVERGED: R3（R3 为空轮确认）", "CONVERGED: R3"),
+    "budget":    ("BUDGET: R2（预算用尽，两轮后仍有一处争议）", "CONVERGED: R3"),
+}
+GOOD_SEARCH = """SEARCH-GATE: PASS
+[轮1·K1：perplexity] found A
+[轮2·K1：WebSearch] found B
+CONVERGED: R2
+## 对照
+evidence -> insight -> action
+"""
+
+
+def test_full_width_parens_on_think_gate_and_converged():
+    text = GOOD_THINK.replace(*FW["gate"]).replace(*FW["converged"])
+    errs_, _ = _th(text)
+    assert not errs_, errs_
+
+
+def test_full_width_parens_on_budget_line():
+    text = GOOD_THINK.replace(*FW["gate"]).replace(*FW["budget"])
+    errs_, _ = _th(text)
+    assert not errs_, errs_
+
+
+def test_full_width_parens_on_search_gate_and_converged():
+    text = GOOD_SEARCH.replace("SEARCH-GATE: PASS", "SEARCH-GATE: PASS（定位需要文献支撑）").replace(
+        "CONVERGED: R2", "CONVERGED: R2（新文献归零）")
+    assert not errs(run("search", text))
+
+
+def test_full_width_parens_on_need_budget():
+    text = "NEED-GATE: PASS（请求含糊）\n原话封存\nNEED-BUDGET: 2/3（用户说剩下的不问）\n诉求书\n"
+    assert not errs(run("need", text))
+
+
+def test_full_width_parens_on_skip_gate():
+    for piece, prefix in (("write", "WRITE"), ("read", "READ"), ("search", "SEARCH"), ("need", "NEED")):
+        assert not errs(run(piece, f"{prefix}-GATE: SKIP（一行小修，不需要）\nJust did it.\n")), piece
+    assert not errs(run("think", "THINK-GATE: SKIP（常规取舍）\nDecided, reason noted.\n"))
+
+
+def test_full_width_parens_on_verify_gate():
+    text = "VERIFY-GATE: SKIP（草稿，非放行级）\nNot a release; plain self-check done.\n"
+    r = subprocess.run([sys.executable, SCRIPT, "verify", _tmp(text), "--json"], capture_output=True, text=True)
+    assert not json.loads(r.stdout)["errors"]
+
+
+def test_paren_free_text_after_verdict_still_fails():
+    # An unclosed or mixed-width parenthetical simply does not match the optional
+    # group (the line degrades to a bare PASS, which is legal). What must still
+    # fail is free text after the verdict with no parens at all.
+    for bad in ("THINK-GATE: PASS 理由没加括号", "CONVERGED: R3 R3 为空轮确认"):
+        if bad.startswith("THINK"):
+            text = GOOD_THINK.replace("THINK-GATE: PASS (a decision worth a meeting)", bad)
+        else:
+            text = GOOD_THINK.replace("CONVERGED: R3\n", bad + "\n")
+        errs_, _ = _th(text)
+        assert errs_, bad
+
+
+def _tmp(text):
+    d = tempfile.mkdtemp()
+    p = os.path.join(d, "r.md")
+    with open(p, "w", encoding="utf-8") as f:
+        f.write(text)
+    return p
+
+
+def test_write_accepts_a_directory_like_every_other_piece(tmp_path):
+    # v0.33.5: write SKILL.md names the archive root as a directory, but the
+    # checker opened it with open() -> "Is a directory". All pieces now resolve
+    # through read_piece_text.
+    d = tmp_path / "writes" / "x-20261201"
+    d.mkdir(parents=True)
+    (d / "ledger.md").write_text("WRITE-GATE: PASS\n[轮1·V1：清晰性] a\n[轮2·V1：清晰性] b\nCONVERGED: R2\n", encoding="utf-8")
+    r = subprocess.run([sys.executable, SCRIPT, "write", str(d), "--json"], capture_output=True, text=True)
+    out = json.loads(r.stdout)
+    assert out["valid"] and not out["errors"], out
+
+
+def test_verify_rejects_a_directory_cleanly(tmp_path):
+    d = tmp_path / "verify"
+    d.mkdir()
+    (d / "r.md").write_text("VERIFY-GATE: SKIP（草稿）\nplain self-check\n", encoding="utf-8")
+    r = subprocess.run([sys.executable, SCRIPT, "verify", str(d), "--json"], capture_output=True, text=True)
+    # verify resolves too (first gate-bearing .md) — same contract, no crash
+    assert json.loads(r.stdout)["valid"]

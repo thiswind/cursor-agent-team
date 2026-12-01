@@ -35,7 +35,9 @@ in `.trae/rules/` (discuss / crew / writer / prompt_engineer / spec_translator
 `cursor-agent-team/AGENTS-GUIDE.md`.
 
 - Authoritative sources: `AGENTS-GUIDE.md` (stance, habits, persona map) and
-  `cursor-agent-team/_skills/cursor-agent-team/SKILL.md`.
+  the installed master skill `cursor-agent-team/SKILL.md` in your host's skills
+  directory (`.trae/skills/`, `.cursor/skills/` or `.claude/skills/`); the
+  product tree `cursor-agent-team/_skills/` is the source it is installed from.
 - State (single source of truth): `cursor-agent-team/ai_workspace/`
   (topic tree, plans, notes) — shared across Cursor / Trae CN / Claude Code.
 - Ledgers are machine-checked: `python3 cursor-agent-team/_scripts/verify_mechanism.py <piece> <archive>`.

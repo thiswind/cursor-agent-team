@@ -8,7 +8,8 @@
 # volatile / regenerable zones — NOT tracked
 ai_workspace/temp/
 ai_workspace/sessions/
-ai_workspace/scratchpad/
+ai_workspace/scratchpad/*
+!ai_workspace/scratchpad/README.md
 ai_workspace/**/.pytest_cache/
 ai_workspace/**/__pycache__/
 ai_workspace/**/*.bak

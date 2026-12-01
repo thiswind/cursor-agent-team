@@ -6,6 +6,7 @@ description: "Survey a topic's literature/tooling space through keyword viewpoin
 # CAT Discipline Skill — search（多轮多视角文献调研）
 
 把"多遍阅读一份文档"的方法论搬到文献空间：**单轮搜索只能捞出"这组关键词碰巧能命中的"那部分文献；换视角重新组织关键词再搜，会捞出第一轮完全没出现的近邻工作**。榨干一个课题的相关文献空间 = 用一组互补视角各搜一轮（本地 PDF 池与联网搜索都如此），交叉验证采信，直到新信息增量趋零。
+**门槛**：调研结论要支撑论文定位或设计决策（"漏掉一篇近邻就可能定位错误"）→ 值得上；查某篇具体论文、核对某个数字、随手确认概念 → 直接检索，不上。
 
 ## 一、三原则（本方法论的宪法）
 
@@ -78,6 +79,15 @@ description: "Survey a topic's literature/tooling space through keyword viewpoin
 
 - **用**：论文写作前的相关工作摸底、方法定位的自查（"别人是否做过类似的东西"）、审稿风险点的文献加固、新方向开题前的全景扫描——凡是"漏掉一篇近邻就可能定位错误或返工"的调研。
 - **不用**：查某篇具体论文、核对某个数字、随手确认一个概念——直接检索即可。
+
+## 六.a 门槛、机检标记与档案落位
+
+**机检标记**（`verify_mechanism.py search <账本目录>`，账本文件 `ledger.md`）：
+- 每轮每关键词视角一条：`[轮N·K<i>：引擎]`——K 大写、序号紧贴，如 `[轮2·K3：perplexity]`；"视角3" 写法机检不认
+- PASS 时至少两个不同轮次；收敛行 `CONVERGED: R<n>`（或 `BUDGET: R<n>(理由)`）恰好一行
+- 对照轮必须留痕：标题含 `对照` 或 `启示`（否则 warning）
+
+**档案落位**：`<项目根>/cursor-agent-team/ai_workspace/scratchpad/searches/<课题>-<YYYYMMDD>/`（`ledger.md` + `SURVEY.md` + `INSIGHTS.md`）——与 read 的 `scratchpad/reads/` 同构。非 CAT 项目写到 `<项目根>/docs/searches/`。
 
 ## 实例（本 skill 的提炼来源）
 
