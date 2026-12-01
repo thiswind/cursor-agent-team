@@ -119,6 +119,14 @@ Before execution, read files listed in plan's "Related Files" section, plus rela
 
 ---
 
+### Release Gate before "done" (MUST evaluate, verify piece of RFC-002 B4)
+
+**VERIFY-GATE (decidable, MUST evaluate before you report the task complete — not before you send a response)**: state `VERIFY-GATE: PASS` (the deliverable is release-grade: it ships outward, changes a contract, touches state other sessions rely on, or a wrong release costs more than one re-run) or `VERIFY-GATE: SKIP(理由)` (one-step fixes, scratch answers, exploratory edits — nothing is released). Both verdicts are traced in the turn; SKIP needs a one-line reason, no report.
+
+**On PASS — release report**: `ai_workspace/scratchpad/drafts/<id>_release.md` with first line `VERIFY-GATE: PASS`, then (1) **lens set** fixed up front (cold-start journey · adversarial · first read · cross-version ledger · spec compliance · regression — add or drop by deliverable, say why), (2) **round ledger** — every lens actually run as a check, every finding fixed on the spot and logged as `F<n> → fix`, **every fix restarts the convergence count**, (3) **empty round** — one full round after the last fix with zero new findings, stated as such, (4) **residual risks**, (5) **three-state verdict**: 可放行 / 附条件放行 / 不放行. `python cursor-agent-team/_scripts/verify_mechanism.py verify <report>` checks the markers; a report that claims convergence without an empty round is rejected.
+
+**Gate, not ceremony**: a crew turn that edits two lines of a README reads SKIP at this gate like at every other. The gate exists so that "I'm done" is a decision, not a drift.
+
 ## Plan and Discussion Record Update (MUST)
 
 **When**: Always after plan execution (successful, failed, or partial).
@@ -146,9 +154,10 @@ Before execution, read files listed in plan's "Related Files" section, plus rela
 
 ---
 
-**Version**: v3.3.0 (Updated: 2026-11-30)
+**Version**: v3.4.0 (Updated: 2026-12-01)
 
 **Version History**:
+- v3.4.0 (2026-12-01): **Release gate before "done" (verify piece, RFC-002 B4)** — every plan execution evaluates a `VERIFY-GATE` line before reporting complete (PASS = release report with lens set, round ledger, empty round after the last fix, residual risks, three-state verdict; SKIP = one-line reason, no report). `verify_mechanism.py verify` checks the report. The gate binds to *release grade*, not to task size; small edits read SKIP.
 - v3.3.0 (2026-11-30): **Pre-Execution Search becomes gate-bound (search piece, RFC-002 B3)** — CONTRACT-LEVEL change: Pre-Execution Search was RECOMMENDED, now every plan execution evaluates a `SEARCH-GATE` line first (PASS/SKIP both traced, SKIP needs a reason). On PASS: keyword-viewpoint loop (2–4 risk-anchored viewpoints, each 2–4 query variants; `[轮N·Ki]` increment ledger with source anchors), evidence threshold (facts entering execution need two sources or the official anchor; `[未核实]` cannot be relied on; API usage = official docs suffice; perplexity-or-host-equivalent first), convergence line (`CONVERGED: R<N>` N≥2 / `BUDGET`), and the mandatory evidence → insight → action endpoint ("apply now" / "ask user"). Runtime Search stays gate-free but logs `[RUNTIME]` lines into the same ledger. `verify_mechanism.py search` checks the markers. Reason for the gate: a wrong SKIP costs rework, a wrong PASS costs tokens — asymmetric, so the verdict is worth making explicit.
 - v3.2.0 (2026-10-27): Long-document task inputs MUST follow the discuss read discipline (RFC-003 read piece): READ-GATE, 构角, two-layer scan ledger, convergence line, 对照 endpoint; archive under session `reads/<id>/`.
 - v3.1.0 (2026-02-28): Phase Marker semantics — output from phase_marker.py script after review (PLAN-BU-001 Stage 2)

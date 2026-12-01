@@ -298,3 +298,76 @@ def test_dispatch_release_report_report_last_field(tmp_path):
     # release_report is the LAST field: the body runs to end of text.
     r = _vdr(tmp_path, "last.md", FIELDS_OK + GOOD_REPORT)
     assert r.returncode == 0, r.stdout
+
+
+# ---------------- think piece (v0.33.3) ----------------
+
+def _th(text):
+    d = run("think", text)
+    return errs(d), d.get("warnings", [])
+
+
+GOOD_THINK = """THINK-GATE: PASS (a decision worth a meeting)
+## R1
+**[R1·提案人]** propose X because of [实证·本地] fact A.
+**[R1·质询人]** Y is cheaper.
+**[R1·证据官]** fact A verified in file Z.
+## R2
+**[R2·提案人]** X still, given Y's cost is [记忆].
+**[R2·质询人]** no new argument.
+## R3
+**[R3·全体] sweep — zero new arguments → 空轮
+## Verdict
+CONVERGED: R3
+Go with X; rejected Y because of cost.
+"""
+
+
+def test_think_good_archive_is_valid():
+    errs, _ = _th(GOOD_THINK)
+    assert not errs, errs
+
+
+def test_think_requires_gate_line():
+    errs, _ = _th(GOOD_THINK.replace("THINK-GATE: PASS (a decision worth a meeting)\n", ""))
+    assert any("M1" in e for e in errs)
+
+
+def test_think_single_role_rounds_are_a_monologue():
+    text = GOOD_THINK.replace("**[R1·质询人]** Y is cheaper.\n", "").replace(
+        "**[R1·证据官]** fact A verified in file Z.\n", "").replace(
+        "**[R2·质询人]** no new argument.\n", "")
+    errs, _ = _th(text)
+    assert any("M2" in e and "roles" in e for e in errs)
+
+
+def test_think_convergence_needs_an_empty_round():
+    text = GOOD_THINK.replace(" → 空轮", " — still two open points")
+    errs, _ = _th(text)
+    assert any("M4" in e for e in errs)
+
+
+def test_think_converged_round_may_be_the_single_voice_empty_round():
+    # R3 has one role ([R3·全体]) — legal ONLY because it is the declared empty round
+    errs, _ = _th(GOOD_THINK)
+    assert not errs
+
+
+def test_think_converged_cannot_exceed_a_real_round_unless_empty():
+    text = GOOD_THINK.replace("## R3\n**[R3·全体] sweep — zero new arguments → 空轮\n",
+                              "## R3\n**[R3·提案人]** one more point\n")
+    errs, _ = _th(text)
+    assert any("exceeds" in e for e in errs)
+
+
+def test_think_skip_gate_writes_no_ledger():
+    errs, _ = _th("THINK-GATE: SKIP (one-line fix, no decision)\nJust did it.\n")
+    assert not errs, errs
+    errs, _ = _th("THINK-GATE: SKIP (x)\nCONVERGED: R2\n")
+    assert any("SKIP gate" in e for e in errs)
+
+
+def test_think_deliberation_is_an_alias():
+    e1, _ = _th(GOOD_THINK)
+    e2 = errs(run("deliberation", GOOD_THINK))
+    assert e1 == e2 == []

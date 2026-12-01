@@ -35,19 +35,18 @@ employee who never had a quality-management system: the talent was never the
 problem; what was missing was the checklist, the review loop, the sign-off before
 release.
 
-The habits are not prompt promises. Five of them start with a **decidable
-gate**, keep a **ledger while they run**, end with a **convergence line** — and
-`verify_mechanism.py` checks all three. "The agent should think carefully" cannot
-be verified. `WRITE-GATE: PASS` followed by two rounds and `CONVERGED: R3` can.
-(`think` runs the same loop shape — roles, rounds, increments, empty round — as
-a meeting protocol in the archive; its ledger is not script-checked yet.)
+The habits are not prompt promises. Each one starts with a **decidable gate**,
+keeps a **ledger while it runs**, ends with a **convergence line** — and
+`verify_mechanism.py` checks all three for every piece. "The agent should think
+carefully" cannot be verified. `THINK-GATE: PASS` followed by two rounds in which
+at least two roles argued, a declared empty round, and `CONVERGED: R3` can.
 
 | | Habit | What it changes | Gate | Checked by |
 |---|---|---|---|---|
 | 1 | **need** — hear the need behind the request | A request is often the shadow of a need. When guessing the wrong picture would waste the turn, exploration starts with reading the need: verbatim anchor → five signals → candidate pictures → a few questions, each with a default. | `NEED-GATE` | `NEED-CONVERGED: n/m` |
 | 2 | **read** — read decision-critical documents many times | Specs, contracts, reviewed drafts: several viewpoints, each read as a round, increments logged per round, stop when a round adds nothing. | `READ-GATE` | `CONVERGED: R<n>` |
 | 3 | **search** — cross-check facts before relying on them | When a plan rests on APIs, versions or literature: keyword viewpoints, two sources or the official anchor, evidence → insight → action. | `SEARCH-GATE` | `CONVERGED: R<n>` |
-| 4 | **think** — argue a decision before taking it | Proposer, challenger, evidence officer, judge. Facts enter the reason chain only after verification; rejected options are kept. | (meeting protocol) | empty round · verdict |
+| 4 | **think** — argue a decision before taking it | Proposer, challenger, evidence officer, judge. Facts enter the reason chain only after verification; rejected options are kept. | `THINK-GATE` | `CONVERGED: R<n>` · verdict |
 | 5 | **write** — rewrite until the edits converge | Prose that matters: writing viewpoints, round drafts, a change ledger per round, stop when edits → 0. | `WRITE-GATE` | `CONVERGED: R<n>` |
 | — | **verify** — *the release gate* | Not a habit of working; a habit of letting go. Lens set × rounds; every fix restarts the count; nothing ships until one full round finds nothing to fix. | `VERIFY-GATE` | three-state verdict |
 
@@ -176,7 +175,7 @@ masks instead. The habits then live where the work happens, not in a separate
 |----------|-----------|---------------------|
 | Cursor | `install.py` | `.cursor/commands/` and `.cursor/rules/` |
 | Claude Code | `install_claude_code.py` | `.claude/commands/`, `.claude/rules/`, skills → `.claude/skills/` |
-| **Trae CN (primary)** | `install_trae_cn.py` | `.trae/skills/` (17: router + 6 masks + 4 operations + 6 habits) + `.trae/rules/` (cat-router + six masks) + `.trae/commands/` (5) + `AGENTS.md` (append-mode) |
+| **Trae CN (primary)** | `install_trae_cn.py` | `.trae/skills/` (17: router + 6 masks + 4 operations + 6 habits) + `.trae/rules/` (cat-router + six masks) + `.trae/commands/` (6) + `AGENTS.md` (CAT routing section, refreshed in place) |
 
 ```bash
 git submodule add -f https://github.com/thiswind/cursor-agent-team.git cursor-agent-team
@@ -205,7 +204,7 @@ python3 _scripts/build_commands.py --check # verify no drift (use in CI)
 
 ## Version
 
-Current version: **v0.33.2** — see [CHANGELOG.md](CHANGELOG.md).
+Current version: **v0.33.3** — see [CHANGELOG.md](CHANGELOG.md).
 
 ## License
 

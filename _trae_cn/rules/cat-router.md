@@ -23,7 +23,7 @@ unless the owner of this repo has said otherwise.
 | `cursor-agent-team-need` | the request is vague enough that guessing wrong wastes the turn | `NEED-GATE` |
 | `cursor-agent-team-read` | a spec, contract or long plan steers the work and one missed line means rework | `READ-GATE` |
 | `cursor-agent-team-search` | the plan rests on APIs, versions, library behaviour or literature | `SEARCH-GATE` |
-| `cursor-agent-team-think` | a decision is irreversible or contested | roles × rounds |
+| `cursor-agent-team-think` | a decision is irreversible or contested | `THINK-GATE` |
 | `cursor-agent-team-write` | prose that matters (≥ 1 paragraph a reader will judge) | `WRITE-GATE` |
 | `cursor-agent-team-verify` | before you call something **done** — not before you send a message | `VERIFY-GATE` |
 

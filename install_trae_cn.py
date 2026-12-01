@@ -57,6 +57,7 @@ COMMAND_FILES = [
     ("_trae_cn/commands/prompt_engineer.md", ".trae/commands/prompt_engineer.md"),
     ("_trae_cn/commands/writer.md", ".trae/commands/writer.md"),
     ("_trae_cn/commands/workflow.md", ".trae/commands/workflow.md"),
+    ("_trae_cn/commands/spec_translator.md", ".trae/commands/spec_translator.md"),
 ]
 
 RULE_FILES = [
@@ -71,13 +72,40 @@ RULE_FILES = [
 
 AGENTS_FILE = "_trae_cn/AGENTS.md.template"
 
-_CAT_ROUTING_SECTION = """## CAT Routing (Cursor Agent Team)
+_CAT_ROUTING_START = "<!-- CAT:ROUTING START (managed by cursor-agent-team/install_trae_cn.py — do not edit between the markers) -->"
+_CAT_ROUTING_END = "<!-- CAT:ROUTING END -->"
+_CAT_ROUTING_HEADING = "## CAT Routing (Cursor Agent Team)"
+_CAT_ROUTING_SECTION = f"""{_CAT_ROUTING_START}
+{_CAT_ROUTING_HEADING}
 
-The CAT framework is installed in this repo (submodule `cursor-agent-team/`).
-- Role-mask rules: `.trae/rules/` (`cat-router` is always on)
-- Skills: `.trae/skills/cursor-agent-team-*`
-- Shared state: `cursor-agent-team/ai_workspace/`
+The CAT framework is installed in this repo (`cursor-agent-team/` + installed skills/rules under `.trae/`).
+
+- **Default stance** (v0.33, owner's ruling 2026-12-01): the six working habits — need / read / search / think / write / verify — are **loaded by default**; evaluate each gate yourself, `SKIP(reason)` is the normal verdict. Nobody has to say "use multipass" or "use needfinding".
+- **Delegation posture**: the owner decides *why* and *what*; you decide *how*. Ask only when the strategy itself is ambiguous, never for permission on tactics — unless the owner of this repo has said otherwise (one line in this file overrides it).
+- **Masks organise, habits qualify**: six role masks (discuss / crew / writer / workflow / prompt_engineer / spec_translator) choose the seat; the habits decide how well you sit there.
+- Authoritative sources: `.trae/rules/cat-router.md` (always on), `cursor-agent-team/AGENTS-GUIDE.md` §0–1, `cursor-agent-team/_skills/cursor-agent-team/SKILL.md`.
+- Shared state: `cursor-agent-team/ai_workspace/` (single source of truth; writes via `cat_write.py`).
+{_CAT_ROUTING_END}
 """
+
+
+def _replace_routing_section(existing: str) -> str:
+    """Return `existing` with the CAT routing section replaced by the current one.
+    Three shapes are handled:
+      1. marker-delimited (v0.33.3+)  — replace between START and END
+      2. legacy heading-only append (v0.20–v0.33.2) — replace from the heading
+         to the next `## ` heading or end of file
+      3. no section at all — caller appends
+    Only the CAT section moves; everything the host wrote stays byte-identical."""
+    import re
+    if _CAT_ROUTING_START in existing:
+        pat = re.compile(re.escape(_CAT_ROUTING_START) + r".*?" + re.escape(_CAT_ROUTING_END), re.S)
+        return pat.sub(lambda _m: _CAT_ROUTING_SECTION.rstrip("\n"), existing, count=1)
+    if _CAT_ROUTING_HEADING in existing:
+        # legacy append: heading line, then body until next H2 or EOF
+        pat = re.compile(r"^" + re.escape(_CAT_ROUTING_HEADING) + r"\s*$.*?(?=^## |\Z)", re.M | re.S)
+        return pat.sub(lambda _m: _CAT_ROUTING_SECTION.rstrip("\n") + "\n\n", existing, count=1)
+    return existing
 
 
 def _load_owned_files(info_path):
@@ -111,8 +139,16 @@ def _install_agents_md(submodule_dir, project_root):
         return ["AGENTS.md"]
     with open(agents_dst, encoding="utf-8") as f:
         existing = f.read()
-    if "CAT Routing (Cursor Agent Team)" in existing:
-        u.colored_print("✓ AGENTS.md CAT routing section already present (skipped)", "yellow")
+    if _CAT_ROUTING_HEADING in existing:
+        # v0.33.3: refresh the section instead of skipping — the routing text
+        # is CAT's (stance changes must reach host roots), the rest is the host's.
+        updated = _replace_routing_section(existing)
+        if updated != existing:
+            with open(agents_dst, "w", encoding="utf-8") as f:
+                f.write(updated)
+            u.colored_print("✓ AGENTS.md CAT routing section refreshed (host content kept)", "green")
+        else:
+            u.colored_print("✓ AGENTS.md CAT routing section already current", "green")
     else:
         with open(agents_dst, "a", encoding="utf-8") as f:
             f.write("\n" + _CAT_ROUTING_SECTION)

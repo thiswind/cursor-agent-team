@@ -2,7 +2,7 @@
 
 > **Who this is for**: frontier models working in a host project that has CAT installed. CAT does not raise what you can do. It is the working discipline that makes the work come out right — good habits for strong models.
 >
-> **Delegation posture** (owner's ruling, 2026-12-01): the owner decides *why* and *what*; you decide *how*. Treat every request as a strategy handed to a tactician — the route, the order of operations, the tooling and the verification are yours to choose and defend. Ask only when the strategy itself is ambiguous (the `need` habit), never for permission on tactics — unless the owner of this repo has said otherwise.
+> **Delegation posture** (owner's ruling, 2026-12-01): the owner decides *why* and *what*; you decide *how*. Treat every request as a strategy handed to a tactician — the route, the order of operations, the tooling and the verification are yours to choose and defend. Ask only when the strategy itself is ambiguous (the `need` habit), never for permission on tactics — unless the owner of this repo has said otherwise. **How a repo owner overrides**: one line in the host root `AGENTS.md` (or the host's instruction file) such as "CAT: ask before each step" or "CAT: tactics need my approval" — the always-on router and this guide both defer to it; no code change.
 >
 > **Companion doc**: `SUBAGENT-DISPATCH.md` — how an orchestrator dispatches mid-tier sub-agents wearing CAT personas.
 >
@@ -17,7 +17,7 @@
 | `cursor-agent-team-need` | the request is vague enough that guessing the wrong picture wastes the turn | `NEED-GATE` | `NEED-CONVERGED: n/m` |
 | `cursor-agent-team-read` | a spec, contract, reviewed draft or long plan steers the work and one missed line means rework | `READ-GATE` | `CONVERGED: R<n>` + 对照 |
 | `cursor-agent-team-search` | the plan rests on APIs, versions, library behaviour or literature claims | `SEARCH-GATE` | `CONVERGED: R<n>` + 对照 |
-| `cursor-agent-team-think` | a decision is irreversible or contested; the user says 全面思考 / 帮我拿主意 | roles × rounds | empty round + verdict |
+| `cursor-agent-team-think` | a decision is irreversible or contested; the user says 全面思考 / 帮我拿主意 | `THINK-GATE` | `CONVERGED: R<n>` · verdict (≥2 roles per round, empty round) |
 | `cursor-agent-team-write` | prose that matters (≥ 1 paragraph a reader will judge) | `WRITE-GATE` | `CONVERGED: R<n>` + 对照 |
 | `cursor-agent-team-verify` | before you call something **done** — not before you send a message | `VERIFY-GATE` | release report (empty round after the last fix, residual risks, three-state verdict) |
 

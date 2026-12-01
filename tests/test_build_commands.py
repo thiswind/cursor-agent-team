@@ -69,11 +69,12 @@ class TestGeneration(unittest.TestCase):
         cls.tmp.cleanup()
 
     def test_expected_artifact_matrix(self):
-        # 6 cursor + 6 claude + 5 trae commands + 6 mask skills + 1 master = 24
-        self.assertEqual(len(self.targets), 24)
+        # 6 cursor + 6 claude + 6 trae commands + 6 mask skills + 1 master = 25
+        # (trae spec_translator added v0.33.3 — was a product gap since v0.20)
+        self.assertEqual(len(self.targets), 25)
         self.assertIn("_cursor/commands/spec_translator.md", self.targets)
         self.assertIn("_claude/commands/spec_translator.md", self.targets)
-        self.assertNotIn("_trae_cn/commands/spec_translator.md", self.targets)
+        self.assertIn("_trae_cn/commands/spec_translator.md", self.targets)
         self.assertIn("_skills/cursor-agent-team-spec_translator/SKILL.md", self.targets)
         self.assertIn("_cursor/commands/workflow.md", self.targets)
         self.assertIn("_claude/commands/workflow.md", self.targets)
@@ -253,6 +254,24 @@ class TestDisciplineShells(unittest.TestCase):
                 self.assertIn(f'"_skills/cursor-agent-team-{d}", "{prefix}/skills/cursor-agent-team-{d}"', src,
                               f"{inst} lacks {d}")
 
+    def test_installers_ship_every_command_the_yaml_targets(self):
+        """Product gap closed v0.33.3: spec_translator had platforms [cursor, claude]
+        only, so no Trae command was generated — and installers list commands by
+        hand. Any command whose platforms include a host must be in that host's
+        installer, or it is generated but never installed."""
+        import yaml
+        root = Path(__file__).resolve().parent.parent
+        data = yaml.safe_load((root / "commands.yaml").read_text(encoding="utf-8"))
+        cmds = data["commands"]
+        cmds = cmds.values() if isinstance(cmds, dict) else cmds
+        trae_src = (root / "install_trae_cn.py").read_text(encoding="utf-8")
+        for c in cmds:
+            if "trae" in (c.get("platforms") or []):
+                self.assertIn(f'"_trae_cn/commands/{c["name"]}.md"', trae_src,
+                              f"install_trae_cn.py lacks command {c['name']}")
+                self.assertTrue((root / f"_trae_cn/commands/{c['name']}.md").is_file(),
+                                f"_trae_cn/commands/{c['name']}.md not generated")
+
 
 class TestRouterStance(unittest.TestCase):
     """v0.33.0 (owner's directive 2026-12-01): the always-on router carries the
@@ -308,3 +327,32 @@ class TestRouterStance(unittest.TestCase):
         for rel in self.CARRIERS:
             self.assertEqual(generated[rel], (self.ROOT / rel).read_text(encoding="utf-8"),
                              f"{rel} drifts from convert_rules_trae_cn.py")
+
+
+class TestVerifyGateHooks(unittest.TestCase):
+    """v0.33.3 (RFC-002 B4, mask level): crew reports 'done' only after a
+    VERIFY-GATE; writer calls Final done only after a VERIFY-GATE. Both reach
+    every platform artifact (rules + slash commands on cursor/claude/trae)."""
+
+    ROOT = Path(__file__).resolve().parent.parent
+
+    def test_crew_and_writer_rules_carry_verify_gate(self):
+        for rel in ("_cursor/rules/crew_assistant.mdc", "_trae_cn/rules/crew-assistant.md",
+                    "_cursor/rules/writer_assistant.mdc", "_trae_cn/rules/writer-assistant.md"):
+            t = (self.ROOT / rel).read_text(encoding="utf-8")
+            self.assertIn("VERIFY-GATE", t, rel)
+            self.assertIn("verify_mechanism.py verify", t, rel)
+            self.assertIn("empty round", t.lower(), rel)
+            self.assertIn("可放行", t, rel)
+
+    def test_crew_and_writer_commands_carry_verify_gate(self):
+        for plat in ("_cursor/commands", "_claude/commands", "_trae_cn/commands"):
+            for cmd in ("crew.md", "writer.md"):
+                t = (self.ROOT / plat / cmd).read_text(encoding="utf-8")
+                self.assertIn("VERIFY-GATE", t, f"{plat}/{cmd}")
+                self.assertIn("verify_mechanism.py verify", t, f"{plat}/{cmd}")
+
+    def test_verify_gate_binds_to_release_grade_not_size(self):
+        t = (self.ROOT / "_cursor/rules/crew_assistant.mdc").read_text(encoding="utf-8")
+        self.assertIn("release grade", t)
+        self.assertIn("SKIP(理由)", t)
