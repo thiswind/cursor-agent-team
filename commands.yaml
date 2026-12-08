@@ -1020,8 +1020,9 @@ operation_skills:
       Machine-run the five cold-start checks — deployment form, version,
       ignore policy, orphan shapes, install layer — via cat_doctor.py;
       --fleet audits multiple host repos read-only. After an upgrade, run
-      cat_smoke.py too: twelve fixed tasks that exercise the write gateway,
-      the closing protocol and the return verifier on a throwaway workspace.
+      cat_smoke.py too: a fixed set of tasks that exercise the write gateway,
+      the closing protocol and the return verifier on a throwaway workspace
+      (the script prints its own count; documents do not carry a number).
     triggers:
       - "cold start in a CAT host repo"
       - "check CAT health"
@@ -1042,7 +1043,7 @@ operation_skills:
       - file: cat_doctor.py
         what: "form/version/ignore/orphans/install checks; --fleet HOST ROOTS...; --json"
       - file: cat_smoke.py
-        what: "twelve fixed tasks on a throwaway workspace (real host layout, a copy of _scripts/): closing protocol both paths, write gateway positive and negative, topic-tree validator, dispatch-return verifier, phase markers, real ai_workspace/ untouched; no model calls, a few seconds; exit 1 on any failure"
+        what: "A fixed set of tasks on a throwaway workspace (real host layout, a copy of _scripts/, plus installed-layer copies of the scripts under test): closing protocol both paths, write gateway positive and negative, the write gateway and the return verifier called from the INSTALLED copy, topic-tree validator, dispatch-return verifier, phase markers, real ai_workspace/ untouched; no model calls, a few seconds; exit 1 on any failure. The script prints the count; documents do not carry a number"
     rules:
       - "Run at cold start; trust its output over memory"
       - "critical items (orphan shapes, untracked state layer, stale install layer) block work until resolved or acknowledged"

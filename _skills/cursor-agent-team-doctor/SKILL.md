@@ -1,6 +1,6 @@
 ---
 name: cursor-agent-team-doctor
-description: "Machine-run the five cold-start checks — deployment form, version, ignore policy, orphan shapes, install layer — via cat_doctor.py; --fleet audits multiple host repos read-only. After an upgrade, run cat_smoke.py too: twelve fixed tasks that exercise the write gateway, the closing protocol and the return verifier on a throwaway workspace. Invoke when: cold start in a CAT host repo; check CAT health; after install/upgrade verification; fleet audit across host repos; did the upgrade break the core paths; is the installed layer (skills/rules/commands) behind the product tree."
+description: "Machine-run the five cold-start checks — deployment form, version, ignore policy, orphan shapes, install layer — via cat_doctor.py; --fleet audits multiple host repos read-only. After an upgrade, run cat_smoke.py too: a fixed set of tasks that exercise the write gateway, the closing protocol and the return verifier on a throwaway workspace (the script prints its own count; documents do not carry a number). Invoke when: cold start in a CAT host repo; check CAT health; after install/upgrade verification; fleet audit across host repos; did the upgrade break the core paths; is the installed layer (skills/rules/commands) behind the product tree."
 ---
 
 # CAT Operation Skill — CAT Health Check (cold start & upgrades)
@@ -12,7 +12,7 @@ The two-command self-check table from AGENTS-GUIDE sec.5.2, promoted to one comm
 | Command | What it does |
 |---|---|
 | `python cursor-agent-team/_scripts/cat_doctor.py` | form/version/ignore/orphans/install checks; --fleet HOST ROOTS...; --json |
-| `python cursor-agent-team/_scripts/cat_smoke.py` | twelve fixed tasks on a throwaway workspace (real host layout, a copy of _scripts/): closing protocol both paths, write gateway positive and negative, topic-tree validator, dispatch-return verifier, phase markers, real ai_workspace/ untouched; no model calls, a few seconds; exit 1 on any failure |
+| `python cursor-agent-team/_scripts/cat_smoke.py` | A fixed set of tasks on a throwaway workspace (real host layout, a copy of _scripts/, plus installed-layer copies of the scripts under test): closing protocol both paths, write gateway positive and negative, the write gateway and the return verifier called from the INSTALLED copy, topic-tree validator, dispatch-return verifier, phase markers, real ai_workspace/ untouched; no model calls, a few seconds; exit 1 on any failure. The script prints the count; documents do not carry a number |
 
 ## Rules (hard)
 

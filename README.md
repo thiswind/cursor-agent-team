@@ -212,7 +212,10 @@ git submodule add -f https://github.com/thiswind/cursor-agent-team.git cursor-ag
 python3 cursor-agent-team/install.py                 # Trae CN (primary); or: --ide cursor / install_claude_code.py
 
 git submodule update --remote cursor-agent-team      # upgrade, then re-run the installer
-python3 cursor-agent-team/install.py                 # for EVERY platform you use on this host
+python3 cursor-agent-team/install.py                 # Trae CN
+python3 cursor-agent-team/install.py --ide cursor    # Cursor
+python3 cursor-agent-team/install_claude_code.py     # Claude Code
+# ^ run ONE line per platform this host uses (each rewrites only its own layer)
 python3 cursor-agent-team/uninstall.py --platform trae_cn  # or cursor / claude_code
 ```
 
@@ -239,7 +242,7 @@ python3 _scripts/build_commands.py --check # verify no drift (use in CI)
 
 ## XI. Version
 
-Current version: **v2.5.2**, see [CHANGELOG.md](CHANGELOG.md).
+Current version: **v2.5.3**, see [CHANGELOG.md](CHANGELOG.md).
 
 Versions are three-part, `major.minor.patch`, and every change of any part is published to GitHub. What differs is whether the fleet is asked to move:
 

@@ -214,7 +214,10 @@ git submodule add -f https://github.com/thiswind/cursor-agent-team.git cursor-ag
 python3 cursor-agent-team/install.py                 # Trae CN（主宿主）；或 --ide cursor / install_claude_code.py
 
 git submodule update --remote cursor-agent-team      # 升级，然后重跑安装器
-python3 cursor-agent-team/install.py                 # 本机用到的每个平台各跑一次
+python3 cursor-agent-team/install.py                 # Trae CN
+python3 cursor-agent-team/install.py --ide cursor    # Cursor
+python3 cursor-agent-team/install_claude_code.py     # Claude Code
+# ↑ 本机用到哪个平台就跑哪一行；每个安装器只重写自己平台的那一层
 python3 cursor-agent-team/uninstall.py --platform trae_cn  # 或 cursor / claude_code
 ```
 
@@ -237,7 +240,7 @@ python3 _scripts/build_commands.py --check # 核对无漂移（CI 用）
 
 ## 11 版本
 
-当前版本：**v2.5.2**，见 [CHANGELOG.md](CHANGELOG.md)。
+当前版本：**v2.5.3**，见 [CHANGELOG.md](CHANGELOG.md)。
 
 版本号三段，`大版本.中版本.小版本`，只要有变化，不论哪一段，都推到 GitHub。区别只在要不要机队跟着动：
 

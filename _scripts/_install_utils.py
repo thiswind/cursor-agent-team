@@ -256,7 +256,9 @@ def other_platform_layers(project_root, version, this_host_dir):
             with open(marker, encoding="utf-8") as f:
                 rec = json.load(f)
         except (OSError, ValueError):
-            others.append((host_dir, None))        # unreadable: worth saying
+            rec = None
+        if not isinstance(rec, dict):
+            others.append((host_dir, None))        # unreadable, or not a record
             continue
         if _version_older(rec.get("version"), version):
             others.append((host_dir, rec.get("version")))
