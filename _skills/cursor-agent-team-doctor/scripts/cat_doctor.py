@@ -200,8 +200,11 @@ def check_orphans(host_root: Path, cat_dir_name="cursor-agent-team"):
 
 
 def _version_tuple(text):
-    """'v2.5.1' / '2.5.1' -> (2, 5, 1). Anything else -> None."""
-    m = re.match(r"^v?(\d+)\.(\d+)\.(\d+)$", (text or "").strip())
+    """'v2.5.1' / '2.5.1' -> (2, 5, 1). Anything else -> None — including
+    values that are not strings (a hand-edited record may hold a number)."""
+    if not isinstance(text, str):
+        return None
+    m = re.match(r"^v?(\d+)\.(\d+)\.(\d+)$", text.strip())
     return tuple(int(x) for x in m.groups()) if m else None
 
 
@@ -241,12 +244,22 @@ def check_install(host_root: Path, cat_root: Path):
         try:
             rec = json.loads(marker.read_text(encoding="utf-8"))
         except (OSError, json.JSONDecodeError) as e:
+            rec = None
+            err = str(e)
+        else:
+            # valid JSON that is not an object (a list, a string, null) is as
+            # unreadable as broken JSON: v2.5.1–v2.5.8 reached rec.get() with
+            # it and the whole run ended in a traceback (v2.5.9)
+            err = "record is not a JSON object"
+        if not isinstance(rec, dict):
             per_record.append({"marker": str(marker), "status": "critical",
                                "stale": [], "missing": [], "warning": None,
-                               "detail": f"{host_dir}: install record unreadable: {e}"})
+                               "detail": f"{host_dir}: install record unreadable: {err}"})
             problems.append(f"{host_dir}: install record unreadable")
             continue
-        files = [f for f in rec.get("files", []) if isinstance(f, str)]
+        raw_files = rec.get("files", [])
+        files = [f for f in (raw_files if isinstance(raw_files, list) else [])
+                 if isinstance(f, str)]
 
         def product_source(rel, _dir=src_dir):
             """Installed path -> the product-tree file it is a copy of."""
@@ -268,12 +281,16 @@ def check_install(host_root: Path, cat_root: Path):
             elif dst.read_bytes() != src.read_bytes():
                 stale.append(rel)
 
-        ver_rec = _version_tuple(rec.get("version"))
+        ver_raw = rec.get("version")
+        ver_rec = _version_tuple(ver_raw)
         older = bool(ver_rec and ver_prod and ver_rec < ver_prod)
+        # shown as written when it is a non-empty string, else "not recorded"
+        # (same wording as the installers' end-of-run note, v2.5.4)
+        ver_shown = ver_raw if isinstance(ver_raw, str) and ver_raw.strip() else "not recorded"
 
         rec_problems = []
         if older:
-            rec_problems.append(f"installed {rec.get('version')}, product tree "
+            rec_problems.append(f"installed {ver_shown}, product tree "
                                 f"v{'.'.join(map(str, ver_prod))}")
         if stale:
             rec_problems.append(f"{len(stale)} installed file(s) differ from the product tree")
@@ -303,12 +320,13 @@ def check_install(host_root: Path, cat_root: Path):
         status = "critical" if rec_problems else "ok"
         per_record.append({
             "marker": str(marker), "status": status,
-            "recorded_version": rec.get("version"), "stale": stale,
+            # the JSON field keeps the raw value; only the printed text normalises it
+            "recorded_version": ver_raw, "stale": stale,
             "missing": missing, "warning": warn,
-            "detail": (f"{host_dir}: record {rec.get('version')}, "
+            "detail": (f"{host_dir}: record {ver_shown}, "
                        f"{len(rec_problems)} problem(s): " + "; ".join(rec_problems))
             if rec_problems
-            else f"{host_dir}: record {rec.get('version')}; installed files match the product tree"})
+            else f"{host_dir}: record {ver_shown}; installed files match the product tree"})
         if rec_problems:
             problems.append(f"{host_dir}: " + "; ".join(rec_problems))
             stale_all.extend(stale)          # installed paths start with their
