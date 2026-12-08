@@ -311,6 +311,31 @@ def print_other_platform_note(project_root, version, this_host_dir, submodule_di
     print()
 
 
+# one-line labels for the mask commands; the Cursor and Claude Code command
+# files carry no frontmatter, so the labels live here and the summary lists
+# exactly the commands the installer copied (v2.5.5)
+COMMAND_LABELS = {
+    "discuss": "Discussion partner",
+    "prompt_engineer": "Prompt engineer",
+    "crew": "Crew member",
+    "writer": "Writer (Draft -> Review -> Final)",
+    "spec_translator": "Spec-Kit translator",
+    "workflow": "Supervised parallel executor",
+}
+
+
+def print_command_summary(command_files, title):
+    """Print `<title>` and one line per command the installer copied, taken
+    from the installer's own copy manifest — a command added to the manifest
+    shows up here without anyone remembering to edit a second list."""
+    names = sorted(os.path.splitext(os.path.basename(dst))[0]
+                   for _, dst in command_files)
+    print(title)
+    for name in names:
+        print(f"  /{name} - {COMMAND_LABELS.get(name, name)}")
+    print()
+
+
 def write_install_info(path, version, platform_name, files_list):
     """Write JSON installation record for artifacts owned by this install."""
     owned_files = list(dict.fromkeys(item for item in files_list if isinstance(item, str)))

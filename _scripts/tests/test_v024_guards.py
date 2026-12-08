@@ -863,6 +863,75 @@ class TestOtherPlatformLayersNote(TmpBase):
         self.assertNotIn("behind", r.stdout)
 
 
+class TestInstallerSummaryMatchesManifest(TmpBase):
+    """v2.5.5: what an installer PRINTS at the end must match what it just
+    COPIED. Measured on the published v2.5.4: the Claude Code installer said
+    "7 skills" (copied 13); the Cursor and Claude Code command lists left out
+    /workflow (copied since v0.20.0); the Trae CN list left out /spec_translator
+    (copied since v0.33.3)."""
+
+    def _product(self):
+        import shutil
+        host = self.dir / "host"
+        host.mkdir()
+        product = host / "cursor-agent-team"
+        shutil.copytree(SCRIPTS.parent, product,
+                        ignore=shutil.ignore_patterns("__pycache__", ".git",
+                                                      "ai_workspace", ".pytest_cache"))
+        subprocess.run(["git", "init", "-q"], cwd=host, check=True)
+        return host, product
+
+    def _run(self, host, product, *argv):
+        r = subprocess.run([sys.executable, "-B", str(product / argv[0]), *argv[1:]],
+                           cwd=host, capture_output=True, text=True, timeout=120)
+        self.assertEqual(r.returncode, 0, r.stdout + r.stderr)
+        return r.stdout
+
+    def _listed(self, text):
+        """Command names printed one per line as `  /name - label`."""
+        return sorted(n.lstrip("/") for n in re.findall(r"^  (/\w+) - ", text, re.M))
+
+    def test_claude_summary_names_every_installed_skill(self):
+        host, product = self._product()
+        out = self._run(host, product, "install_claude_code.py")
+        n = len([p for p in (host / ".claude" / "skills").iterdir() if p.is_dir()])
+        self.assertIn(f"{n} skills installed under .claude/skills/", out)
+        self.assertNotIn("7 skills", out)
+
+    def test_cursor_summary_names_every_installed_command(self):
+        host, product = self._product()
+        out = self._run(host, product, "install.py", "--ide", "cursor")
+        installed = sorted(p.stem for p in (host / ".cursor" / "commands").glob("*.md"))
+        self.assertEqual(self._listed(out), installed)
+
+    def test_claude_summary_names_every_installed_command(self):
+        host, product = self._product()
+        out = self._run(host, product, "install_claude_code.py")
+        installed = sorted(p.stem for p in (host / ".claude" / "commands").glob("*.md"))
+        self.assertEqual(self._listed(out), installed)
+
+    def test_trae_summary_names_every_installed_command(self):
+        host, product = self._product()
+        out = self._run(host, product, "install_trae_cn.py")
+        installed = sorted(p.stem for p in (host / ".trae" / "commands").glob("*.md"))
+        step = out.split("chat input:", 1)[1].split(".", 1)[0]      # step 2's sentence
+        self.assertEqual(sorted(re.findall(r"/(\w+)", step)), installed)
+
+
+class TestInstallerHelpText(TmpBase):
+    """`install.py --ide` defaults to trae_cn since v0.29.0 (442ce07). The
+    help text said v0.26.0 — a tag that does not exist."""
+
+    def test_help_does_not_cite_a_wrong_version(self):
+        host = self.dir / "host"
+        host.mkdir()
+        r = subprocess.run([sys.executable, "-B", str(SCRIPTS.parent / "install.py"), "--help"],
+                           cwd=host, capture_output=True, text=True, timeout=60)
+        self.assertEqual(r.returncode, 0, r.stdout + r.stderr)
+        self.assertIn("since v0.29.0", r.stdout)
+        self.assertNotIn("v0.26.0", r.stdout)
+
+
 class TestInstalledCopyPathResolution(TmpBase):
     """The operation skills ship script copies that installers place under
     <host>/.trae/skills/<op>/scripts/ — in the HOST tree, not inside the

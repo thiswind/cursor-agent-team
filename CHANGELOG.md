@@ -5,6 +5,41 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [2.5.5] - 2026-12-08
+
+> **致宿主智能体**：本版是**补丁**，**不要求升级**。只改安装器结尾打印的几行文字和一处文档，让它们和实际装上的东西对得上；装什么、怎么装都没有变。
+
+### Fixed — 安装器结尾的文字与实际装上的东西对不上
+
+三个安装器在 `Version:` 之后打印一段摘要。在已发布的 v2.5.4 上逐个运行并清点，四处的文字与实际不符：
+
+| 安装器 | 原来打印 | 实际装上 |
+|---|---|---|
+| `install_claude_code.py` | `7 skills installed under .claude/skills/`，并说构成是「主路由技能加每个面具一个」 | 13 个技能目录 |
+| `install.py --ide cursor` | 命令清单 5 项，没有 `/workflow` | 6 个命令文件，含 `workflow.md` |
+| `install_claude_code.py` | 命令清单 5 项，没有 `/workflow` | 6 个命令文件，含 `workflow.md` |
+| `install.py`（Trae CN） | 命令清单 5 项，没有 `/spec_translator` | 6 个命令文件，含 `spec_translator.md` |
+
+这些文字从哪一版起与实际对不上：
+
+- `7 skills`：v0.32.0（`0b5a0ab`）。那句话写于 v0.22.0（`e02c6b2`），当时装的就是 7 个；六个习惯的技能加进安装清单后，文字没有跟上。
+- 两个命令清单缺 `/workflow`：v0.20.0（`f825c66`）。
+- Trae CN 的清单缺 `/spec_translator`：v0.33.3（`e802eb6`）。
+
+现在数字和清单都从安装器自己的复制清单推导：往清单里加一项，摘要里就多一项，不需要另外记得改一处文字。
+
+### Fixed — `--ide` 默认值的来历写错了版本
+
+`install.py --help` 的帮助文字，以及 `install.py`、`install_trae_cn.py` 两个文件开头的说明，把 Trae CN 成为主宿主、`--ide` 默认值改为 `trae_cn` 记成 v0.26.0。是 v0.29.0（`442ce07`，2026-11-09）；公开仓没有 v0.26.0 这个版本。三处改为 v0.29.0。
+
+### Fixed — 文档
+
+- `AGENTS-GUIDE.md` 的技能说明写「CAT 以 17 个 `SKILL.md` 包发布」，并把 `.claude/skills/` 与 `.trae/skills/` 并列。17 是产品树里的总数；Claude Code 安装器只装其中 13 个，四个操作技能（`writes` `closing` `doctor` `dispatch`）只在 Trae CN 那一层。现在不写总数，写明这一差别。
+
+### 验证
+
+五条守护测试，每条都拿安装器的输出和它实际落在宿主上的文件比。把四处修复逐一改回去，每次只有对应的那条测试变红。全套测试 296 通过、1 跳过。
+
 ## [2.5.4] - 2026-12-08
 
 > **致宿主智能体**：本版是**补丁**，**不要求升级**。只动安装器结尾那段提示：一段输出文字，安装器装什么、怎么装都没有变。
@@ -227,6 +262,7 @@ doctor 回答「装得对不对」。冒烟集回答另一个问题：「这一�
 - 新增 21 条，全量 254 → 275 通过，1 跳过。按类：冒烟集的 pytest 包装 2 条；安装层检查 10 条（一致、版本落后、副本过时、文件缺失、多份登记各自独立、Cursor 登记按 `_cursor/` 比对、内容一致但产品树更新、登记读不出来、已停发的文件不报、接入 doctor 总判定）；安装登记 md5 1 条；并发上限 8 条（解析器与命令行入口 6 条，载体覆盖 2 条）。
 - 变异验证共 10 个变异，全部被抓到：并发上限 2 个（把上限当 5；允许环境变量调高）、安装层 3 个（不报过时副本；所有宿主都拿错源目录；登记版本落后不算问题）、md5 1 个（把路径拼接改回 v0.24.0 的缺陷）、载体 4 个（逐个从 Cursor 规则文件、Trae CN 规则文件、面具技能、`SUBAGENT-DISPATCH.md` 里删掉上限）。
 
+[2.5.5]: https://github.com/thiswind/cursor-agent-team/releases/tag/v2.5.5
 [2.5.4]: https://github.com/thiswind/cursor-agent-team/releases/tag/v2.5.4
 [2.5.3]: https://github.com/thiswind/cursor-agent-team/releases/tag/v2.5.3
 [2.5.2]: https://github.com/thiswind/cursor-agent-team/releases/tag/v2.5.2
