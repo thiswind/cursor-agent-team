@@ -5,6 +5,23 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [2.5.8] - 2026-12-08
+
+> **致宿主智能体**：本版是**补丁**，**不要求升级**。只改 `cat_doctor.py` 第五项检查里的一处：安装登记里的时间不是字符串时，体检不再以一段 traceback 结束。安装器写出来的登记都是字符串；只有手改过、或被别的工具覆盖过的登记才会触发。装什么、怎么装都没有变。
+
+### Fixed — `cat_doctor`：安装登记的时间不是字符串时，体检崩溃
+
+第五项检查（安装层）在文件内容全部一致时，会拿登记里的 `installed_at` 和产品树文件的时间比一下。`installed_at` 是 `null`、数字或列表时，解析它的那一步抛 `TypeError`，而那里只接了 `ValueError`。
+
+- 引入版本：v2.5.1（`815ed5f`），随第五项检查一起加入。影响 v2.5.1 到 v2.5.7。
+- 触发条件：本机上任何一个平台的 `.cursor-agent-team-installed` 里，`installed_at` 不是字符串。安装器只写字符串（`_install_utils.write_install_info`），所以正常安装、正常升级不会出现。
+- 危害：体检跑到这一步以退出码 1 结束，标准输出一个字都没有——前四项检查已经得出的结论也一起没了；`--json` 模式下同样是零字节，按 JSON 读结果的调用方什么都拿不到。用 `--fleet` 巡检多台宿主时，一台宿主的坏登记让整批中断，排在后面的宿主一行结果都没有。
+- 实测：v2.5.7 上，三台宿主里有一台的登记是 `null`，`--fleet` 以 traceback 结束、零行输出；本版上三台各出一行。
+- 现在：时间不是字符串，就不做这项比较，其余检查照常。时间戳为空字符串或格式解析不了时原本就是这样处理的，现在三种情况一致。
+- `uninstall.py` 也读这个字段，读的时候转成了字符串。登记时间为 `null` 时卸载照常完成，显示 `Installed at: None`。
+
+验证：两条守护测试——四种非字符串的值（`null`、数字、列表、布尔）下检查不崩溃、不警告；从命令行跑，标准错误里没有 traceback，报告照常打印。把类型判断去掉，两条都变红，其余不受影响。v2.5.8 标签上，全套测试 302 通过、0 跳过。
+
 ## [2.5.7] - 2026-12-08
 
 > **致宿主智能体**：本版是**补丁**，**不要求升级**。只改 `cat_doctor.py` 里一条判据：装完立刻体检时，它会对内容完全一致的层多报一句「产品树在安装之后变过」。装什么、怎么装都没有变。
@@ -301,6 +318,7 @@ doctor 回答「装得对不对」。冒烟集回答另一个问题：「这一�
 - 新增 21 条，全量 254 → 275 通过，1 跳过。按类：冒烟集的 pytest 包装 2 条；安装层检查 10 条（一致、版本落后、副本过时、文件缺失、多份登记各自独立、Cursor 登记按 `_cursor/` 比对、内容一致但产品树更新、登记读不出来、已停发的文件不报、接入 doctor 总判定）；安装登记 md5 1 条；并发上限 8 条（解析器与命令行入口 6 条，载体覆盖 2 条）。
 - 变异验证共 10 个变异，全部被抓到：并发上限 2 个（把上限当 5；允许环境变量调高）、安装层 3 个（不报过时副本；所有宿主都拿错源目录；登记版本落后不算问题）、md5 1 个（把路径拼接改回 v0.24.0 的缺陷）、载体 4 个（逐个从 Cursor 规则文件、Trae CN 规则文件、面具技能、`SUBAGENT-DISPATCH.md` 里删掉上限）。
 
+[2.5.8]: https://github.com/thiswind/cursor-agent-team/releases/tag/v2.5.8
 [2.5.7]: https://github.com/thiswind/cursor-agent-team/releases/tag/v2.5.7
 [2.5.6]: https://github.com/thiswind/cursor-agent-team/releases/tag/v2.5.6
 [2.5.5]: https://github.com/thiswind/cursor-agent-team/releases/tag/v2.5.5
