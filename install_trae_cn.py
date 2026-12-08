@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """install_trae_cn.py - Install Cursor AI Agent Team Framework for Trae CN (primary host).
 
-Trae CN is the first-class host since v0.26.0: development, testing and
+Trae CN is the first-class host since v0.29.0: development, testing and
 adaptation target Trae CN first; Cursor and Claude Code are compatible
 side-targets. The legacy TRAE SOLO adaptation was removed (its capabilities
 were merged into Trae CN's unified Agent by upstream v3.3.56+).
@@ -281,8 +281,9 @@ def main():
     print("   Check: Settings > Rules & Memory shows .trae/rules/ entries;")
     print("   the Skills panel lists cursor-agent-team-* skills.")
     print()
-    print("2. Slash commands are available in the chat input: /discuss,")
-    print("   /crew, /prompt_engineer, /writer, /workflow.")
+    print("2. Slash commands are available in the chat input:")
+    for src, _ in COMMAND_FILES:
+        print(f"   /{os.path.splitext(os.path.basename(src))[0]}")
     print()
     print("3. Trae CLI (traecli) reads .trae/rules/, .trae/skills/ and")
     print("   AGENTS.md natively — no extra setup; trust the project on")

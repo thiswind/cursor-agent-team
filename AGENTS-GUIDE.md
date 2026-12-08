@@ -8,7 +8,7 @@
 >
 > **Official support note**: reading persona files directly and following their behavioral mode — without slash-command injection — is an officially supported usage path (since v0.20.0).
 >
-> **Skills note** (v0.32.0 / v0.33.0): if your host surfaces skills (`.claude/skills/`, `.trae/skills/`, or equivalent), CAT ships as 17 `SKILL.md` packages — the `cursor-agent-team` master router, six masks, four operation skills (`writes` `closing` `doctor` `dispatch`), and **six habits** (`need` `read` `search` `think` `write` `verify`). The habits are **loaded by default**: nobody has to say "use multipass" or "use needfinding". Evaluate each gate yourself; **SKIP is the normal verdict** — each skill's first paragraph carries its threshold.
+> **Skills note** (v0.32.0 / v0.33.0): if your host surfaces skills (`.claude/skills/`, `.trae/skills/`, or equivalent), CAT ships as `SKILL.md` packages — the `cursor-agent-team` master router, six masks, and **six habits** (`need` `read` `search` `think` `write` `verify`). The habits are **loaded by default**: nobody has to say "use multipass" or "use needfinding". Evaluate each gate yourself; **SKIP is the normal verdict** — each skill's first paragraph carries its threshold. The Trae CN layer (`install.py`, the default) carries four more, the operation skills (`writes` `closing` `doctor` `dispatch`); the Claude Code installer ships the router, the masks and the habits without them.
 
 ## 0. The six habits (loaded by default — what fires when)
 

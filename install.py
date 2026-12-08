@@ -5,7 +5,7 @@ Usage:
     python cursor-agent-team/install.py [--ide trae_cn|cursor|claude_code] [--yes]
 
     --ide selects the target IDE form. The default (trae_cn, the primary host
-    since v0.26.0) dispatches to install_trae_cn.py; cursor / claude_code
+    since v0.29.0) dispatches to install_trae_cn.py; cursor / claude_code
     dispatch to their dedicated installer entrypoints (side-targets).
 
 Prerequisites:
@@ -142,14 +142,7 @@ def install_cursor():
     print()
     print(f"Version: {version}")
     u.print_other_platform_note(project_root, version, ".cursor", SUBMODULE_NAME)
-    print()
-    print("You can now use the following commands in Cursor:")
-    print("  /discuss - Discussion partner")
-    print("  /prompt_engineer - Prompt engineer")
-    print("  /crew - Crew member")
-    print("  /writer - Writer (Draft -> Review -> Final)")
-    print("  /spec_translator - Spec-Kit translator")
-    print()
+    u.print_command_summary(COMMAND_FILES, "You can now use the following commands in Cursor:")
     u.print_git_tracking_note([
         ".gitmodules",
         SUBMODULE_NAME,
@@ -172,7 +165,7 @@ def main():
         default="trae_cn",
         choices=["trae_cn", "cursor", "claude_code"],
         help="Target IDE form to install (default: trae_cn, the primary "
-             "host since v0.26.0). cursor / claude_code dispatch to their "
+             "host since v0.29.0). cursor / claude_code dispatch to their "
              "dedicated installer entrypoints (side-targets).",
     )
     ap.add_argument(

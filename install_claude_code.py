@@ -141,22 +141,17 @@ def main():
     print()
     print(f"Version: {version}")
     u.print_other_platform_note(project_root, version, ".claude", SUBMODULE_NAME)
-    print()
-    print("You can now use the following mask commands in Claude Code:")
-    print("  /discuss - Discussion partner")
-    print("  /prompt_engineer - Prompt engineer")
-    print("  /crew - Crew member")
-    print("  /writer - Writer (Draft -> Review -> Final)")
-    print("  /spec_translator - Spec-Kit translator")
-    print()
+    u.print_command_summary(COMMAND_FILES,
+                            "You can now use the following mask commands in Claude Code:")
     print("Claude Code adaptation note:")
     print("  These commands are mask-style slash commands in one shared conversation context.")
     print("  They intentionally do not install isolated subagents by default.")
     print()
     print("Frontier-agent path (since v0.22.0):")
-    print("  7 skills installed under .claude/skills/ — the master routing skill")
-    print("  `cursor-agent-team` plus one per role mask. A frontier agent that")
-    print("  auto-discovers skills can run CAT without slash commands.")
+    skill_names = [os.path.basename(dst) for _, dst in SKILL_DIRS]
+    print(f"  {len(skill_names)} skills installed under .claude/skills/:")
+    print("  " + ", ".join(skill_names))
+    print("  A frontier agent that auto-discovers skills can run CAT without slash commands.")
     print()
     u.print_git_tracking_note([
         ".gitmodules",
