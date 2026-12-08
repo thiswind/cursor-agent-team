@@ -36,7 +36,7 @@ import os
 import re
 import subprocess
 import sys
-from datetime import datetime
+from datetime import datetime, timedelta
 from pathlib import Path
 
 SCRIPT_DIR = Path(__file__).resolve().parent
@@ -287,7 +287,10 @@ def check_install(host_root: Path, cat_root: Path):
                                                  "%Y-%m-%d %H:%M:%S")
                 newest = max(p.stat().st_mtime for p in src_files(cat_root)
                              if p.is_file())
-                if datetime.fromtimestamp(newest) > installed_at:
+                # The record keeps whole seconds; a file's mtime carries
+                # fractions. A file written in the install's own second is
+                # therefore not "after" it — only the next second is (v2.5.7).
+                if datetime.fromtimestamp(newest) >= installed_at + timedelta(seconds=1):
                     warn = "product tree changed after the last install; " \
                            "installed files are identical, no action needed"
             except (ValueError, OSError, StopIteration):
