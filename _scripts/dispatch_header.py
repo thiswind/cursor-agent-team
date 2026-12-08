@@ -9,11 +9,16 @@ always present.
   python dispatch_header.py --mask crew --task "recon scripts" \
       [--context-file ctx.md] [--boundary "ai_workspace/notes"] \
       [--parallel-group G1] [--read-only] > dispatch_prompt.txt
+  python dispatch_header.py --print-concurrency-limit   # -> 3
+
+The /workflow concurrency limit: at most 3 sub-agents in flight at once
+(CAT_WORKFLOW_MAX_CONCURRENCY lowers it; a higher value has no effect).
 
 Exit codes: 0 ok, 1 usage error.
 """
 
 import argparse
+import os
 import sys
 
 MASKS = ["discuss", "crew", "prompt_engineer", "spec_translator",
@@ -30,6 +35,25 @@ ANSWER_PROTOCOLS = {
               "someone will answer",
 }
 DEFAULT_ANSWER_PROTOCOL = "batch"
+
+# /workflow concurrency limit (issue #13, v2.5.1): the most sub-agents that
+# may be in flight at one time. The limit is the same for every host, so a
+# mask prompt states it once and a script resolves it — the number has one
+# home and a host can lower it without editing generated files.
+CONCURRENCY_HARD_CAP = 3
+CONCURRENCY_ENV = "CAT_WORKFLOW_MAX_CONCURRENCY"
+
+
+def concurrency_limit(env=None) -> int:
+    """Sub-agents allowed in flight at once: the hard cap, lowered by
+    CAT_WORKFLOW_MAX_CONCURRENCY when it names a positive whole number.
+    Values above the cap and unparseable values fall back to the cap."""
+    raw = (os.environ if env is None else env).get(CONCURRENCY_ENV, "").strip()
+    try:
+        want = int(raw) if raw else CONCURRENCY_HARD_CAP
+    except ValueError:
+        return CONCURRENCY_HARD_CAP
+    return want if 0 < want <= CONCURRENCY_HARD_CAP else CONCURRENCY_HARD_CAP
 
 
 def render_question_clause(protocol: str) -> str:
@@ -89,8 +113,9 @@ def render(args) -> str:
 def main() -> int:
     p = argparse.ArgumentParser(
         description="Render the CAT sub-agent dispatch template")
-    p.add_argument("--mask", required=True, choices=MASKS)
-    p.add_argument("--task", required=True, help="one-line task description")
+    p.add_argument("--mask", choices=MASKS,
+                   help="required unless --print-concurrency-limit")
+    p.add_argument("--task", help="one-line task description; required unless --print-concurrency-limit")
     p.add_argument("--context", default="", help="one-line context")
     p.add_argument("--context-file", help="file with fuller context")
     p.add_argument("--boundary", help="write boundary for this agent")
@@ -100,7 +125,14 @@ def main() -> int:
                    default=DEFAULT_ANSWER_PROTOCOL,
                    help="how the caller answers a headless question bundle "
                         "(default: batch)")
+    p.add_argument("--print-concurrency-limit", action="store_true", dest="print_limit",
+                   help="print the resolved /workflow concurrency limit and exit")
     args = p.parse_args()
+    if args.print_limit:
+        print(concurrency_limit())
+        return 0
+    if not args.mask or not args.task:
+        p.error("--mask and --task are required")
     print(render(args))
     return 0
 

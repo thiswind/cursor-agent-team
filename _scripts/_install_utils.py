@@ -226,13 +226,24 @@ def get_version(submodule_dir):
     return version
 
 
+def project_root_for(install_info_path):
+    """Host root that owns an install record: the parent of the .<host>/
+    directory the record lives in (<host>/.trae/.cursor-agent-team-installed
+    -> <host>). Record paths are relative to it."""
+    return os.path.dirname(os.path.dirname(os.path.abspath(install_info_path)))
+
+
 def write_install_info(path, version, platform_name, files_list):
     """Write JSON installation record for artifacts owned by this install."""
     owned_files = list(dict.fromkeys(item for item in files_list if isinstance(item, str)))
     md5map = {}
     for rel in owned_files:
-        p = os.path.join(os.path.dirname(path), "..", rel) if not os.path.isabs(rel) else rel
-        p = os.path.normpath(os.path.join(os.path.dirname(path), rel))
+        # Paths in the record are relative to the HOST root, not to the
+        # record's own directory (.trae/). Since v0.24.0 this line joined
+        # ".trae" a second time, every read raised OSError and was swallowed
+        # below — so the md5 map was always empty and detect_local_edits()
+        # never warned. Fixed in v2.5.1 (issue #12, install-layer case).
+        p = rel if os.path.isabs(rel) else os.path.join(project_root_for(path), rel)
         try:
             with open(p, "rb") as fh:
                 md5map[rel] = hashlib.md5(fh.read()).hexdigest()

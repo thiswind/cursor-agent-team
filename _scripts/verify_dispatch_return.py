@@ -146,10 +146,14 @@ def main() -> int:
             print(f"  WARN {w}")
         if entry["count"] > 0:
             print(f"  (note: {args.agent} has {entry['count']} prior strike(s))")
-        entry["history"].append({"ts": __import__("datetime").datetime.now()
-                                 .isoformat(timespec="seconds"),
-                                 "result": "compliant"})
-        save_strikes(strikes)
+        # --no-strike means "touch no ledger at all" — a compliant run used
+        # to append history regardless, so every test run grew the real
+        # ai_workspace/temp/dispatch_strikes.json by three entries.
+        if not args.no_strike:
+            entry["history"].append({"ts": __import__("datetime").datetime.now()
+                                     .isoformat(timespec="seconds"),
+                                     "result": "compliant"})
+            save_strikes(strikes)
         return 0
 
     print(f"NON-COMPLIANT: {args.agent}")

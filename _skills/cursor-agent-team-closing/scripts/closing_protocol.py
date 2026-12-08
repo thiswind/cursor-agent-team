@@ -87,8 +87,8 @@ def step_tree(args):
                 f"changes, pass them; stale file exists: {uncommitted.exists()}")
         return True, hint
     r = subprocess.run(
-        [PY, str(SCRIPTS / "cat_write.py"), "topic-round", args.tree_file,
-         "--wait", "30"] + (["--force"] if args.force else []),
+        [PY, str(SCRIPTS / "cat_write.py"), "--wait", "30", "topic-round",
+         args.tree_file] + (["--force"] if args.force else []),
         capture_output=True, text=True)
     ok = r.returncode == 0
     info = r.stdout.strip().splitlines()[-1] if r.stdout.strip() else r.stderr.strip()
@@ -112,9 +112,10 @@ def step_note(args):
     if not args.note:
         return True, "skipped (no --note)"
     note_file = args.note_file or "closing-log.md"
+    # cat_write notes: --append MSG FILE (message first, then the target file)
     r = subprocess.run(
-        [PY, str(SCRIPTS / "cat_write.py"), "notes", "--append", note_file,
-         args.note, "--wait", "30"],
+        [PY, str(SCRIPTS / "cat_write.py"), "--wait", "30", "notes",
+         "--append", args.note, note_file],
         capture_output=True, text=True)
     ok = r.returncode == 0
     info = (r.stdout.strip().splitlines() or [r.stderr.strip()])[0]
@@ -143,9 +144,23 @@ def step_snapshot(args):
 def step_commit(args):
     if args.no_commit:
         return True, "skipped (--no-commit)"
+    # commit_workspace.py takes explicit paths and touches nothing else, so
+    # hand it exactly what this protocol wrote: the topic tree (if a round was
+    # landed) and the note (if one was appended), relative to the host root.
+    # (From the protocol's first release, v0.24.0, it was called with no
+    # paths at all and the step always failed on argparse — hidden behind
+    # the --wait defect, which failed one step earlier.)
+    written = []
+    if args.tree_file:
+        written.append((WORKSPACE / "discussion_topics.md").relative_to(PRODUCT.parent))
+    if args.note:
+        written.append((WORKSPACE / "notes" / (args.note_file or "closing-log.md"))
+                       .relative_to(PRODUCT.parent))
+    if not written:
+        return True, "skipped (nothing written this round: no --tree-file, no --note)"
     msg = args.commit_msg or f"chore: CAT session closing {datetime.now().strftime('%Y-%m-%d %H:%M')}"
     r = subprocess.run(
-        [PY, str(SCRIPTS / "commit_workspace.py"), "-m", msg],
+        [PY, str(SCRIPTS / "commit_workspace.py")] + [str(w) for w in written] + ["-m", msg],
         capture_output=True, text=True,
         cwd=str(PRODUCT.parent))
     ok = r.returncode == 0
