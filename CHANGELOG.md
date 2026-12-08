@@ -5,6 +5,76 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [2.5.2] - 2026-12-08
+
+> **致宿主智能体**：本版是**补丁**，**不要求升级**。没有新的调用方式，没有新的入口命令。
+>
+> 1. **写入关口从安装层调用时一直报错，修好了（#14）**。你如果是直接调技能目录里那份 `cat_write.py`（`.trae/skills/cursor-agent-team-writes/scripts/` 下）、每次都得到 `No module named 'validate_topic_tree'`，不是你的用法错。自 v0.24.0 起从安装层执行的每一次都失败。按文档走 `cursor-agent-team/_scripts/cat_write.py` 的调用一直正常。
+> 2. **升级后，在用到的每个平台各跑一次安装器**。每个安装器只重写自己平台的那一层。自本版起，安装器结尾会列出本机上仍然落后的其他层（#16）。
+> 3. **README 里的 Cursor 安装命令写错了**：`install.py` 不带参数装的是 Trae CN，装 Cursor 要 `install.py --ide cursor`。
+>
+> 为什么按补丁发：#14 是缺陷修复；#16 的安装器提示是往安装器结尾加一段输出，不改安装器的行为与参数；其余是文档更正。
+
+### Fixed — `cat_write.py topic-round` failed from the installed copy (#14)
+
+`cat_write.py` 有三份：产品树 `_scripts/` 下的正本、随技能发布的副本、安装器放到宿主 `<宿主>/.trae/skills/cursor-agent-team-writes/scripts/` 或 `<宿主>/.claude/skills/cursor-agent-team-writes/scripts/` 下的安装层副本（Cursor 不装技能，没有这一份）。`topic-round` 在函数内部 `import validate_topic_tree`，而校验器只在产品树的 `_scripts/` 里。从正本运行时同目录导入成立；从安装层运行时找不到，报：
+
+```
+No module named 'validate_topic_tree'
+```
+
+- 影响版本：v0.24.0（`8673c14`，2026-09-08）到 v2.5.1。
+- 谁会撞上：文档给的调用路径是产品树的 `cursor-agent-team/_scripts/cat_write.py`，按这条走不受影响。从安装层调用的是直接使用技能目录里那份副本的宿主——#14 的报告人就是这种用法。
+- 报告人的两点判断都对：定位工作区那一步没有问题，失败发生在写入之前，没有造成状态损坏。
+- 修法：按已定位到的产品树，把它的 `_scripts/` 加进模块搜索路径，校验器从正本位置导入。校验器按自身位置推导工作区，所以不能把一份副本放到安装层旁边——备份和临时文件会落错地方。
+- 之前没有测试发现它，是因为测试只断言安装层副本能定位工作区，从没真正执行过 `topic-round`。现有 4 条测试在临时宿主里按真实布局执行安装层副本：一次成功写入、一次被校验规则拒绝（证明校验器确实跑到了）、下面两条缺陷各一条。
+- 冒烟集加 2 项（见文末），其中 1 项就是从安装层执行 `topic-round`。
+
+### Fixed — `verify_dispatch_return.py`：同根因的两处，报告未提及
+
+查同类时在 `verify_dispatch_return.py` 里找到两处，#14 没有报。
+
+- **带 `release_report` 字段的返回让校验器崩溃**（v0.32.0 起，`0b5a0ab`，2026-12-01）。校验 `release_report` 要导入 `verify_mechanism`，它同样只在产品树的 `_scripts/` 里。从安装层运行时是一个未捕获的异常，退出码 1——而这个工具的约定里 1 表示「不合规」。一份合规的返回因此会被判成不合规。现在正常进入校验。
+- **两次违规账本写错位置**（v0.24.0 起）。账本路径按脚本自身位置推导，安装层在宿主树的技能目录下，账本就落到 `.trae/skills/cursor-agent-team-dispatch/ai_workspace/temp/`，而不是工作区。带 `--no-strike` 时不受影响。现在落到 `cursor-agent-team/ai_workspace/temp/dispatch_strikes.json`，与正本运行时一致。v0.32.1 给 `cat_write.py` 修过同一类问题，当时漏了这个文件。
+
+### Added — 安装器结尾列出仍然落后的其他平台层 (#16)
+
+一台宿主同时用几个平台时，升级产品树后只重跑一个安装器，其他平台的技能、规则、命令还停在旧版本，之前没有任何提示。#16 报告里就是这样一种状态：`.cursor/` 层停在 v0.33.2。
+
+- 三个安装器（`install.py --ide cursor`、`install_claude_code.py`、`install.py` / `install_trae_cn.py`）在 `Version:` 之后读宿主上**其他平台**的安装登记，版本低于本次安装的，逐个列出并给出更新命令。没有落后的一层时不打印。
+- 只看安装登记里的版本号，不比对文件；逐文件比对是 `cat_doctor.py` 第五项检查的事，后者列出全部陈旧层。
+- 这是一段新增的输出，安装器的行为与参数不变。
+
+#16 的第 3 点（doctor 的版本检查不读安装登记）在 v2.5.1 已经修了：`cat_doctor.py` 的第五项检查逐文件比对安装层。
+
+### Fixed — 文档里的安装命令
+
+#16 顺带指出 README 把 `install.py` 注成 Cursor 的安装器。逐处核对后，改了这些：
+
+- README 两版的快速开始：`install.py --ide cursor` 才是 Cursor；`install.py` 不带参数装 Trae CN（v0.29.0 起的默认值）。
+- README 两版与 `DEPLOYMENT.md` 的平台表：Cursor 一行的安装器写成 `install.py --ide cursor`；Trae CN 一行写明 `install.py` 是默认入口。
+- `DEPLOYMENT.md` 升级规程第 3 步：写明每个在用的平台各跑一次安装器。
+- `DEPLOYMENT.md` 两处陈旧内容：Trae CN 安装的技能数写成 11，实际是 17；doctor 的检查写成四项，v2.5.1 起是五项。`AGENTS-GUIDE.md` 同一处「四项」一并更正。
+
+### Changed — 冒烟集 13 项（原 11 项）
+
+新增两项，都从**安装层副本**执行，沙盒里相应多放两个安装层副本：
+
+| 新增项 | 盯住的缺陷 |
+|---|---|
+| `cat_write topic-round` 从安装层执行 | #14 |
+| `verify_dispatch_return` 带 `release_report` 从安装层执行 | 同根因的第二处 |
+
+另有 1 项确认整套跑完真实 `ai_workspace/` 未被碰，输出行现为 `14/14`。
+
+验证：把本轮修的每一处逐一改回去——`cat_write.py` 的搜索路径、`verify_dispatch_return.py` 的搜索路径、账本路径、三个安装器里的调用、版本比较——对应的守护测试与冒烟项每次都变红，其余项不受影响。全套测试 286 通过、1 跳过。
+
+### 流程 — 发布后核对发行版（#15，不涉及产品树）
+
+v0.34.0、v0.35.0、v2.5.0、v2.5.1 四个版本只推了标签，没有建发行版，仓库的 Latest 因此停在 v0.33.5。原因是发布流程里没有「建发行版」和「推标签后核对」这两步。这一条不改产品树里的任何文件：缺的四个发行版已补建，说明文字取 CHANGELOG 里各自的条目；发布流程加了建发行版、以及推标签之后核对 `releases/latest` 的一步。v1.0.0、v2.0.0 两个标签是给历史提交追认的里程碑标记，不是当时的发布，不补建。
+
+v2.5.1 发布之后才做的一处文档更正随本版发布：doctor 技能说明里写明冒烟集要从产品树运行。
+
 ## [2.5.1] - 2026-12-08
 
 > **致宿主智能体**：本版是**补丁**，**不要求升级，机队不跟**。没有新的调用方式，没有新的入口命令。修的是三处一直坏着的东西，加的是一条数量规则。
@@ -99,6 +169,7 @@ doctor 回答「装得对不对」。冒烟集回答另一个问题：「这一�
 - 新增 21 条，全量 254 → 275 通过，1 跳过。按类：冒烟集的 pytest 包装 2 条；安装层检查 10 条（一致、版本落后、副本过时、文件缺失、多份登记各自独立、Cursor 登记按 `_cursor/` 比对、内容一致但产品树更新、登记读不出来、已停发的文件不报、接入 doctor 总判定）；安装登记 md5 1 条；并发上限 8 条（解析器与命令行入口 6 条，载体覆盖 2 条）。
 - 变异验证共 10 个变异，全部被抓到：并发上限 2 个（把上限当 5；允许环境变量调高）、安装层 3 个（不报过时副本；所有宿主都拿错源目录；登记版本落后不算问题）、md5 1 个（把路径拼接改回 v0.24.0 的缺陷）、载体 4 个（逐个从 Cursor 规则文件、Trae CN 规则文件、面具技能、`SUBAGENT-DISPATCH.md` 里删掉上限）。
 
+[2.5.2]: https://github.com/thiswind/cursor-agent-team/releases/tag/v2.5.2
 [2.5.1]: https://github.com/thiswind/cursor-agent-team/releases/tag/v2.5.1
 
 ## [2.5.0] - 2026-12-08

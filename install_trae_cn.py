@@ -272,6 +272,7 @@ def main():
         print(f"  ✅ {item}")
     print()
     print(f"Version: {version}")
+    u.print_other_platform_note(project_root, version, ".trae", SUBMODULE_NAME)
     print()
     print("Next steps:")
     print()

@@ -16,6 +16,7 @@ Exit codes: 0 compliant, 1 non-compliant, 2 non-compliant AND two strikes.
 
 import argparse
 import json
+import os
 import re
 import sys
 from pathlib import Path
@@ -23,8 +24,40 @@ from pathlib import Path
 FIELDS = ["summary", "files_changed", "verification", "leftovers"]
 OPTIONAL_FIELDS = ["questions", "release_report"]   # headless needfinding (B3); release gate (B4)
 QUESTIONS_MAX = 5
-STRIKES_PATH = Path(__file__).resolve().parent.parent / "ai_workspace" / \
-    "temp" / "dispatch_strikes.json"
+
+
+def _product_root() -> Path:
+    """Locate the product tree this file belongs to, in every shipped form:
+      <product>/_scripts/verify_dispatch_return.py                      (canonical)
+      <product>/_skills/cursor-agent-team-dispatch/scripts/              (shipped copy)
+      <host>/.trae|cursor|claude/skills/cursor-agent-team-dispatch/...   (installed copy)
+    In the installed form the file lives in the HOST tree: the product is the
+    cursor-agent-team/ child of the host root. Raises rather than writing the
+    strikes ledger into the skill dir (same class as cat_write host #38)."""
+    env_root = os.environ.get("CAT_PRODUCT_ROOT")
+    if env_root:
+        root = Path(env_root).expanduser().resolve()
+        if (root / "ai_workspace").is_dir():
+            return root
+        raise SystemExit(f"verify_dispatch_return: CAT_PRODUCT_ROOT={env_root} has no ai_workspace/")
+    for anc in Path(__file__).resolve().parents:
+        if anc.name == "cursor-agent-team" and (anc / "ai_workspace").is_dir():
+            return anc                                        # inside the product
+        if any((anc / d).is_dir() for d in (".trae", ".cursor", ".claude")) or \
+                (anc / ".git").exists():
+            cat = anc / "cursor-agent-team"                   # candidate host root
+            if (cat / "ai_workspace").is_dir():
+                return cat
+    raise SystemExit("verify_dispatch_return: cannot locate the product tree "
+                     "(no cursor-agent-team/ai_workspace above this file); "
+                     "set CAT_PRODUCT_ROOT")
+
+
+PRODUCT_ROOT = _product_root()
+STRIKES_PATH = PRODUCT_ROOT / "ai_workspace" / "temp" / "dispatch_strikes.json"
+_PRODUCT_SCRIPTS = str(PRODUCT_ROOT / "_scripts")
+if _PRODUCT_SCRIPTS not in sys.path:       # verify_mechanism lives only in _scripts/
+    sys.path.insert(0, _PRODUCT_SCRIPTS)
 
 
 def check_questions(text: str) -> list:
@@ -102,7 +135,8 @@ def check_release_report(text: str) -> list:
     body = m.group(1).strip()
     if not body or body.lower() in ("none", "n/a", "-"):
         return []
-    sys.path.insert(0, str(Path(__file__).resolve().parent))
+    # verify_mechanism ships only in the product tree's _scripts/, which is on
+    # sys.path since module load (the installed copy sits alone in its dir)
     import verify_mechanism as vm
     errors, warns = vm.check_archive("verify", body)
     for w in warns:

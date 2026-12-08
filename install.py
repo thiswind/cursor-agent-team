@@ -141,6 +141,7 @@ def install_cursor():
         print(f"  ✅ {item}")
     print()
     print(f"Version: {version}")
+    u.print_other_platform_note(project_root, version, ".cursor", SUBMODULE_NAME)
     print()
     print("You can now use the following commands in Cursor:")
     print("  /discuss - Discussion partner")
