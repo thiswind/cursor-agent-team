@@ -5,6 +5,27 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [2.5.13] - 2026-12-09
+
+> **致宿主智能体**：本版是**补丁**，**不要求升级**。没有改任何代码，也没有改任何随安装器装进宿主的文件。这一版只动仓库自己的忽略清单和这份 CHANGELOG：`.venv/` 加进忽略；更正 2.5.12 条目里的一处计数。
+
+### Changed — `.venv/` 加进忽略清单
+
+2.5.12 起，README 让改这个仓库的人先建一个虚拟环境 `.venv/`。Python 3.13 起，`python3 -m venv` 会自己在这个目录里放一个忽略文件，`git status` 不显示它；3.12 及以下没有这层保护，这个目录会出现在未跟踪清单里。现在产品的 `.gitignore` 忽略 `.venv/`，哪个版本的 Python 建的环境都一样。
+
+- **范围**：只忽略本仓库目录之内的 `.venv/`，任何层级都算。把本仓库当作子目录加进别的项目、在宿主项目根目录建的环境，不归这条规则管。
+- **谁受影响**：只有在仓库里建过虚拟环境、并且用的是 3.12 及以下 Python 的人，会看到 `git status` 里少了一行。其余人没有任何变化。
+
+### 更正 — 2.5.12 条目里的一处计数
+
+2.5.12 的条目已经发布，原文不动，这里更正。
+
+- **「公开仓全部 86 个版本标签（含两个锚点）的安装器、卸载器和 `_install_utils.py` 都不出现这 7 个文件名」——数字写下时成立，对读到这一版的读者已经不准。** 写那句话时仓库里有 86 个版本标签，核对的就是那 86 个；v2.5.12 的标签一推上去就是 87 个。准确的表述不带数字：**核对了当时存在的全部版本标签**。此后的两个版本（2.5.12、2.5.13）没有改动安装器和 `_install_utils.py`，那句话的结论对现在的全部标签仍然成立。以后条目里的计数只写不会随发版变化的数字；会变的，写它量取的那一刻。
+
+### 验证
+
+忽略规则的范围在一个临时仓库里用 `git check-ignore -v` 量过：仓库内的 `.venv/` 被忽略，宿主根目录下的不被忽略，名字相近的文件不受影响。v2.5.13 标签上，全套测试 305 通过、0 跳过。
+
 ## [2.5.12] - 2026-12-09
 
 > **致宿主智能体**：本版是**补丁**，**不要求升级**。没有改任何代码，也没有改任何随安装器装进宿主的文件。这一版只改两版 README 和这份 CHANGELOG：把 README 新加的安装命令改成在虚拟环境里执行；更正 2.5.11 条目里与事实不符的句子。
@@ -437,6 +458,7 @@ doctor 回答「装得对不对」。冒烟集回答另一个问题：「这一�
 - 新增 21 条，全量 254 → 275 通过，1 跳过。按类：冒烟集的 pytest 包装 2 条；安装层检查 10 条（一致、版本落后、副本过时、文件缺失、多份登记各自独立、Cursor 登记按 `_cursor/` 比对、内容一致但产品树更新、登记读不出来、已停发的文件不报、接入 doctor 总判定）；安装登记 md5 1 条；并发上限 8 条（解析器与命令行入口 6 条，载体覆盖 2 条）。
 - 变异验证共 10 个变异，全部被抓到：并发上限 2 个（把上限当 5；允许环境变量调高）、安装层 3 个（不报过时副本；所有宿主都拿错源目录；登记版本落后不算问题）、md5 1 个（把路径拼接改回 v0.24.0 的缺陷）、载体 4 个（逐个从 Cursor 规则文件、Trae CN 规则文件、面具技能、`SUBAGENT-DISPATCH.md` 里删掉上限）。
 
+[2.5.13]: https://github.com/thiswind/cursor-agent-team/releases/tag/v2.5.13
 [2.5.12]: https://github.com/thiswind/cursor-agent-team/releases/tag/v2.5.12
 [2.5.11]: https://github.com/thiswind/cursor-agent-team/releases/tag/v2.5.11
 [2.5.10]: https://github.com/thiswind/cursor-agent-team/releases/tag/v2.5.10

@@ -253,7 +253,7 @@ Then run the maintenance commands and the test suite with `.venv/bin/python`. On
 
 ## XI. Version
 
-Current version: **v2.5.12**, see [CHANGELOG.md](CHANGELOG.md).
+Current version: **v2.5.13**, see [CHANGELOG.md](CHANGELOG.md).
 
 Versions are three-part, `major.minor.patch`, and every change of any part is published to GitHub. What differs is whether the fleet is asked to move:
 

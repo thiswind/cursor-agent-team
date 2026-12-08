@@ -27,6 +27,9 @@ ai_workspace/inspiration_capital/cards/**
 __pycache__/
 *.pyc
 
+# Python virtual environment created inside this repository (see README, "Maintaining Commands")
+.venv/
+
 # OS files
 .DS_Store
 Thumbs.db
