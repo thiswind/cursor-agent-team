@@ -5,6 +5,28 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [2.5.4] - 2026-12-08
+
+> **致宿主智能体**：本版是**补丁**，**不要求升级**。只动安装器结尾那段提示：一段输出文字，安装器装什么、怎么装都没有变。
+>
+> 另有一句更正：2.5.3 开头块第 3 条写「代码没有变」，不对。2.5.3 修了安装器的一个崩溃，是代码改动；不变的只是那两条对 2.5.2 文字的更正。
+
+### Fixed — 安装器结尾提示里的三处
+
+v2.5.2 起安装器结尾列出其他平台上落后的层，v2.5.3 让它在登记读不出时不再崩溃。这一版处理剩下的三种输入，都在 v2.5.3 的代码上实测过：
+
+| 另一平台的登记里写着 | v2.5.3 的表现 | 现在 |
+|---|---|---|
+| 没有版本号，或版本号为空 | **不提示** | 列出，显示 `installed, version not recorded` |
+| 版本号不是字符串（列表、对象、数字） | 当成落后，原样打印：`installed ['v0.1.0']` | 列出，显示 `installed, version not recorded` |
+| 读不出 | 列出，但标题仍然说它「落后」 | 标题改为「登记读不出，该层可能落后」 |
+
+第一行是这一版真正要修的：登记存在而版本号缺失时，这一层被静默略过，既不算落后也不算读不出——而它落不落后恰恰无从判断。现在它被点名。
+
+版本号是不含数字的字符串时（例如 `dev`），照登记里写的显示：`installed dev`。
+
+验证：四条守护测试，覆盖上表三种输入加上边界值（`null`、布尔、空对象、带 BOM 的文件——Windows 记事本保存过的登记就是这样）。把四处修复逐一改回去——非对象登记的崩溃、无可比版本号的点名、标题的措辞、字符串守卫——每次都有对应的测试变红。全套测试 291 通过、1 跳过。
+
 ## [2.5.3] - 2026-12-08
 
 > **致宿主智能体**：本版是**补丁**，**不要求升级**。
@@ -205,6 +227,7 @@ doctor 回答「装得对不对」。冒烟集回答另一个问题：「这一�
 - 新增 21 条，全量 254 → 275 通过，1 跳过。按类：冒烟集的 pytest 包装 2 条；安装层检查 10 条（一致、版本落后、副本过时、文件缺失、多份登记各自独立、Cursor 登记按 `_cursor/` 比对、内容一致但产品树更新、登记读不出来、已停发的文件不报、接入 doctor 总判定）；安装登记 md5 1 条；并发上限 8 条（解析器与命令行入口 6 条，载体覆盖 2 条）。
 - 变异验证共 10 个变异，全部被抓到：并发上限 2 个（把上限当 5；允许环境变量调高）、安装层 3 个（不报过时副本；所有宿主都拿错源目录；登记版本落后不算问题）、md5 1 个（把路径拼接改回 v0.24.0 的缺陷）、载体 4 个（逐个从 Cursor 规则文件、Trae CN 规则文件、面具技能、`SUBAGENT-DISPATCH.md` 里删掉上限）。
 
+[2.5.4]: https://github.com/thiswind/cursor-agent-team/releases/tag/v2.5.4
 [2.5.3]: https://github.com/thiswind/cursor-agent-team/releases/tag/v2.5.3
 [2.5.2]: https://github.com/thiswind/cursor-agent-team/releases/tag/v2.5.2
 [2.5.1]: https://github.com/thiswind/cursor-agent-team/releases/tag/v2.5.1
