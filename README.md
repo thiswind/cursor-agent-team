@@ -1,5 +1,5 @@
 <p align="center">
-  <img src="logo-en.png" alt="CAT" width="140">
+  <img src="assets/logo-en.png" alt="CAT" width="140">
 </p>
 
 <h1 align="center">CAT</h1>
@@ -10,7 +10,7 @@
 </p>
 
 <p align="center">
-  <img src="banner-v3-en.svg" alt="CAT, a campaign map seen from above: one objective, staff overlays, elements in lanes" width="760">
+  <img src="assets/banner-v3-en.svg" alt="CAT, a campaign map seen from above: one objective, staff overlays, elements in lanes" width="760">
 </p>
 
 <p align="center">
@@ -36,7 +36,7 @@ The staff does not raise the model's ceiling. A frontier model already reasons, 
 That discipline has taken three forms as the models grew. With weak models, CAT 1.0 was a harness: every step prescribed, because an unmanaged agent went wrong. With strong ones, CAT 2.0 took the harness off. A strong model already carried the working habits; the staff judged its own gates and `SKIP` became the normal verdict. Used for a while, that had a cost: a professional who knows the regulations still forgets one mid-task, and a gate left unmentioned looks the same as a gate that was never weighed. CAT 2.5 puts the regulations back on the wall. Nothing is bound. The six habits are still yours to judge, but when the commander asks to see the gates, you read them out.
 
 <p align="center">
-  <img src="headquarters-v3-en.svg" alt="CAT headquarters, three tiers: the commander's intent at the top; the staff in the middle with six habit strips (need, read, search, think, write, verify) and a gate-ledger-convergence bar; task-organized elements at the bottom wearing masks (crew, discuss, writer, prompt_engineer, spec_translator, workflow); a common operational picture running down the side that every tier reads and each element annotates in its own lane" width="820">
+  <img src="assets/headquarters-v3-en.svg" alt="CAT headquarters, three tiers: the commander's intent at the top; the staff in the middle with six habit strips (need, read, search, think, write, verify) and a gate-ledger-convergence bar; task-organized elements at the bottom wearing masks (crew, discuss, writer, prompt_engineer, spec_translator, workflow); a common operational picture running down the side that every tier reads and each element annotates in its own lane" width="820">
 </p>
 <p align="center"><b>Fig. 1.</b> Three tiers of the CAT headquarters and the common operational picture.</p>
 
@@ -225,7 +225,7 @@ since v2.5.2 each installer ends by naming any other layer that is still
 behind, and `python3 cursor-agent-team/_scripts/cat_doctor.py` lists every
 stale one.
 
-On Windows, use `py -3` instead of `python3`. Uninstall is recorded-file-only and safe for user-owned files. See [DEPLOYMENT.md](DEPLOYMENT.md) for shapes, tracking policies, and upgrade SOPs.
+On Windows, use `py -3` instead of `python3`. Uninstall is recorded-file-only and safe for user-owned files. See [DEPLOYMENT.md](docs/DEPLOYMENT.md) for shapes, tracking policies, and upgrade SOPs.
 
 ---
 
@@ -238,11 +238,17 @@ python3 _scripts/build_commands.py         # regenerate all platform artifacts
 python3 _scripts/build_commands.py --check # verify no drift (use in CI)
 ```
 
+Working on this repository needs two more packages: `PyYAML` for the maintenance scripts above, `pytest` for the test suite. Both are listed in [requirements.txt](requirements.txt). They are not needed to use CAT — the installers copy files only and never install a package:
+
+```bash
+python3 -m pip install -r requirements.txt
+```
+
 ---
 
 ## XI. Version
 
-Current version: **v2.5.10**, see [CHANGELOG.md](CHANGELOG.md).
+Current version: **v2.5.11**, see [CHANGELOG.md](CHANGELOG.md).
 
 Versions are three-part, `major.minor.patch`, and every change of any part is published to GitHub. What differs is whether the fleet is asked to move:
 
@@ -271,6 +277,10 @@ GNU General Public License v3.0, see [LICENSE](LICENSE).
 ## XIII. Author
 
 **thiswind** ([@thiswind](https://github.com/thiswind))
+
+## XIV. Direction
+
+Where the project stands, where it may go, and what it is explicitly not building: [DIRECTION.md](DIRECTION.md).
 
 ---
 

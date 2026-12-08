@@ -1,5 +1,5 @@
 <p align="center">
-  <img src="logo-zh.png" alt="CAT" width="140">
+  <img src="assets/logo-zh.png" alt="CAT" width="140">
 </p>
 
 <h1 align="center">CAT</h1>
@@ -10,7 +10,7 @@
 </p>
 
 <p align="center">
-  <img src="banner-v3-zh.svg" alt="CAT，俯视的一张战役地图：一个目标点，几层参谋标图，各分队沿通道展开" width="760">
+  <img src="assets/banner-v3-zh.svg" alt="CAT，俯视的一张战役地图：一个目标点，几层参谋标图，各分队沿通道展开" width="760">
 </p>
 
 <p align="center">
@@ -38,7 +38,7 @@ CAT 工作在战役层次，也就是战略目标落到具体行动的那一层�
 模型一路变强，这套纪律换过三种形态。模型弱的时候，CAT 1.0 靠 harness 管着，每一步都规定死，因为撒手不管它就出错。模型强了，CAT 2.0 把 harness 拆了：强的模型本来就带着这些工作习惯，关口司令部自己判，`SKIP` 是常态。用了一段，发现有个代价：专业人员懂得规程，干到一半还是会忘一条；关口一个字没提，和根本没掂量过，看上去是一样的。CAT 2.5 把规程重新贴回墙上。不绑手。六条习惯仍归司令部自己判，只是指挥员要看关口的时候，要念出来。
 
 <p align="center">
-  <img src="headquarters-v3-zh.svg" alt="CAT 司令部，三层：顶层指挥员意图；中层司令部，六条习惯（need、read、search、think、write、verify）加一条关口—账本—收敛带；底层编组分队，戴着面具（crew、discuss、writer、prompt_engineer、spec_translator、workflow）；侧边一张态势图贯通三层，层层可读，各分队只在自己的通道里标注" width="820">
+  <img src="assets/headquarters-v3-zh.svg" alt="CAT 司令部，三层：顶层指挥员意图；中层司令部，六条习惯（need、read、search、think、write、verify）加一条关口—账本—收敛带；底层编组分队，戴着面具（crew、discuss、writer、prompt_engineer、spec_translator、workflow）；侧边一张态势图贯通三层，层层可读，各分队只在自己的通道里标注" width="820">
 </p>
 <p align="center"><b>图1</b>　CAT 司令部的三层结构与态势一张图</p>
 
@@ -223,7 +223,7 @@ python3 cursor-agent-team/uninstall.py --platform trae_cn  # 或 cursor / claude
 
 每个安装器只重写自己平台的那一层。升级之后，一台用到多个平台的宿主需要把安装器按平台各跑一遍；自 v2.5.2 起，安装器结尾会列出仍然落后的其他层，`python3 cursor-agent-team/_scripts/cat_doctor.py` 则列出全部陈旧层。
 
-Windows 上用 `py -3` 代替 `python3`。卸载只动登记在册的文件，不碰用户自己的东西。形态、跟踪策略、升级 SOP 见 [DEPLOYMENT.md](DEPLOYMENT.md)。
+Windows 上用 `py -3` 代替 `python3`。卸载只动登记在册的文件，不碰用户自己的东西。形态、跟踪策略、升级 SOP 见 [DEPLOYMENT.md](docs/DEPLOYMENT.md)。
 
 ---
 
@@ -236,11 +236,13 @@ python3 _scripts/build_commands.py         # 重新生成全部平台产物
 python3 _scripts/build_commands.py --check # 核对无漂移（CI 用）
 ```
 
+改这个仓库另外需要两个包：上面的维护脚本要 `PyYAML`，测试套要 `pytest`，都列在 [requirements.txt](requirements.txt)。只是使用 CAT 的话不需要装——安装器只复制文件，不装任何包：
+
 ---
 
 ## 11 版本
 
-当前版本：**v2.5.10**，见 [CHANGELOG.md](CHANGELOG.md)。
+当前版本：**v2.5.11**，见 [CHANGELOG.md](CHANGELOG.md)。
 
 版本号三段，`大版本.中版本.小版本`，只要有变化，不论哪一段，都推到 GitHub。区别只在要不要机队跟着动：
 
@@ -269,6 +271,10 @@ GNU General Public License v3.0，见 [LICENSE](LICENSE)。
 ## 13 作者
 
 **thiswind**（[@thiswind](https://github.com/thiswind)）
+
+## 14 方向
+
+项目现在在哪、可能往哪走、明确不做什么，见 [DIRECTION.md](DIRECTION.md)。
 
 ---
 
