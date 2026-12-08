@@ -720,6 +720,91 @@ class TestOtherPlatformLayersNote(TmpBase):
             self.assertEqual(u.other_platform_layers(str(host), "v2.5.2", ".trae"),
                              [(".cursor", None)], body)
 
+    def test_record_with_no_comparable_version_is_named(self):
+        """Release audit, round 2: a record whose version cannot be compared
+        (missing, empty, null, or holding no digits) used to be passed over
+        in silence — neither 'unreadable' nor 'behind'. It is named. The
+        recorded string is kept as written when there is one ('dev'), so the
+        note says what the record says; an empty or missing one comes back
+        as '' and prints 'version not recorded'."""
+        import _install_utils as u
+        for i, (body, expected) in enumerate((
+                ('{"platform":"cursor","files":[]}', ""),
+                ('{"version": ""}', ""),
+                ('{"version": null}', ""),
+                ('{}', ""),
+                ('{"version": "dev"}', "dev"))):
+            host = self.dir / f"nov-{i}"
+            d = host / ".cursor"
+            d.mkdir(parents=True)
+            (d / ".cursor-agent-team-installed").write_text(body, encoding="utf-8")
+            self.assertEqual(u.other_platform_layers(str(host), "v2.5.2", ".trae"),
+                             [(".cursor", expected)], body)
+
+    def test_non_string_version_field_is_never_compared_or_printed(self):
+        """Release audit, round 2: a version field holding a list or a dict
+        was compared as 'older' and returned as the recorded version, so the
+        note printed `installed ['v0.1.0']`. The installers write a string;
+        anything else is 'version not recorded'. The returned value is a
+        string or None, never another type."""
+        import _install_utils as u
+        for i, body in enumerate(('{"version":["v0.1.0"]}', '{"version":{"v":"1"}}',
+                                  '{"version":2}', '{"version":true}')):
+            host = self.dir / f"typ-{i}"
+            d = host / ".cursor"
+            d.mkdir(parents=True)
+            (d / ".cursor-agent-team-installed").write_text(body, encoding="utf-8")
+            got = u.other_platform_layers(str(host), "v2.5.2", ".trae")
+            self.assertEqual(got, [(".cursor", "")], body)
+            self.assertTrue(all(isinstance(r, (str, type(None))) for _, r in got), body)
+
+    def test_record_saved_with_a_bom_is_unreadable_not_a_crash(self):
+        """A record edited in Windows Notepad starts with a UTF-8 BOM, which
+        json.load rejects. It must surface as 'record unreadable' in the note
+        (with the update command), never as a crash nor as silence."""
+        import _install_utils as u
+        host = self.dir / "bom"
+        d = host / ".claude"
+        d.mkdir(parents=True)
+        (d / ".cursor-agent-team-installed").write_bytes(
+            b"\xef\xbb\xbf" + b'{"version": "v0.33.2", "files": []}')
+        self.assertEqual(u.other_platform_layers(str(host), "v2.5.2", ".trae"),
+                         [(".claude", None)])
+
+    def test_note_words_for_the_three_kinds_of_entry(self):
+        import _install_utils as u
+        import contextlib, io
+        host = self.dir / "host"
+        self._record(host, ".cursor", "v0.33.2")            # behind
+        d = host / ".claude"
+        d.mkdir(parents=True)
+        (d / ".cursor-agent-team-installed").write_text('{"version": ""}', encoding="utf-8")
+        buf = io.StringIO()
+        with contextlib.redirect_stdout(buf):
+            u.print_other_platform_note(str(host), "v2.5.2", ".trae", "cursor-agent-team")
+        out = buf.getvalue()
+        self.assertIn("installed v0.33.2", out)
+        self.assertIn("installed, version not recorded", out)
+        self.assertNotIn("record unreadable", out)
+        self.assertIn("are behind v2.5.2", out)
+        # a non-numeric version string is shown as written
+        (d / ".cursor-agent-team-installed").write_text('{"version": "dev"}', encoding="utf-8")
+        buf = io.StringIO()
+        with contextlib.redirect_stdout(buf):
+            u.print_other_platform_note(str(host), "v2.5.2", ".trae", "cursor-agent-team")
+        self.assertIn(".claude/  installed dev", buf.getvalue())
+        # only unreadable records: the note must not claim they are behind
+        d = host / ".cursor"
+        (d / ".cursor-agent-team-installed").write_text("[1]", encoding="utf-8")
+        (host / ".claude" / ".cursor-agent-team-installed").write_text("{", encoding="utf-8")
+        buf = io.StringIO()
+        with contextlib.redirect_stdout(buf):
+            u.print_other_platform_note(str(host), "v2.5.2", ".trae", "cursor-agent-team")
+        out = buf.getvalue()
+        self.assertIn("has no readable version; its layer may be behind", out.replace("\n", " "))
+        self.assertNotIn("are behind", out)
+        self.assertEqual(out.count("install record unreadable"), 2)
+
     def test_note_names_layer_and_command(self):
         import _install_utils as u
         import contextlib, io

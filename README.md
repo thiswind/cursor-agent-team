@@ -242,7 +242,7 @@ python3 _scripts/build_commands.py --check # verify no drift (use in CI)
 
 ## XI. Version
 
-Current version: **v2.5.3**, see [CHANGELOG.md](CHANGELOG.md).
+Current version: **v2.5.4**, see [CHANGELOG.md](CHANGELOG.md).
 
 Versions are three-part, `major.minor.patch`, and every change of any part is published to GitHub. What differs is whether the fleet is asked to move:
 

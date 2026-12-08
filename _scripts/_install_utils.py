@@ -260,8 +260,17 @@ def other_platform_layers(project_root, version, this_host_dir):
         if not isinstance(rec, dict):
             others.append((host_dir, None))        # unreadable, or not a record
             continue
-        if _version_older(rec.get("version"), version):
-            others.append((host_dir, rec.get("version")))
+        recorded = rec.get("version")
+        if not isinstance(recorded, str):
+            # the installers only ever write a string; anything else (a list,
+            # a dict, a bare number) is not a version to compare or to print
+            recorded = "" if recorded is not None else None
+        if recorded is None or not re.findall(r"\d+", recorded):
+            # nothing to compare: whether the layer is behind is unknown, so
+            # it is named rather than passed over in silence
+            others.append((host_dir, recorded or ""))
+        elif _version_older(recorded, version):
+            others.append((host_dir, recorded))
     return others
 
 
@@ -275,17 +284,27 @@ def _version_older(a, b):
 
 
 def print_other_platform_note(project_root, version, this_host_dir, submodule_dir):
-    """Closing note of each installer: list the other platforms' layers that
-    are now behind, with the command that brings each up to date."""
+    """Closing note of each installer: list the other platforms' layers on
+    this host that are behind, with the command that brings each up to date.
+    A layer whose record cannot be read is listed too, under its own words —
+    whether it is behind is exactly what could not be determined."""
     behind = other_platform_layers(project_root, version, this_host_dir)
     if not behind:
         return                                   # silent when nothing is behind
-    colored_print("Note: other platform layer(s) on this host are behind "
-                  f"{version}:", "yellow")
+    if all(not recorded for _, recorded in behind):
+        lead = ("Note: another platform's install record on this host has no "
+                "readable version; its layer may be behind ")
+    else:
+        lead = "Note: other platform layer(s) on this host are behind "
+    colored_print(lead + f"{version}:", "yellow")
     for host_dir, recorded in behind:
         entry = LAYER_INSTALLERS[host_dir]
-        shown = recorded if recorded else "record unreadable"
-        print(f"  {host_dir}/  installed {shown}")
+        if recorded is None:
+            print(f"  {host_dir}/  install record unreadable")
+        elif recorded:
+            print(f"  {host_dir}/  installed {recorded}")
+        else:
+            print(f"  {host_dir}/  installed, version not recorded")
         print(f"    update: python {submodule_dir}/{entry}")
     print("  Each installer rewrites only its own layer; run the one for each")
     print("  platform you use (or `cat_doctor.py` lists every stale layer).")
