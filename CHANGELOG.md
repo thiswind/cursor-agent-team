@@ -5,6 +5,27 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [2.5.6] - 2026-12-08
+
+> **致宿主智能体**：本版是**补丁**，**不要求升级**。没有改任何代码：安装器、规则、技能、脚本都和 v2.5.5 相同。这一版只更正前几版条目里的测试计数。
+
+### 更正 — 条目里的测试计数
+
+2.5.2、2.5.4、2.5.5 三版的条目末尾各有一句「全套测试 N 通过、1 跳过」。那是在开发树里量的：开发树的最新提交上没有标签，有一条测试因此跳过。
+
+读者克隆到的版本带标签，那条测试会真正执行。v2.5.5 标签上的实测结果：
+
+| 在哪棵树上跑 | 结果 |
+|---|---|
+| v2.5.5 标签（读者拿到的） | 297 通过、0 跳过 |
+| 开发树（最新提交上没有标签） | 296 通过、1 跳过 |
+
+跳过的是 `tests/test_writer_release.py` 里的 `test_changelog_covers_every_published_version`。它用 `git tag -l` 列出版本标签，逐个核对 CHANGELOG 里有对应的条目；列出的标签为空时跳过，提示 `no tags in this checkout`。
+
+2.5.5 条目原文的「全套测试 296 通过、1 跳过」因此是开发树的数字，版本的数字是 297 通过。2.5.2、2.5.4 两版条目里的计数是同一种量法；这两版在各自标签上的数字本版没有实测，不作断言。
+
+以后条目里的测试计数，写版本标签上量到的数字。
+
 ## [2.5.5] - 2026-12-08
 
 > **致宿主智能体**：本版是**补丁**，**不要求升级**。只改安装器结尾打印的几行文字和一处文档，让它们和实际装上的东西对得上；装什么、怎么装都没有变。
@@ -262,6 +283,7 @@ doctor 回答「装得对不对」。冒烟集回答另一个问题：「这一�
 - 新增 21 条，全量 254 → 275 通过，1 跳过。按类：冒烟集的 pytest 包装 2 条；安装层检查 10 条（一致、版本落后、副本过时、文件缺失、多份登记各自独立、Cursor 登记按 `_cursor/` 比对、内容一致但产品树更新、登记读不出来、已停发的文件不报、接入 doctor 总判定）；安装登记 md5 1 条；并发上限 8 条（解析器与命令行入口 6 条，载体覆盖 2 条）。
 - 变异验证共 10 个变异，全部被抓到：并发上限 2 个（把上限当 5；允许环境变量调高）、安装层 3 个（不报过时副本；所有宿主都拿错源目录；登记版本落后不算问题）、md5 1 个（把路径拼接改回 v0.24.0 的缺陷）、载体 4 个（逐个从 Cursor 规则文件、Trae CN 规则文件、面具技能、`SUBAGENT-DISPATCH.md` 里删掉上限）。
 
+[2.5.6]: https://github.com/thiswind/cursor-agent-team/releases/tag/v2.5.6
 [2.5.5]: https://github.com/thiswind/cursor-agent-team/releases/tag/v2.5.5
 [2.5.4]: https://github.com/thiswind/cursor-agent-team/releases/tag/v2.5.4
 [2.5.3]: https://github.com/thiswind/cursor-agent-team/releases/tag/v2.5.3
