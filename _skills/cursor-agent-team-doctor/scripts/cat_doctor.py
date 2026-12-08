@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Cat Doctor - Cold-start & deployment health check for CAT (G9).
 
-One command, four checks (AGENTS-GUIDE sec.5.2 table, machine-run):
+One command, five checks (AGENTS-GUIDE sec.5.2 table, machine-run):
 
   form      : which deployment shape is this host (plain dir / submodule /
               orphan pseudo-submodule)
@@ -9,9 +9,17 @@ One command, four checks (AGENTS-GUIDE sec.5.2 table, machine-run):
   ignore    : is the state layer tracked by git? (policy check against the
               v0.24.0 whitelist default: state TRACKED, notes excluded)
   orphans   : nested .git leftovers / gitlink mismatch (FR-0021 class)
+  install   : is the installed layer (skills/rules/commands) the one the
+              product tree ships now? (v2.5.1, issue #12; needs an install
+              record — n/a on hosts without one)
 
   --fleet HOST_ROOTS   run against a list of host repo roots, read-only,
                        tabular summary (for the workshop fleet audit)
+  --json               machine-readable
+
+  The five checks answer "is CAT installed correctly here?". Whether the
+  core paths still work on this version is cat_smoke.py's question; run
+  both after an upgrade.
 
 Usage:
   python cat_doctor.py                    # check this host (workshop/product)
@@ -25,8 +33,10 @@ Exit codes: 0 all critical ok (warnings allowed), 1 any critical issue.
 import argparse
 import json
 import os
+import re
 import subprocess
 import sys
+from datetime import datetime
 from pathlib import Path
 
 SCRIPT_DIR = Path(__file__).resolve().parent
@@ -189,6 +199,137 @@ def check_orphans(host_root: Path, cat_dir_name="cursor-agent-team"):
             "detail": f"gitlinks={len(cat_links)}; issues={len(issues)}"}
 
 
+def _version_tuple(text):
+    """'v2.5.1' / '2.5.1' -> (2, 5, 1). Anything else -> None."""
+    m = re.match(r"^v?(\d+)\.(\d+)\.(\d+)$", (text or "").strip())
+    return tuple(int(x) for x in m.groups()) if m else None
+
+
+def check_install(host_root: Path, cat_root: Path):
+    """Install-layer check (v2.5.1, issue #12). The four original checks read
+    the product tree only. A host can therefore carry a product tree at one
+    version and an installed layer (skills, rules, commands) at another, and
+    pass — which is how a write-gateway defect fixed in the product tree went
+    on reproducing from the stale copies.
+
+    Reads every install record (<host>/.<host-dir>/.cursor-agent-team-installed
+    — a host can carry one per IDE) and compares, file by file, what is
+    installed with what the product tree would install now:
+      - a record version older than VERSION, or any installed file that
+        differs from its source: critical (the layer is stale)
+      - identical content but no install since the product tree changed:
+        warn (nothing to fix; recorded so a real reinstall is not assumed)
+    No record means the check does not apply (e.g. submodule-only installs).
+    """
+    markers = [m for m in sorted(host_root.glob(".*/.cursor-agent-team-installed"))
+               if m.is_file()]
+    if not markers:
+        return {"applicable": False, "status": "ok",
+                "detail": "no install record (check not applicable)"}
+
+    # where each installer copies from, by the host directory it installs into
+    source_dirs = {".cursor": "_cursor", ".claude": "_claude", ".trae": "_trae_cn"}
+    src_text = (cat_root / "VERSION").read_text(encoding="utf-8") \
+        if (cat_root / "VERSION").is_file() else ""
+    ver_prod = _version_tuple(src_text)
+
+    per_record, problems = [], []
+    stale_all, missing_all = [], []
+    for marker in markers:
+        host_dir = marker.parent.name
+        src_dir = source_dirs.get(host_dir, "_trae_cn")
+        try:
+            rec = json.loads(marker.read_text(encoding="utf-8"))
+        except (OSError, json.JSONDecodeError) as e:
+            per_record.append({"marker": str(marker), "status": "critical",
+                               "stale": [], "missing": [], "warning": None,
+                               "detail": f"{host_dir}: install record unreadable: {e}"})
+            problems.append(f"{host_dir}: install record unreadable")
+            continue
+        files = [f for f in rec.get("files", []) if isinstance(f, str)]
+
+        def product_source(rel, _dir=src_dir):
+            """Installed path -> the product-tree file it is a copy of."""
+            parts = rel.split("/")
+            if len(parts) >= 4 and parts[1] == "skills":
+                return cat_root / "_skills" / Path(*parts[2:])
+            if len(parts) == 3 and parts[1] in ("rules", "commands"):
+                return cat_root / _dir / parts[1] / parts[2]
+            return None                               # e.g. AGENTS.md: host-owned
+
+        stale, missing = [], []
+        for rel in files:
+            src = product_source(rel)
+            if src is None or not src.is_file():
+                continue                               # no longer shipped: not stale
+            dst = host_root / rel
+            if not dst.is_file():
+                missing.append(rel)
+            elif dst.read_bytes() != src.read_bytes():
+                stale.append(rel)
+
+        ver_rec = _version_tuple(rec.get("version"))
+        older = bool(ver_rec and ver_prod and ver_rec < ver_prod)
+
+        rec_problems = []
+        if older:
+            rec_problems.append(f"installed {rec.get('version')}, product tree "
+                                f"v{'.'.join(map(str, ver_prod))}")
+        if stale:
+            rec_problems.append(f"{len(stale)} installed file(s) differ from the product tree")
+        if missing:
+            rec_problems.append(f"{len(missing)} listed file(s) missing")
+
+        warn = None
+        if not rec_problems:
+            try:
+                installed_at = datetime.strptime(rec.get("installed_at", ""),
+                                                 "%Y-%m-%d %H:%M:%S")
+                newest = max(p.stat().st_mtime for p in src_files(cat_root)
+                             if p.is_file())
+                if datetime.fromtimestamp(newest) > installed_at:
+                    warn = "product tree changed after the last install; " \
+                           "installed files are identical, no action needed"
+            except (ValueError, OSError, StopIteration):
+                pass
+
+        status = "critical" if rec_problems else "ok"
+        per_record.append({
+            "marker": str(marker), "status": status,
+            "recorded_version": rec.get("version"), "stale": stale,
+            "missing": missing, "warning": warn,
+            "detail": (f"{host_dir}: record {rec.get('version')}, "
+                       f"{len(rec_problems)} problem(s): " + "; ".join(rec_problems))
+            if rec_problems
+            else f"{host_dir}: record {rec.get('version')}; installed files match the product tree"})
+        if rec_problems:
+            problems.append(f"{host_dir}: " + "; ".join(rec_problems))
+            stale_all.extend(stale)          # installed paths start with their
+            missing_all.extend(missing)      # own host dir, so they stay distinct
+
+    warnings = [r["warning"] for r in per_record if r.get("warning")]
+    return {"applicable": True,
+            "status": "critical" if problems else "ok",
+            "records": per_record,
+            "stale": stale_all, "missing": missing_all,
+            "warning": "; ".join(warnings) if warnings else None,
+            "detail": "; ".join(r["detail"] for r in per_record)}
+
+
+# what the three installers copy out of the product tree
+INSTALL_SOURCE_DIRS = ("_skills", "_cursor/rules", "_cursor/commands",
+                       "_claude/rules", "_claude/commands",
+                       "_trae_cn/rules", "_trae_cn/commands")
+
+
+def src_files(cat_root: Path):
+    """Product-tree files an install would copy."""
+    for sub in INSTALL_SOURCE_DIRS:
+        d = cat_root / sub
+        if d.is_dir():
+            yield from (p for p in d.rglob("*") if p.is_file())
+
+
 def doctor(host_root: Path, json_out=False):
     host_root = host_root.resolve()
     cat = host_root / "cursor-agent-team"
@@ -199,6 +340,7 @@ def doctor(host_root: Path, json_out=False):
     ver = check_version(cat_root)
     ign = check_ignore(host_root)
     orph = check_orphans(host_root)
+    inst = check_install(host_root, cat_root)
 
     criticals = []
     if form in ("orphan-pseudo-submodule", "absent"):
@@ -207,10 +349,12 @@ def doctor(host_root: Path, json_out=False):
         criticals.append("state layer not tracked (legacy ignore-all)")
     if orph["issues"]:
         criticals.append("orphan/ambiguous shape detected")
+    if inst["status"] == "critical":
+        criticals.append("install layer stale (run the installer again)")
 
     result = {
         "host": str(host_root), "form": form, "form_detail": form_detail,
-        "version": ver, "ignore": ign, "orphans": orph,
+        "version": ver, "ignore": ign, "orphans": orph, "install": inst,
         "criticals": criticals, "ok": not criticals,
     }
 
@@ -223,6 +367,19 @@ def doctor(host_root: Path, json_out=False):
         print(f"  version : {ver['detail']}" + (f"  [WARN {ver['warning']}]" if ver['warning'] else ""))
         print(f"  ignore  : {ign['detail']}  [{ign['status']}]")
         print(f"  orphans : {orph['detail']}")
+        if not inst["applicable"]:
+            print(f"  install : {inst['detail']}  [n/a]")
+        else:
+            for i, rec in enumerate(inst["records"]):
+                print(("  install : " if i == 0 else "            ") + rec["detail"]
+                      + (f"  [WARN {rec['warning']}]" if rec.get("warning") else ""))
+                stale = rec.get("stale", [])
+                for s in stale[:5]:
+                    print(f"            stale: {s}")
+                if len(stale) > 5:
+                    print(f"            ... and {len(stale) - 5} more")
+                for s in rec.get("missing", [])[:5]:
+                    print(f"            missing: {s}")
         for c in criticals:
             print(f"  CRITICAL: {c}")
     return result

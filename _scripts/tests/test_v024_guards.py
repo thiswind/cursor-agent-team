@@ -378,6 +378,284 @@ class TestCatDoctor(TmpBase):
         self.assertIn("status", ign)
 
 
+class TestWorkflowConcurrencyLimit(TmpBase):
+    """v2.5.1 (issue #13): /workflow states a concurrency limit — at most 3
+    sub-agents in flight, the rest queued. The number has one home
+    (dispatch_header.CONCURRENCY_HARD_CAP); CAT_WORKFLOW_MAX_CONCURRENCY can
+    only lower it."""
+
+    def _limit(self, value):
+        import dispatch_header as dh
+        return dh.concurrency_limit({dh.CONCURRENCY_ENV: value} if value is not None else {})
+
+    def test_default_is_three(self):
+        self.assertEqual(self._limit(None), 3)
+
+    def test_env_lowers_the_limit(self):
+        for v in ("1", "2", " 2 "):
+            self.assertEqual(self._limit(v), int(v), v)
+
+    def test_env_cannot_raise_beyond_the_hard_cap(self):
+        import dispatch_header as dh
+        self.assertEqual(dh.CONCURRENCY_HARD_CAP, 3)
+        for v in ("4", "5", "9", "100"):
+            self.assertEqual(self._limit(v), 3, v)
+
+    def test_unusable_values_fall_back_to_the_cap(self):
+        for v in ("", "0", "-1", "abc", "3.0", "2;rm -rf"):
+            self.assertEqual(self._limit(v), 3, v)
+
+    def test_cli_prints_the_limit_without_mask_or_task(self):
+        r = subprocess.run(
+            [sys.executable, "-B", str(SCRIPTS / "dispatch_header.py"),
+             "--print-concurrency-limit"],
+            capture_output=True, text=True, timeout=60, env={**os.environ, "CAT_WORKFLOW_MAX_CONCURRENCY": ""})
+        self.assertEqual(r.returncode, 0, r.stderr)
+        self.assertEqual(r.stdout.strip(), "3")
+        r = subprocess.run(
+            [sys.executable, "-B", str(SCRIPTS / "dispatch_header.py"),
+             "--print-concurrency-limit"],
+            capture_output=True, text=True, timeout=60, env={**os.environ, "CAT_WORKFLOW_MAX_CONCURRENCY": "1"})
+        self.assertEqual(r.stdout.strip(), "1")
+
+    def test_rendering_still_requires_mask_and_task(self):
+        r = subprocess.run(
+            [sys.executable, "-B", str(SCRIPTS / "dispatch_header.py"), "--mask", "crew"],
+            capture_output=True, text=True, timeout=60)
+        self.assertEqual(r.returncode, 2)
+        self.assertIn("--mask and --task are required", r.stderr)
+
+    def test_limit_reaches_every_carrier_a_host_actually_reads(self):
+        """v2.5.1. The first version of this change put the limit into
+        commands.yaml and checked the generated slash commands — while the
+        two RULE files (the layer the IDE injects when the mask is active)
+        and the mask skill carried no number at all. Rules files are
+        handwritten, not generated, so a generator check cannot see them."""
+        ROOT = SCRIPTS.parent
+        phrase = "at most 3 sub-agents in flight"
+        for rel in ("_cursor/rules/workflow_assistant.mdc",      # handwritten source
+                    "_trae_cn/rules/workflow-assistant.md",       # converted from it
+                    "_cursor/commands/workflow.md",
+                    "_trae_cn/commands/workflow.md",
+                    "_claude/commands/workflow.md",
+                    "_skills/cursor-agent-team-workflow/SKILL.md",
+                    "SUBAGENT-DISPATCH.md"):
+            text = (ROOT / rel).read_text(encoding="utf-8")
+            self.assertIn(phrase, text, f"{rel} does not state the concurrency limit")
+            self.assertIn("CAT_WORKFLOW_MAX_CONCURRENCY", text, f"{rel} does not name the override")
+        # Cursor and Trae CN rules share one body (the existing parity test
+        # checks the three-router set; this one the workflow pair)
+        def body(rel):
+            return re.sub(r"^---\n.*?\n---\n", "", (ROOT / rel).read_text(encoding="utf-8"), count=1, flags=re.S).strip()
+        self.assertEqual(body("_cursor/rules/workflow_assistant.mdc").replace("`", ""),
+                         body("_trae_cn/rules/workflow-assistant.md").replace("`", ""))
+
+    def test_stated_limit_equals_the_script_that_resolves_it(self):
+        """The number is written in prose in seven places and resolved in one
+        function. If the hard cap ever changes, the prose must follow: the
+        test reads the cap from dispatch_header and requires it in each
+        carrier."""
+        import dispatch_header as dh
+        ROOT = SCRIPTS.parent
+        needle = f"at most {dh.CONCURRENCY_HARD_CAP} sub-agents in flight"
+        for rel in ("_cursor/rules/workflow_assistant.mdc",
+                    "_trae_cn/rules/workflow-assistant.md",
+                    "_cursor/commands/workflow.md",
+                    "_trae_cn/commands/workflow.md",
+                    "_claude/commands/workflow.md",
+                    "_skills/cursor-agent-team-workflow/SKILL.md",
+                    "SUBAGENT-DISPATCH.md"):
+            self.assertIn(needle, (ROOT / rel).read_text(encoding="utf-8"), rel)
+
+
+class TestDoctorInstallLayer(TmpBase):
+    """v2.5.1 (issue #12, second case): the four original checks read the
+    product tree only, so a host could carry v2.x in cursor-agent-team/ and
+    an installed layer copied from an older release under .<host>/ — and
+    pass. The fifth check compares every install record with the product
+    tree, file by file."""
+
+    def _host(self, product_version="2.5.1"):
+        host = self.dir / "host"
+        cat = host / "cursor-agent-team"
+        for sub in ("_scripts", "_skills/cursor-agent-team-crew",
+                    "_skills/cursor-agent-team-closing/scripts",
+                    "_trae_cn/rules", "_trae_cn/commands",
+                    "_cursor/rules", "_cursor/commands"):
+            (cat / sub).mkdir(parents=True)
+        (cat / "VERSION").write_text(product_version + "\n", encoding="utf-8")
+        sources = {
+            "_skills/cursor-agent-team-crew/SKILL.md": "crew skill\n",
+            "_skills/cursor-agent-team-closing/scripts/closing_protocol.py": "print('new')\n",
+            "_trae_cn/rules/cat-router.md": "router\n",
+            "_trae_cn/commands/workflow.md": "workflow command\n",
+            "_cursor/rules/cat-router.mdc": "cursor router\n",
+            "_cursor/commands/workflow.md": "cursor workflow command\n",
+        }
+        for rel, text in sources.items():
+            (cat / rel).write_text(text, encoding="utf-8")
+        # the product tree is older than every install record the tests write
+        old = time.time() - 86400
+        for rel in sources:
+            os.utime(cat / rel, (old, old))
+        os.utime(cat / "VERSION", (old, old))
+        return host, cat, sources
+
+    def _record(self, host, host_dir, version, files, installed_at="2026-12-08 12:00:00"):
+        d = host / host_dir
+        d.mkdir(parents=True, exist_ok=True)
+        for rel, text in files.items():
+            (host / rel).parent.mkdir(parents=True, exist_ok=True)
+            (host / rel).write_text(text, encoding="utf-8")
+        (d / ".cursor-agent-team-installed").write_text(json.dumps({
+            "version": version, "installed_at": installed_at,
+            "source": "cursor-agent-team", "files": list(files), "md5": {}}),
+            encoding="utf-8")
+        return d / ".cursor-agent-team-installed"
+
+    def _trae_files(self, text="print('new')\n"):
+        return {
+            ".trae/skills/cursor-agent-team-crew/SKILL.md": "crew skill\n",
+            ".trae/skills/cursor-agent-team-closing/scripts/closing_protocol.py": text,
+            ".trae/rules/cat-router.md": "router\n",
+            ".trae/commands/workflow.md": "workflow command\n",
+        }
+
+    def test_no_record_is_not_applicable(self):
+        import cat_doctor
+        host, cat, _ = self._host()
+        r = cat_doctor.check_install(host, cat)
+        self.assertFalse(r["applicable"])
+        self.assertEqual(r["status"], "ok")
+
+    def test_matching_layer_is_ok(self):
+        import cat_doctor
+        host, cat, _ = self._host()
+        self._record(host, ".trae", "v2.5.1", self._trae_files())
+        r = cat_doctor.check_install(host, cat)
+        self.assertTrue(r["applicable"])
+        self.assertEqual(r["status"], "ok", r["detail"])
+        self.assertIsNone(r["warning"])   # installed after the product tree was written
+
+    def test_stale_copy_is_critical_even_at_the_same_version(self):
+        import cat_doctor
+        host, cat, _ = self._host()
+        marker = self._record(host, ".trae", "v2.5.1", self._trae_files("print('old')\n"))
+        # the record claims the file, the installed file is an older copy
+        os.utime(marker, None)
+        r = cat_doctor.check_install(host, cat)
+        self.assertEqual(r["status"], "critical")
+        self.assertEqual(len(r["stale"]), 1)
+        self.assertIn("closing_protocol.py", r["stale"][0])
+        self.assertIn("differ from the product tree", r["detail"])
+
+    def test_older_record_version_is_critical(self):
+        import cat_doctor
+        host, cat, _ = self._host()
+        self._record(host, ".trae", "v2.5.0", self._trae_files())
+        r = cat_doctor.check_install(host, cat)
+        self.assertEqual(r["status"], "critical")
+        self.assertIn("installed v2.5.0, product tree v2.5.1", r["detail"])
+
+    def test_listed_file_missing_is_critical(self):
+        import cat_doctor
+        host, cat, _ = self._host()
+        files = self._trae_files()
+        self._record(host, ".trae", "v2.5.1", files)
+        (host / ".trae/commands/workflow.md").unlink()      # test fixture file
+        r = cat_doctor.check_install(host, cat)
+        self.assertEqual(r["status"], "critical")
+        self.assertEqual(r["missing"], [".trae/commands/workflow.md"])
+        self.assertIn("1 listed file(s) missing", r["detail"])
+
+    def test_each_record_is_checked_on_its_own(self):
+        import cat_doctor
+        host, cat, _ = self._host()
+        self._record(host, ".trae", "v2.5.1", self._trae_files())
+        # a Cursor record from an older release: its commands come from
+        # _cursor/commands/, not from _trae_cn/ (the first version of this
+        # check compared the wrong source and reported a false positive)
+        self._record(host, ".cursor", "v0.25.1", {
+            ".cursor/commands/workflow.md": "cursor workflow command\n",
+            ".cursor/rules/cat-router.mdc": "cursor router\n",
+        }, installed_at="2026-10-28 01:53:55")
+        r = cat_doctor.check_install(host, cat)
+        self.assertEqual(r["status"], "critical")
+        self.assertEqual(len(r["records"]), 2)
+        by_dir = {rec["marker"].split("/")[-2]: rec for rec in r["records"]}
+        self.assertEqual(by_dir[".trae"]["status"], "ok")
+        self.assertEqual(by_dir[".cursor"]["status"], "critical")
+        self.assertEqual(by_dir[".cursor"]["stale"], [])      # right source, no false positive
+        self.assertIn(".cursor: record v0.25.1, 1 problem(s): installed v0.25.1, "
+                      "product tree v2.5.1", r["detail"])
+        self.assertIn(".trae: record v2.5.1; installed files match the product tree",
+                      r["detail"])
+
+    def test_newer_product_tree_with_identical_layer_warns_but_is_ok(self):
+        import cat_doctor
+        host, cat, _ = self._host()
+        self._record(host, ".trae", "v2.5.1", self._trae_files(), installed_at="2020-01-01 00:00:00")
+        r = cat_doctor.check_install(host, cat)
+        self.assertEqual(r["status"], "ok")
+        self.assertIsNotNone(r["warning"])
+        self.assertIn("product tree changed after the last install", r["warning"])
+
+    def test_unreadable_record_is_critical_and_names_its_host_dir(self):
+        import cat_doctor
+        host, cat, _ = self._host()
+        (host / ".cursor").mkdir()
+        (host / ".cursor" / ".cursor-agent-team-installed").write_text("{not json", encoding="utf-8")
+        r = cat_doctor.check_install(host, cat)
+        self.assertEqual(r["status"], "critical")
+        self.assertIn(".cursor: install record unreadable", r["detail"])
+
+    def test_a_file_no_longer_shipped_is_not_reported(self):
+        """A record from an older release lists files the product no longer
+        ships (renamed or removed). Nothing to compare against, so it is not
+        'stale' — the record version already says the layer is old."""
+        import cat_doctor
+        host, cat, _ = self._host()
+        files = self._trae_files()
+        files[".trae/commands/removed-in-2.0.md"] = "gone\n"
+        self._record(host, ".trae", "v2.5.1", files)
+        r = cat_doctor.check_install(host, cat)
+        self.assertEqual(r["status"], "ok", r["detail"])
+        self.assertEqual(r["stale"], [])
+        self.assertEqual(r["missing"], [])
+
+    def test_stale_layer_fails_the_doctor(self):
+        """End to end: the fifth check is wired into the verdict, not just
+        computed."""
+        import cat_doctor
+        host, cat, _ = self._host()
+        self._record(host, ".trae", "v2.5.1", self._trae_files("print('old')\n"))
+        res = cat_doctor.doctor(host)
+        self.assertFalse(res["ok"])
+        self.assertTrue(any("install layer stale" in c for c in res["criticals"]))
+        self.assertIn("install", res)
+
+
+class TestInstallRecordMd5(TmpBase):
+    """v2.5.1 (issue #12, install-layer case): write_install_info joined
+    '.trae' a second time when hashing each recorded file, every read raised
+    OSError and was swallowed — so the md5 map was always empty and
+    detect_local_edits never warned."""
+
+    def test_record_carries_a_hash_for_every_file(self):
+        import _install_utils as u
+        host = self.dir / "host"
+        f = host / ".trae" / "skills" / "cursor-agent-team-crew" / "SKILL.md"
+        f.parent.mkdir(parents=True)
+        f.write_text("crew skill\n", encoding="utf-8")
+        marker = host / ".trae" / ".cursor-agent-team-installed"
+        u.write_install_info(str(marker), "v2.5.1", "trae_cn",
+                             [".trae/skills/cursor-agent-team-crew/SKILL.md"])
+        rec = json.loads(marker.read_text(encoding="utf-8"))
+        import hashlib
+        self.assertEqual(rec["md5"], {".trae/skills/cursor-agent-team-crew/SKILL.md":
+                                      hashlib.md5(b"crew skill\n").hexdigest()})
+
+
 class TestInstalledCopyPathResolution(TmpBase):
     """The operation skills ship script copies that installers place under
     <host>/.trae/skills/<op>/scripts/ — in the HOST tree, not inside the

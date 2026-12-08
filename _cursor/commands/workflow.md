@@ -28,6 +28,14 @@ Detect once per run, in this order:
 - Sub-task logs are separated per subtask; only summaries aggregate to the main session.
 - Old IDE without background tasks: serial downgrade + warning line (parallel acceleration unavailable).
 
+## Concurrency Limit
+
+The limit is the same for every carrier in the table above: at most 3 sub-agents in flight at a time.
+
+- A PLAN with more subtasks than slots is split into rounds of up to 3; the remaining subtasks are queued and dispatched as slots free up.
+- The limit counts running sub-agents, not subtasks in the PLAN. A returned sub-agent frees its slot, whether it passed or failed.
+- To lower the limit on a host, set `CAT_WORKFLOW_MAX_CONCURRENCY` in the environment. A value above 3, zero, negative or unparseable has no effect. Resolve it with `cursor-agent-team/_scripts/dispatch_header.py --print-concurrency-limit` instead of trusting memory.
+
 ## When to Use `/workflow` vs `/crew`
 
 | Command | Use when |
@@ -71,13 +79,13 @@ python cursor-agent-team/_scripts/preflight_check.py
 2. Load the target PLAN (explicit argument wins; otherwise latest `Executor: workflow` plan; ask if ambiguous)
 3. Verify the `Executor: workflow` mark; if absent → recommend `/crew` and stop
 4. Detect environment (Claude Code / Cursor background task / TRAE task runner); if none supports background → announce serial downgrade with warning
-5. Split PLAN stages into subtasks along file boundaries; draft the dispatch prompts per SUBAGENT-DISPATCH.md
+5. Split PLAN stages into subtasks along file boundaries; draft the dispatch prompts per SUBAGENT-DISPATCH.md; mark which subtasks run in the first round (at most 3) and which are queued
 
 ---
 
 ### Phase 2: Execute
 
-Dispatch sub-agents in parallel batches (or serial downgraded batch).
+Dispatch sub-agents in parallel batches (or serial downgraded batch), respecting the concurrency limit: at most 3 in flight, the rest queued.
 
 For each sub-agent:
 - Task prompt = [Role] mask + rules paths / [Context] host root + read-write boundary / [Task] goal + steps + acceptance / [Output Contract] summary / files_changed / verification / leftovers
@@ -112,7 +120,8 @@ Execute the audit plan for all open docs.
 
 <!-- Generated from commands.yaml by _scripts/build_commands.py — do not edit by hand. Edit commands.yaml and regenerate. -->
 
-**Version**: v1.0.0 (Updated: 2026-08-29)
+**Version**:  (Updated: )
 
 **Version History**:
+- v1.1.0 (CAT v2.5.1, 2026-12-08): concurrency limit — issue #13. /workflow said 'parallel batches' and gave no number. Limit of 3 in flight, the rest queued; `CAT_WORKFLOW_MAX_CONCURRENCY` lowers it (resolved by dispatch_header.py), hard cap 3.
 - v1.0.0 (2026-08-29): Initial creation. Cross-platform /workflow executor (RFC #6): scheduler guidance in command body; read-only default; SUBAGENT-DISPATCH.md behavior layer; /ultra alias.

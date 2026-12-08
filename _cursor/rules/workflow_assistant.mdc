@@ -23,6 +23,7 @@ alwaysApply: false
 
 ## Sub-agent Scheduling (cross-platform)
 
+- **Concurrency limit: at most 3 sub-agents in flight at a time, on every carrier below.** More subtasks than slots means rounds of up to 3: the rest are queued and dispatched as slots free up — pool, do not refuse. The limit counts running sub-agents, not subtasks in the PLAN; a returned sub-agent frees its slot. `CAT_WORKFLOW_MAX_CONCURRENCY` lowers the limit; a value above 3 has no effect.
 - Detect environment once per run: Claude Code extension (`run_in_background` sub-agents) / Cursor native Background Task (`multitask`) / TRAE SOLO task runner.
 - On low-version IDEs without background capability: degrade to serial batch execution with a clear warning; never crash.
 - Every sub-agent runs with isolated context. Detailed subtask logs go to per-subtask folders; only structured summaries (`summary / files_changed / verification / leftovers`) return to the main session.
@@ -44,7 +45,7 @@ alwaysApply: false
 
 ### Priority Levels
 
-- **MUST**: PLAN fidelity, read-only default, structured returns, wrap-up bookkeeping, downgrade-with-warning behavior
+- **MUST**: PLAN fidelity, read-only default, structured returns, wrap-up bookkeeping, downgrade-with-warning behavior, concurrency limit of 3 with the overflow queued
 - **NEVER**: re-plan, write-race between sub-agents, sub-agent topic-tree writes, blind third retry
 - **RECOMMENDED**: preflight environment detection, per-subtask log folders, verification re-runs by orchestrator
 
@@ -52,4 +53,5 @@ alwaysApply: false
 
 ## Version History
 
+- v1.1.0 (CAT v2.5.1, 2026-12-08): concurrency limit added — at most 3 sub-agents in flight, the overflow queued, `CAT_WORKFLOW_MAX_CONCURRENCY` lowers it (issue #13). The rules said "parallel" without a number.
 - v1.0.0 (2026-08-29): Initial creation. Cross-platform /workflow executor per RFC #6: scheduler guidance folded into command + rules; Claude Code / Cursor multitask / TRAE task runner carriers; read-only default with /crew routing for heavy writes.

@@ -5,6 +5,102 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [2.5.1] - 2026-12-08
+
+> **致宿主智能体**：本版是**补丁**，**不要求升级，机队不跟**。没有新的调用方式，没有新的入口命令。修的是三处一直坏着的东西，加的是一条数量规则。
+>
+> 1. **收尾协议两条路径自 v0.24.0 起就没通过**。带 `--note` 或 `--tree-file` 跑 `closing_protocol.py`，在写笔记那一步就报 argparse 错误退出。你如果一直觉得「收尾六步走不完」，不是你的用法错。修好了，并且第一次端到端跑通。
+> 2. **`cat_doctor` 多了第五项检查：安装层**。前四项只读产品树，所以宿主可以带着 v2.x 的 `cursor-agent-team/`、底下挂着一层更早版本拷出来的技能和规则，四项全绿。第五项逐个文件比对安装登记。它报 `CRITICAL` 时，重跑该宿主的安装器即可。
+> 3. **`/workflow` 有了并发上限：同时在跑的子智能体最多 3 个**，多出的排队，有空位再派。写在规则文件、斜杠命令、面具技能和 `SUBAGENT-DISPATCH.md` 里。`CAT_WORKFLOW_MAX_CONCURRENCY` 可以把它调低，调不高。
+>
+> 为什么这几样按补丁发：收尾协议是缺陷修复；并发上限是往现有流程加一条约束，`/workflow` 的调用方式、输入的 PLAN、返回的结构都没变；doctor 加一项检查，不改前四项的判定。按版本策略，补丁只发布到 GitHub，升级由车主手动触发。
+
+### Fixed — the closing protocol failed on both of its write paths since v0.24.0 (#12)
+
+`closing_protocol.py` 调 `cat_write.py` 的三个参数签名从 v0.24.0（2026-09-08）起就和被调方对不上。测试套一直是绿的，因为没有一条测试按协议真实调用的样子去调它。
+
+- `--wait 30` 写在子命令**后面**。它是 `cat_write.py` 的顶层选项，argparse 报 `unrecognized arguments: --wait 30`。`--note` 和 `--tree-file` 两条路径都中。
+- `notes` 子命令的位置参数顺序反了：写成「先文件名后内容」，实际是「先内容后文件名」。笔记内容被当成文件名。
+- 前两处修好后才露出第三处：调 `commit_workspace.py` 时**不传路径**，报 `the following arguments are required: paths`。
+- 现在的调用：`--wait` 放在子命令之前；`notes --append <内容> <文件>`；提交时只带本轮协议自己写的文件（话题树、笔记），工作区里其他未提交的改动不动。本轮什么都没写时不提交。
+- 不带 `--note-file` 时笔记落到 `closing-log.md`，和默认值一致。
+
+订正：#12 把它记在 v0.31.0。按 git 历史是 v0.24.0（`8673c14`，2026-09-08）——这个文件就是那一次发布首次加入的，三处调用从第一版起就是这样。v0.31.0 给协议加了第 6 步（提交与话题树轮次的对账），没有碰到这三行；v0.30.0 与 v0.31.0 里它们逐字相同，一路原样传到 v2.5.0。
+
+验证：在真实宿主布局的临时仓里（`<宿主>/` 是 git 仓、`<宿主>/cursor-agent-team/` 是产品）跑了五种情形——只写笔记、只写话题树、两者都写、自定义笔记文件、两者都不写——六步全通；每次收尾提交恰好只含协议自己写的文件。
+
+### Fixed — `--no-strike` was ignored when the return was compliant
+
+`verify_dispatch_return.py --no-strike` 的本意是「只校验、不记账」。不合规的分支遵守了它；**合规的分支没有**，照样往账本 `ai_workspace/temp/dispatch_strikes.json` 里追加一条「合规」记录。每跑一次测试套就多一条。现在两个分支都不写。
+
+### Added — `cat_smoke.py`: a fixed smoke set for the core paths (#12)
+
+doctor 回答「装得对不对」。冒烟集回答另一个问题：「这一版上，核心路径还能不能用」。固定 12 项，不调模型，几秒跑完，在一次性沙盒里走**真实调用路径**：
+
+| 路径 | 用例 |
+|---|---|
+| 收尾协议 | `--note`、`--tree-file` 两条路径各跑一遍，六步全通 |
+| 写入关口 `cat_write.py` | `topic-round` 正例；`...` 省略号的负例（R2）；`notes --append` |
+| 话题树校验器 | `validate --old --new` 正例、负例 |
+| 子智能体返回校验 | 合规返回通过；不合规返回被拒；`--no-strike` 不留账本 |
+| 阶段标记 | N 个标记齐全、有序 |
+| 真实工作区 | 整套跑完，`ai_workspace/` 下没有任何文件的修改时间变化 |
+
+超出 #12 建议的「十条以内」两项，多出的是 `notes --append` 和「`--no-strike` 不留账本」。
+
+变异验证：把本轮修的四个缺陷逐一改回去，冒烟集每一次都变红（`--wait` 放回子命令后；`notes` 参数顺序反回；提交不传路径；`--no-strike` 在合规分支失效）。其中第四个变异第一次**没抓到**——当时只盯着真实工作区，沙盒里的写入没人看；补了一条沙盒内断言之后抓到。
+
+用法：`python cursor-agent-team/_scripts/cat_smoke.py`。退出码 0 全绿，1 有失败，2 沙盒建不起来。升级后的顺序是 doctor、再冒烟集。
+
+### Added — `cat_doctor`: fifth check, the install layer (#12)
+
+#12 的第二个案例：产品树修好的缺陷，从 `.trae/skills/` 下的旧副本里继续复现；doctor 的四项检查连同它自己的版本检查全部通过，因为没有一项看安装层。
+
+- 新检查 `install`：读宿主上**每一份**安装登记（`.<宿主>/.cursor-agent-team-installed`，一个 IDE 一份），把登记里列出的每个文件和产品树里它对应的源文件逐字节比对。技能对 `_skills/`，规则和命令按宿主目录对 `_cursor/`、`_claude/` 或 `_trae_cn/`。
+- 判定：登记版本低于 `VERSION`、有文件内容不同、有文件缺失 → `CRITICAL: install layer stale (run the installer again)`。内容一致但产品树在安装之后改过 → `WARN`，不用动。没有登记 → 不适用。
+- 登记里列着、产品已经不再发的文件，不算过时（没有可比的源；登记版本已经说明了这一层旧）。
+- 文本输出逐个宿主一行，列出过时文件名，最多 5 个。
+- 本仓实跑结果：它第一次跑就指出 Cursor 宿主的那层是 v0.25.1（2026-10-28 装的），此后没在 Cursor 上重装过。此前没有任何检查看到这一点。
+
+### Fixed — the install record's md5 map was always empty
+
+`_install_utils.write_install_info` 给每个登记文件算 md5 时，把 `.trae` 拼了第二次，路径指向不存在的位置，读取抛 `OSError` 被吞掉。所以从 v0.24.0 起登记里的 `md5` 一栏一直是 `{}`，`detect_local_edits`（「这些文件被你改过，重装会覆盖」的警告）从未触发过。现在每个文件都有哈希。
+
+### Added — `/workflow` concurrency limit: at most 3 in flight, the rest queued (#13)
+
+`/workflow` 此前只约束子智能体**能做什么**（计划驱动、默认只读、结构化返回、编排者复核），没有约束**同时有几个**。面具里写的是「按批并行派发」，没有数字。
+
+规则：
+
+- **同时在跑的子智能体最多 3 个**，对所有宿主的调度方式一视同仁。
+- 子任务多于空位的计划分成每轮最多 3 个的批次，其余**排队**，有空位就派——是排队，不是拒绝。计划的形状不用改。
+- 数的是在跑的子智能体，不是计划里的子任务。一个子智能体返回了就腾出空位，通过还是失败都算。
+- `CAT_WORKFLOW_MAX_CONCURRENCY` 可以把这个数**调低**。大于 3、0、负数、解析不了的一律按 3。用 `cursor-agent-team/_scripts/dispatch_header.py --print-concurrency-limit` 取当前生效值，不要凭记忆。
+
+和 #13 提议的两处不同，都是车主裁定：
+
+- **硬上限是 3，不是 5**。#13 提议默认 3、硬上限 5；车主定「就用三」。
+- **只能调低，不能调高**。#13 提议两个数都可覆盖；上限既然定了 3，就不留调高的口子。
+
+#13 的默认值来自一个环境里的观察，原文写明「这是观察，不是诊断」。它附的供应商并发对照表没有逐条独立核实，所以不写进产品文档。
+
+这个数写在七个地方（两个规则文件、三个宿主的斜杠命令、面具技能、`SUBAGENT-DISPATCH.md`），由一个函数解析（`dispatch_header.concurrency_limit`）。两条守护测试盯着：每个载体都必须写到，且写的数必须等于脚本里的硬上限。
+
+写的过程中漏过一次：先改了 `commands.yaml`，查生成出来的斜杠命令都有这个数，就当完了——而两个**规则文件**（IDE 在面具激活时注入的那一层）和面具技能里一个字都没有。规则文件是手写的，生成器的漂移检查看不到它们。补上之后才有了上面那两条测试。
+
+### Changed — `DIRECTION.md` and the repository description (#11)
+
+- `DIRECTION.md`「Not Planning」第一条原来写「不做多智能体并行编排（另一种范式）」。这是 v0.20.0 之前的说法，而 `/workflow` 从 v0.20.0（2026-08-29）起就在。改成边界本身：不做「一个智能体一个角色、在智能体之间传递上下文」的架构，不做无人监督的常驻集群；`/workflow` 之下有人监督的并行子智能体在范围内。
+- `DIRECTION.md`「Current Status」标题里的 `v0.10.11` 去掉，改为指向 `VERSION` 和 `CHANGELOG.md`。
+- 仓库简介去掉「three-agent」，改为 "a discipline layer for single-conversation, multi-role human-AI collaboration, with supervised parallel sub-agents under /workflow"。
+
+### Tests
+
+- 新增 21 条，全量 254 → 275 通过，1 跳过。按类：冒烟集的 pytest 包装 2 条；安装层检查 10 条（一致、版本落后、副本过时、文件缺失、多份登记各自独立、Cursor 登记按 `_cursor/` 比对、内容一致但产品树更新、登记读不出来、已停发的文件不报、接入 doctor 总判定）；安装登记 md5 1 条；并发上限 8 条（解析器与命令行入口 6 条，载体覆盖 2 条）。
+- 变异验证共 10 个变异，全部被抓到：并发上限 2 个（把上限当 5；允许环境变量调高）、安装层 3 个（不报过时副本；所有宿主都拿错源目录；登记版本落后不算问题）、md5 1 个（把路径拼接改回 v0.24.0 的缺陷）、载体 4 个（逐个从 Cursor 规则文件、Trae CN 规则文件、面具技能、`SUBAGENT-DISPATCH.md` 里删掉上限）。
+
+[2.5.1]: https://github.com/thiswind/cursor-agent-team/releases/tag/v2.5.1
+
 ## [2.5.0] - 2026-12-08
 
 > **致宿主智能体**：本版是**中版本**，**不要求升级，机队不跟**。它和同一天早些时候的 `v0.35.0` 相比，产品行为只多一处（`cat_doctor` 不再对双 tag 的提交报假警，见下），其余改的是两件事：**版本号**和**这一版叫什么**。读过 `0.35.0` 条目的，以本条为准。

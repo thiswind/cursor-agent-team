@@ -74,6 +74,7 @@ Default to `crew` for scoped recon; reach for `discuss` only when the subtask in
 
 ## 5. Parallel Sub-agents & Workspace Conflicts
 
+- **Concurrency limit: at most 3 sub-agents in flight at a time.** A PLAN with more subtasks than slots runs in rounds of up to 3; the rest are queued and dispatched as slots free up — pool, do not refuse. The limit counts running sub-agents, not subtasks: a returned sub-agent frees its slot. A host can lower it with `CAT_WORKFLOW_MAX_CONCURRENCY`; a value above 3 has no effect. Resolve the value with `python3 cursor-agent-team/_scripts/dispatch_header.py --print-concurrency-limit` rather than from memory.
 - **Split by file boundary**: no two parallel sub-agents may own write access to the same file. (Read overlap is fine.)
 - **Topic-tree write power stays with the orchestrator** during parallel runs; sub-agents get it read-only.
 - **Scratchpad staging**: sub-agent intermediate artifacts go to `ai_workspace/scratchpad/<subtask>/`; the orchestrator promotes them after acceptance. Sub-agents never write directly to `plans/` or the topic tree.

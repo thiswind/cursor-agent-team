@@ -813,6 +813,7 @@ commands:
       - "Every sub-agent task prompt follows the SUBAGENT-DISPATCH.md template: mask explicit, minimal-complete input, structured return (summary / files_changed / verification / leftovers), state lands in workspace."
       - "Only structured summaries return to the main session; detailed subtask logs live in per-subtask folders under `cursor-agent-team/ai_workspace/scratchpad/<subtask>/`."
       - "File-boundary splitting: no two parallel sub-agents write the same file; topic tree is orchestrator-write-only during parallel runs."
+      - "Concurrency limit: at most 3 sub-agents in flight at a time; the rest wait in a queue and are dispatched as slots free up."
       - "Two consecutive same-type sub-agent failures: take the task back or escalate to the user — never a third blind dispatch."
       - "Degrade gracefully: without background-task capability, run serial batch with a warning; never crash."
     extra_sections:
@@ -834,6 +835,14 @@ commands:
 
         - Sub-task logs are separated per subtask; only summaries aggregate to the main session.
         - Old IDE without background tasks: serial downgrade + warning line (parallel acceleration unavailable).
+      concurrency_limit: |
+        ## Concurrency Limit
+
+        The limit is the same for every carrier in the table above: at most 3 sub-agents in flight at a time.
+
+        - A PLAN with more subtasks than slots is split into rounds of up to 3; the remaining subtasks are queued and dispatched as slots free up.
+        - The limit counts running sub-agents, not subtasks in the PLAN. A returned sub-agent frees its slot, whether it passed or failed.
+        - To lower the limit on a host, set `CAT_WORKFLOW_MAX_CONCURRENCY` in the environment. A value above 3, zero, negative or unparseable has no effect. Resolve it with `cursor-agent-team/_scripts/dispatch_header.py --print-concurrency-limit` instead of trusting memory.
       when_to_use: |
         ## When to Use `/workflow` vs `/crew`
 
@@ -848,6 +857,8 @@ commands:
         ## Cross-Platform Scheduler Guidance
 
         On Claude Code, use `run_in_background` sub-agents as the carrier. Dispatch prompts follow SUBAGENT-DISPATCH.md (mask + rules file paths + output contract). Detailed logs go to `ai_workspace/scratchpad/<subtask>/`; only structured summaries return. On other hosts, see the scheduler table in the product docs.
+
+        Concurrency limit: at most 3 sub-agents in flight at a time on every host — the same limit as the Cursor rules. A PLAN with more subtasks than slots runs in rounds of up to 3; the rest are queued and dispatched as slots free up. `CAT_WORKFLOW_MAX_CONCURRENCY` lowers the limit (resolve it with `cursor-agent-team/_scripts/dispatch_header.py --print-concurrency-limit`); a value above 3 has no effect.
     phase_list:
       - n: 0
         title: Boot
@@ -863,11 +874,11 @@ commands:
           2. Load the target PLAN (explicit argument wins; otherwise latest `Executor: workflow` plan; ask if ambiguous)
           3. Verify the `Executor: workflow` mark; if absent → recommend `/crew` and stop
           4. Detect environment (Claude Code / Cursor background task / TRAE task runner); if none supports background → announce serial downgrade with warning
-          5. Split PLAN stages into subtasks along file boundaries; draft the dispatch prompts per SUBAGENT-DISPATCH.md
+          5. Split PLAN stages into subtasks along file boundaries; draft the dispatch prompts per SUBAGENT-DISPATCH.md; mark which subtasks run in the first round (at most 3) and which are queued
       - n: 2
         title: Execute
         body: |
-          Dispatch sub-agents in parallel batches (or serial downgraded batch).
+          Dispatch sub-agents in parallel batches (or serial downgraded batch), respecting the concurrency limit: at most 3 in flight, the rest queued.
 
           For each sub-agent:
           - Task prompt = [Role] mask + rules paths / [Context] host root + read-write boundary / [Task] goal + steps + acceptance / [Output Contract] summary / files_changed / verification / leftovers
@@ -890,6 +901,7 @@ commands:
 
       /ultra PLAN-WF-001
     history:
+      - "v1.1.0 (CAT v2.5.1, 2026-12-08): concurrency limit — issue #13. /workflow said 'parallel batches' and gave no number. Limit of 3 in flight, the rest queued; `CAT_WORKFLOW_MAX_CONCURRENCY` lowers it (resolved by dispatch_header.py), hard cap 3."
       - "v1.0.0 (2026-08-29): Initial creation. Cross-platform /workflow executor (RFC #6): scheduler guidance in command body; read-only default; SUBAGENT-DISPATCH.md behavior layer; /ultra alias."
     skill:
       name: "Cursor Agent Team - Workflow"
@@ -904,6 +916,7 @@ commands:
         - "User invokes `/workflow` or `/ultra`"
         - "A PLAN marked `Executor: workflow` needs execution with parallel fan-out"
       behavior:
+        - "**Concurrency Limit**: at most 3 sub-agents in flight at a time; more subtasks than slots run in rounds of up to 3 with the rest queued — pool, do not refuse; `CAT_WORKFLOW_MAX_CONCURRENCY` lowers the limit, nothing raises it"
         - "**Plan Gate**: Only execute PLANs with `Executor: workflow`; otherwise recommend `/crew`"
         - "**Environment Detection**: Claude Code sub-agents / Cursor background tasks / TRAE runner; serial downgrade with warning if unsupported"
         - "**Dispatch Discipline**: every sub-agent prompt follows SUBAGENT-DISPATCH.md (mask, boundary, output contract)"
@@ -1004,30 +1017,44 @@ operation_skills:
   - name: doctor
     title: CAT Health Check (cold start & upgrades)
     description: >-
-      Machine-run the four cold-start checks — deployment form, version,
-      ignore policy, orphan shapes — via cat_doctor.py; --fleet audits
-      multiple host repos read-only.
+      Machine-run the five cold-start checks — deployment form, version,
+      ignore policy, orphan shapes, install layer — via cat_doctor.py;
+      --fleet audits multiple host repos read-only. After an upgrade, run
+      cat_smoke.py too: twelve fixed tasks that exercise the write gateway,
+      the closing protocol and the return verifier on a throwaway workspace.
     triggers:
       - "cold start in a CAT host repo"
       - "check CAT health"
       - "after install/upgrade verification"
       - "fleet audit across host repos"
+      - "did the upgrade break the core paths"
+      - "is the installed layer (skills/rules/commands) behind the product tree"
     intro: >-
       The two-command self-check table from AGENTS-GUIDE sec.5.2, promoted
       to one command. On the v0.24.0 whitelist policy the ignore check
       reports whether the state layer is actually tracked — catching both
       legacy ignore-all remnants and fresh installs where nothing was
       added yet.
+      The five checks answer "is CAT installed correctly here?". They do
+      not answer "do the core paths still work on this version?" — that is
+      the smoke set's question, and the two are run at the same moment.
     scripts:
       - file: cat_doctor.py
-        what: "form/version/ignore/orphans checks; --fleet HOST ROOTS...; --json"
+        what: "form/version/ignore/orphans/install checks; --fleet HOST ROOTS...; --json"
+      - file: cat_smoke.py
+        what: "twelve fixed tasks on a throwaway workspace (real host layout, a copy of _scripts/): closing protocol both paths, write gateway positive and negative, topic-tree validator, dispatch-return verifier, phase markers, real ai_workspace/ untouched; no model calls, a few seconds; exit 1 on any failure"
     rules:
       - "Run at cold start; trust its output over memory"
-      - "critical items (orphan shapes, untracked state layer) block work until resolved or acknowledged"
+      - "critical items (orphan shapes, untracked state layer, stale install layer) block work until resolved or acknowledged"
+      - "install layer stale means the skills/rules/commands under .<host>/ were copied from an older product tree: run that host's installer again, then doctor again"
+      - "After an upgrade, before the first real task: doctor, then cat_smoke.py. A red smoke check means the core paths are broken on this version — report it with the failing line; do not work around the gateway by hand"
+      - "The smoke set builds its own sandbox and never touches the real ai_workspace/. If it reports that it did, that is the finding"
     references:
       - "AGENTS-GUIDE.md sec.5 (deployment topologies)"
       - "DEPLOYMENT.md (v0.24.0)"
     history:
+      - "v1.2.0 (CAT v2.5.1, 2026-12-08): fifth check, install layer — issue #12, second case. The four checks read the product tree only, so a host could carry v2.x in cursor-agent-team/ and a copy of an older release under .<host>/ and pass. The fifth compares every install record with the product tree file by file; stale is critical."
+      - "v1.1.0 (CAT v2.5.1, 2026-12-08): cat_smoke.py added — issue #12. The doctor passed while the closing protocol's --note and --tree-file paths had failed on argparse since v0.24.0; nothing exercised the real invocation path. Twelve fixed tasks, positive and negative, run on a throwaway host."
       - "v1.0.0 (2026-09-08): four checks + --fleet"
 
   - name: dispatch
