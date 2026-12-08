@@ -706,6 +706,20 @@ class TestOtherPlatformLayersNote(TmpBase):
         self.assertEqual(u.other_platform_layers(str(host), "v2.5.1", ".trae"),
                          [(".claude", None)])
 
+    def test_record_that_is_valid_json_but_not_an_object(self):
+        """Found by the release audit of v2.5.2: a record holding a JSON list
+        or scalar parsed fine and then raised AttributeError inside the
+        installer's closing note — a traceback and exit code 1 after the
+        install itself had already succeeded. Treated as unreadable."""
+        import _install_utils as u
+        for i, body in enumerate(('["v0.1.0"]', '"v0.1.0"', "123", "null", "true")):
+            host = self.dir / f"host-{i}"
+            d = host / ".cursor"
+            d.mkdir(parents=True)
+            (d / ".cursor-agent-team-installed").write_text(body, encoding="utf-8")
+            self.assertEqual(u.other_platform_layers(str(host), "v2.5.2", ".trae"),
+                             [(".cursor", None)], body)
+
     def test_note_names_layer_and_command(self):
         import _install_utils as u
         import contextlib, io
