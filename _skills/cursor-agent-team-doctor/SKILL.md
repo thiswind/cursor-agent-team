@@ -21,6 +21,7 @@ The two-command self-check table from AGENTS-GUIDE sec.5.2, promoted to one comm
 - install layer stale means the skills/rules/commands under .<host>/ were copied from an older product tree: run that host's installer again, then doctor again
 - After an upgrade, before the first real task: doctor, then cat_smoke.py. A red smoke check means the core paths are broken on this version — report it with the failing line; do not work around the gateway by hand
 - The smoke set builds its own sandbox and never touches the real ai_workspace/. If it reports that it did, that is the finding
+- Run cat_smoke.py from the product tree, as the table above says. The copy installed under the skill's scripts/ exits 2 from there: it finds the real workspace by its own location, and beside the skills there is none
 
 ## References
 

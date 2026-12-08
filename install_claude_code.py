@@ -140,6 +140,7 @@ def main():
         print(f"  ✅ {item}")
     print()
     print(f"Version: {version}")
+    u.print_other_platform_note(project_root, version, ".claude", SUBMODULE_NAME)
     print()
     print("You can now use the following mask commands in Claude Code:")
     print("  /discuss - Discussion partner")

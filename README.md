@@ -139,10 +139,10 @@ The methodology behind (1) and (2), a shared document tree as the synchronizatio
 # 1. Add as submodule inside your project (the repository keeps its historical name)
 git submodule add https://github.com/thiswind/cursor-agent-team.git cursor-agent-team
 
-# 2. Install for your platform
-python3 cursor-agent-team/install.py              # Cursor
-python3 cursor-agent-team/install_claude_code.py  # Claude Code
-python3 cursor-agent-team/install_trae_cn.py      # Trae CN (primary)
+# 2. Install for your platform — run one line per platform you use
+python3 cursor-agent-team/install.py --ide cursor   # Cursor
+python3 cursor-agent-team/install_claude_code.py    # Claude Code
+python3 cursor-agent-team/install.py                # Trae CN (primary; default)
 
 # 3. Open a session and issue a campaign objective. That is the whole brief.
 ```
@@ -201,19 +201,26 @@ You are the staff. Six things to know:
     <tr><th>Platform</th><th>Installer</th><th>What gets installed</th></tr>
   </thead>
   <tbody>
-    <tr><td>Cursor</td><td><code>install.py</code></td><td><code>.cursor/commands/</code> and <code>.cursor/rules/</code></td></tr>
+    <tr><td>Cursor</td><td><code>install.py --ide cursor</code></td><td><code>.cursor/commands/</code> and <code>.cursor/rules/</code></td></tr>
     <tr><td>Claude Code</td><td><code>install_claude_code.py</code></td><td><code>.claude/commands/</code>, <code>.claude/rules/</code>, skills → <code>.claude/skills/</code></td></tr>
-    <tr><td><strong>Trae CN (primary)</strong></td><td><code>install_trae_cn.py</code></td><td><code>.trae/skills/</code> (17: router + 6 masks + 4 operations + 6 habits) + <code>.trae/rules/</code> (cat-router + six masks) + <code>.trae/commands/</code> (6) + <code>AGENTS.md</code> (CAT routing section, refreshed in place)</td></tr>
+    <tr><td><strong>Trae CN (primary)</strong></td><td><code>install.py</code> (default) or <code>install_trae_cn.py</code></td><td><code>.trae/skills/</code> (17: router + 6 masks + 6 habits + 4 operations) + <code>.trae/rules/</code> (cat-router + six masks) + <code>.trae/commands/</code> (6) + <code>AGENTS.md</code> (CAT routing section, refreshed in place)</td></tr>
   </tbody>
 </table>
 
 ```bash
 git submodule add -f https://github.com/thiswind/cursor-agent-team.git cursor-agent-team
-python3 cursor-agent-team/install_trae_cn.py      # primary; or install.py / install_claude_code.py
+python3 cursor-agent-team/install.py                 # Trae CN (primary); or: --ide cursor / install_claude_code.py
 
-git submodule update --remote cursor-agent-team   # update, then re-run installer
+git submodule update --remote cursor-agent-team      # upgrade, then re-run the installer
+python3 cursor-agent-team/install.py                 # for EVERY platform you use on this host
 python3 cursor-agent-team/uninstall.py --platform trae_cn  # or cursor / claude_code
 ```
+
+Each installer rewrites only its own platform's layer. After an upgrade, a
+host that uses several platforms needs the installer run once per platform;
+since v2.5.2 each installer ends by naming any other layer that is still
+behind, and `python3 cursor-agent-team/_scripts/cat_doctor.py` lists every
+stale one.
 
 On Windows, use `py -3` instead of `python3`. Uninstall is recorded-file-only and safe for user-owned files. See [DEPLOYMENT.md](DEPLOYMENT.md) for shapes, tracking policies, and upgrade SOPs.
 
@@ -232,7 +239,7 @@ python3 _scripts/build_commands.py --check # verify no drift (use in CI)
 
 ## XI. Version
 
-Current version: **v2.5.0**, see [CHANGELOG.md](CHANGELOG.md).
+Current version: **v2.5.2**, see [CHANGELOG.md](CHANGELOG.md).
 
 Versions are three-part, `major.minor.patch`, and every change of any part is published to GitHub. What differs is whether the fleet is asked to move:
 

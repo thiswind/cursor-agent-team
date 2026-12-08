@@ -141,10 +141,10 @@ CAT 工作在战役层次，也就是战略目标落到具体行动的那一层�
 # 1. 作为子模块加入你的项目（仓库保留历史名）
 git submodule add https://github.com/thiswind/cursor-agent-team.git cursor-agent-team
 
-# 2. 按平台安装
-python3 cursor-agent-team/install.py              # Cursor
-python3 cursor-agent-team/install_claude_code.py  # Claude Code
-python3 cursor-agent-team/install_trae_cn.py      # Trae CN（主宿主）
+# 2. 按平台安装——用几个平台就跑几行
+python3 cursor-agent-team/install.py --ide cursor   # Cursor
+python3 cursor-agent-team/install_claude_code.py    # Claude Code
+python3 cursor-agent-team/install.py                # Trae CN（主宿主；默认）
 
 # 3. 开一个会话，下达战役意图。到此为止，这就是全部命令。
 ```
@@ -203,19 +203,22 @@ python3 cursor-agent-team/install_trae_cn.py      # Trae CN（主宿主）
     <tr><th>平台</th><th>安装器</th><th>装什么</th></tr>
   </thead>
   <tbody>
-    <tr><td>Cursor</td><td><code>install.py</code></td><td><code>.cursor/commands/</code> 与 <code>.cursor/rules/</code></td></tr>
+    <tr><td>Cursor</td><td><code>install.py --ide cursor</code></td><td><code>.cursor/commands/</code> 与 <code>.cursor/rules/</code></td></tr>
     <tr><td>Claude Code</td><td><code>install_claude_code.py</code></td><td><code>.claude/commands/</code>、<code>.claude/rules/</code>，技能 → <code>.claude/skills/</code></td></tr>
-    <tr><td><strong>Trae CN（主宿主）</strong></td><td><code>install_trae_cn.py</code></td><td><code>.trae/skills/</code>（17 件：路由 + 6 面具 + 4 操作 + 6 习惯）+ <code>.trae/rules/</code>（cat-router + 六面具）+ <code>.trae/commands/</code>（6）+ <code>AGENTS.md</code>（CAT 路由段，原地刷新）</td></tr>
+    <tr><td><strong>Trae CN（主宿主）</strong></td><td><code>install.py</code>（默认）或 <code>install_trae_cn.py</code></td><td><code>.trae/skills/</code>（17 件：路由 + 6 面具 + 6 习惯 + 4 操作）+ <code>.trae/rules/</code>（cat-router + 六面具）+ <code>.trae/commands/</code>（6）+ <code>AGENTS.md</code>（CAT 路由段，原地刷新）</td></tr>
   </tbody>
 </table>
 
 ```bash
 git submodule add -f https://github.com/thiswind/cursor-agent-team.git cursor-agent-team
-python3 cursor-agent-team/install_trae_cn.py      # 主宿主；或 install.py / install_claude_code.py
+python3 cursor-agent-team/install.py                 # Trae CN（主宿主）；或 --ide cursor / install_claude_code.py
 
-git submodule update --remote cursor-agent-team   # 升级，然后重跑安装器
+git submodule update --remote cursor-agent-team      # 升级，然后重跑安装器
+python3 cursor-agent-team/install.py                 # 本机用到的每个平台各跑一次
 python3 cursor-agent-team/uninstall.py --platform trae_cn  # 或 cursor / claude_code
 ```
+
+每个安装器只重写自己平台的那一层。升级之后，一台用到多个平台的宿主需要把安装器按平台各跑一遍；自 v2.5.2 起，安装器结尾会列出仍然落后的其他层，`python3 cursor-agent-team/_scripts/cat_doctor.py` 则列出全部陈旧层。
 
 Windows 上用 `py -3` 代替 `python3`。卸载只动登记在册的文件，不碰用户自己的东西。形态、跟踪策略、升级 SOP 见 [DEPLOYMENT.md](DEPLOYMENT.md)。
 
@@ -234,7 +237,7 @@ python3 _scripts/build_commands.py --check # 核对无漂移（CI 用）
 
 ## 11 版本
 
-当前版本：**v2.5.0**，见 [CHANGELOG.md](CHANGELOG.md)。
+当前版本：**v2.5.2**，见 [CHANGELOG.md](CHANGELOG.md)。
 
 版本号三段，`大版本.中版本.小版本`，只要有变化，不论哪一段，都推到 GitHub。区别只在要不要机队跟着动：
 

@@ -9,6 +9,7 @@ closing_protocol step logic, cat_doctor form detection.
 import json
 import os
 import re
+import shutil
 import subprocess
 import sys
 import tempfile
@@ -656,6 +657,113 @@ class TestInstallRecordMd5(TmpBase):
                                       hashlib.md5(b"crew skill\n").hexdigest()})
 
 
+class TestOtherPlatformLayersNote(TmpBase):
+    """v2.5.2 (issue #16): each installer rewrites only its own layer, so
+    after a product upgrade the other platforms' layers on the same host
+    stayed at the old version with no word said. The installers now end with
+    a note naming each layer that is behind, and the command for it."""
+
+    def _record(self, host, host_dir, version):
+        d = host / host_dir
+        d.mkdir(parents=True, exist_ok=True)
+        (d / ".cursor-agent-team-installed").write_text(json.dumps(
+            {"version": version, "installed_at": "2026-09-20 10:00:00",
+             "source": "cursor-agent-team", "files": [], "md5": {}}),
+            encoding="utf-8")
+
+    def test_only_older_layers_of_other_platforms_are_listed(self):
+        import _install_utils as u
+        host = self.dir / "host"
+        self._record(host, ".cursor", "v0.33.2")            # older  -> listed
+        self._record(host, ".claude", "v2.5.1")             # same   -> not
+        self._record(host, ".trae", "v0.20.0")              # self, and older than
+        got = u.other_platform_layers(str(host), "v2.5.1", ".trae")   # the new install:
+        self.assertEqual(got, [(".cursor", "v0.33.2")])     # the installer has just
+        # rewritten it, so its (pre-install) record must never be reported
+
+    def test_version_without_v_prefix_and_newer_layers(self):
+        import _install_utils as u
+        self.assertTrue(u._version_older("0.33.2", "v2.5.1"))
+        self.assertTrue(u._version_older("v2.5.1", "2.5.2"))
+        self.assertFalse(u._version_older("v2.5.1", "v2.5.1"))
+        self.assertFalse(u._version_older("v2.6.0", "v2.5.2"))   # ahead is fine
+        self.assertFalse(u._version_older("", "v2.5.2"))         # unknown: not claimed
+        self.assertFalse(u._version_older("dev", "v2.5.2"))
+
+    def test_platform_not_installed_here_is_not_reported(self):
+        import _install_utils as u
+        host = self.dir / "host"
+        self._record(host, ".cursor", "v0.33.2")
+        # .claude has no record on this host: nothing to say about it
+        self.assertEqual(u.other_platform_layers(str(host), "v2.5.1", ".cursor"), [])
+
+    def test_unreadable_record_is_still_reported(self):
+        import _install_utils as u
+        host = self.dir / "host"
+        d = host / ".claude"
+        d.mkdir(parents=True)
+        (d / ".cursor-agent-team-installed").write_text("{not json", encoding="utf-8")
+        self.assertEqual(u.other_platform_layers(str(host), "v2.5.1", ".trae"),
+                         [(".claude", None)])
+
+    def test_note_names_layer_and_command(self):
+        import _install_utils as u
+        import contextlib, io
+        host = self.dir / "host"
+        self._record(host, ".cursor", "v0.33.2")
+        self._record(host, ".claude", "v0.24.0")
+        buf = io.StringIO()
+        with contextlib.redirect_stdout(buf):
+            u.print_other_platform_note(str(host), "v2.5.1", ".trae", "cursor-agent-team")
+        out = buf.getvalue()
+        self.assertIn(".cursor/", out)
+        self.assertIn("installed v0.33.2", out)
+        self.assertIn("python cursor-agent-team/install.py --ide cursor", out)
+        self.assertIn("python cursor-agent-team/install_claude_code.py", out)
+        self.assertNotIn("install_trae_cn.py", out)          # the layer just written
+
+    def test_note_is_silent_when_nothing_is_behind(self):
+        import _install_utils as u
+        import contextlib, io
+        host = self.dir / "host"
+        self._record(host, ".cursor", "v2.5.1")
+        buf = io.StringIO()
+        with contextlib.redirect_stdout(buf):
+            u.print_other_platform_note(str(host), "v2.5.1", ".trae", "cursor-agent-team")
+        self.assertEqual(buf.getvalue(), "")
+
+    def test_installer_prints_the_note_end_to_end(self):
+        """The helper is worthless if an installer forgets to call it: run the
+        real installers on a host that carries a stale .cursor layer."""
+        import shutil
+        host = self.dir / "host"
+        host.mkdir()
+        product = host / "cursor-agent-team"
+        shutil.copytree(SCRIPTS.parent, product,
+                        ignore=shutil.ignore_patterns("__pycache__", ".git",
+                                                      "ai_workspace", ".pytest_cache"))
+        subprocess.run(["git", "init", "-q"], cwd=host, check=True)
+        self._record(host, ".cursor", "v0.33.2")
+        version = (product / "VERSION").read_text(encoding="utf-8").strip()
+        for installer, mine in (("install_trae_cn.py", ".trae"),
+                                ("install_claude_code.py", ".claude")):
+            r = subprocess.run([sys.executable, "-B", str(product / installer)],
+                               cwd=host, capture_output=True, text=True, timeout=120)
+            self.assertEqual(r.returncode, 0, r.stdout + r.stderr)
+            self.assertIn(".cursor/", r.stdout, installer)
+            self.assertIn("installed v0.33.2", r.stdout, installer)
+            self.assertIn("install.py --ide cursor", r.stdout, installer)
+            self.assertNotIn(mine + "/", r.stdout.split("Note:")[1].split("Each installer")[0]
+                             if "Note:" in r.stdout else "", installer)
+        # the Cursor installer updates .cursor itself -> the note disappears
+        r = subprocess.run(
+            [sys.executable, "-B", str(product / "install.py"), "--ide", "cursor"],
+            cwd=host, capture_output=True, text=True, timeout=120)
+        self.assertEqual(r.returncode, 0, r.stdout + r.stderr)
+        self.assertNotIn("other platform layer", r.stdout)
+        self.assertNotIn("behind", r.stdout)
+
+
 class TestInstalledCopyPathResolution(TmpBase):
     """The operation skills ship script copies that installers place under
     <host>/.trae/skills/<op>/scripts/ — in the HOST tree, not inside the
@@ -707,6 +815,127 @@ class TestInstalledCopyPathResolution(TmpBase):
         shutil.rmtree(host / "cursor-agent-team")
         with self.assertRaises(SystemExit):
             self._load(host, "cat_write.py", "cw_orphan")
+
+    # -- issue #14 (v2.5.2): the installed copies must RUN, not just locate --
+
+    def _run(self, host, src_name, *argv):
+        dst = host / ".trae" / "skills" / "op" / "scripts" / src_name
+        if not dst.exists():
+            dst.write_bytes((SCRIPTS / src_name).read_bytes())
+        r = subprocess.run(
+            [sys.executable, "-B", str(dst), *argv],
+            capture_output=True, text=True, timeout=60)
+        return r
+
+    def _real_host(self):
+        """Fake host with the full product _scripts/ (the validator must be
+        imported from the product tree, as on a real install) and with the
+        installed copies of the two scripts under test."""
+        host = self._fake_host()
+        shutil.rmtree(host / "cursor-agent-team" / "_scripts")
+        shutil.copytree(SCRIPTS, host / "cursor-agent-team" / "_scripts",
+                        ignore=shutil.ignore_patterns("__pycache__"))
+        inst = host / ".trae" / "skills" / "op" / "scripts"
+        for name in ("cat_write.py", "verify_dispatch_return.py"):
+            shutil.copyfile(SCRIPTS / name, inst / name)
+        return host
+
+    def _real_tree(self, host, new_round="round_20261208x (t)"):
+        """A self-contained topic tree in the product workspace, with one new
+        round staged above the existing one — what a host agent hands to
+        `cat_write.py topic-round`.
+        Never read the product's own ai_workspace/discussion_topics.md: in a
+        clean product tree that is the 12-line install template with no round
+        line, and a test built on it would pass only on a developer's working
+        copy (found by running the suite inside release/ before v2.5.2)."""
+        ws = host / "cursor-agent-team" / "ai_workspace"
+        p = ws / "discussion_topics.md"
+        base = ("# Discussion Topics\n\n"
+                "**Last Updated**: 2026-12-08\n\n"
+                "## Topic Index\n\n- A. t [active]\n\n"
+                "### [A] t\n- Status: active\n")
+        if new_round:
+            base += f"- {new_round}: (1) staged round; \n"
+        base += "- round_20261208a (t): (1) an earlier round; \n"
+        p.write_text(base, encoding="utf-8")
+        return p
+
+    def test_installed_cat_write_topic_round_writes(self):
+        """Issue #14: `import validate_topic_tree` inside op_topic_round
+        raised ModuleNotFoundError from every installed copy (v0.24.0–v2.5.1);
+        the path-resolution tests above never executed the operation."""
+        host = self._real_host()
+        tree = self._real_tree(host)
+        r = self._run(host, "cat_write.py", "--wait", "10", "topic-round",
+                      str(tree), "--strict")
+        self.assertEqual(r.returncode, 0, r.stderr + r.stdout)
+        out = json.loads(r.stdout)
+        self.assertTrue(out["success"], out)
+        self.assertIn("round_20261208x (t)", tree.read_text(encoding="utf-8"))
+        self.assertNotIn("No module named", r.stderr + r.stdout)
+        # journal and backup land in the product workspace, never in the skill dir
+        self.assertTrue(list((host / "cursor-agent-team" / "ai_workspace" / "temp")
+                             .glob("cat_write_journal/*.jsonl")))
+        self.assertFalse((host / ".trae" / "skills" / "op" / "ai_workspace").exists())
+
+    def test_installed_cat_write_topic_round_runs_validator(self):
+        """An invalid tree must be REJECTED by the validator's own rules (R3:
+        no 'Last Updated' field) — proof that the import resolved and the real
+        validator ran. Previously the operation crashed before any check."""
+        host = self._real_host()
+        tree = self._real_tree(host)
+        text = "\n".join(l for l in tree.read_text(encoding="utf-8").split("\n")
+                         if "Last Updated" not in l and "最后更新" not in l)
+        tree.write_text(text, encoding="utf-8")
+        self.assertNotIn("Last Updated", text)
+        before = tree.read_bytes()
+        r = self._run(host, "cat_write.py", "--wait", "10", "topic-round",
+                      str(tree), "--strict")
+        self.assertEqual(r.returncode, 1, r.stderr + r.stdout)   # rejected, not crashed
+        out = json.loads(r.stdout)
+        self.assertFalse(out["success"], out)
+        self.assertTrue(any("R3 violation" in e for e in out.get("errors", [])), out)
+        self.assertNotIn("Traceback", r.stderr)
+        self.assertEqual(tree.read_bytes(), before, "a rejected write must not touch the tree")
+
+    def test_installed_verify_dispatch_return_release_report(self):
+        """Same root cause in the dispatch checker: `import verify_mechanism`
+        crashed on any return carrying a release_report field when the checker
+        ran from the installed copy — an uncaught exception, i.e. exit code 1,
+        which this tool's contract reads as 'non-compliant'."""
+        host = self._real_host()
+        good = ("summary: did the recon\nfiles_changed: none\n"
+                "verification: ran cat_doctor.py -> exit 0\nleftovers: none\n"
+                "release_report: placeholder\n")
+        r = subprocess.run(
+            [sys.executable, "-B", str(host / ".trae" / "skills" / "op" / "scripts"
+                                       / "verify_dispatch_return.py"),
+             "--agent", "t", "--no-strike", "--stdin"],
+            input=good, capture_output=True, text=True, timeout=60)
+        self.assertNotIn("ModuleNotFoundError", r.stderr)
+        self.assertNotIn("Traceback", r.stderr)
+        self.assertEqual(r.returncode, 1, r.stdout + r.stderr)   # judged, not crashed
+        # checked and judged on content: the stub release_report fails M-rules
+        self.assertIn("NON-COMPLIANT", r.stdout)
+        self.assertIn("ERROR release_report:", r.stdout)
+
+    def test_installed_verify_dispatch_return_ledger_in_workspace(self):
+        """The two-strikes ledger must live in <product>/ai_workspace/temp/
+        whichever copy runs the check (it used to derive from __file__)."""
+        host = self._real_host()
+        bad = "summary: only this\n"
+        ledger = host / "cursor-agent-team" / "ai_workspace" / "temp" / "dispatch_strikes.json"
+        for _ in range(2):
+            subprocess.run(
+                [sys.executable, "-B", str(host / ".trae" / "skills" / "op" / "scripts"
+                                           / "verify_dispatch_return.py"),
+                 "--agent", "t", "--stdin"],
+                input=bad, capture_output=True, text=True, timeout=60)
+        self.assertTrue(ledger.is_file(), "ledger not written to the product workspace")
+        data = json.loads(ledger.read_text(encoding="utf-8"))
+        self.assertEqual(data["t"]["count"], 2)
+        self.assertEqual(len(data["t"]["history"]), 2)
+        self.assertFalse((host / ".trae" / "skills" / "op" / "ai_workspace").exists())
 
 
 class TestAgentsMdRoutingRefresh(unittest.TestCase):

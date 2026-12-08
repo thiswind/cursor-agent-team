@@ -173,7 +173,8 @@ files (topic tree via gateway); claim files in notes/ for long tasks
 python3 cursor-agent-team/_scripts/cat_doctor.py
 ```
 
-Runs all four checks (form / version / ignore policy / orphans) and prints
+Runs all five checks (form / version / ignore policy / orphans / install
+layer) and prints
 one verdict; `--fleet ROOT...` audits several hosts, `--json` for scripts.
 It subsumes the manual two-command check this section used to teach (VERSION
 + `git ls-files`). Orphan forms caught this way include a live v0.13 relic

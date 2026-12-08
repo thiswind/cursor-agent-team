@@ -44,14 +44,17 @@ Two governing rules:
 
 | Platform | Installer | Installs |
 |---|---|---|
-| **Trae CN (primary)** | `install_trae_cn.py` | `.trae/skills/` (11) + `.trae/rules/*.md` (cat-router + six masks) + `.trae/commands/*.md` + `AGENTS.md`; traecli-compatible |
-| Cursor (side-target) | `install.py` | `.cursor/commands/*.md` + `.cursor/rules/*.mdc` |
-| Claude Code (side-target) | `install_claude_code.py` | `.claude/commands/*.md` |
+| **Trae CN (primary)** | `install.py` (default) or `install_trae_cn.py` | `.trae/skills/` (17: router + 6 masks + 6 habits + 4 operations) + `.trae/rules/*.md` (cat-router + six masks) + `.trae/commands/*.md` + `AGENTS.md`; traecli-compatible |
+| Cursor (side-target) | `install.py --ide cursor` | `.cursor/commands/*.md` + `.cursor/rules/*.mdc` |
+| Claude Code (side-target) | `install_claude_code.py` | `.claude/commands/*.md`, `.claude/rules/`, skills → `.claude/skills/` |
 
 All installers are **idempotent** (re-run safely), never delete
 `ai_workspace/`, and since v0.24.0 warn before overwriting installer-owned
 files that have local edits (ownership recorded with md5 in the install
-record).
+record). Each one rewrites **only its own platform's layer**: on a host that
+uses several platforms, run the installer once per platform after an
+upgrade. Since v2.5.2 (issue #16) each installer ends by naming any other
+layer on the host that is still behind, with the command that updates it.
 
 The skills under `_skills/` are **statically distributed** — hosts on
 skill-aware harnesses (Claude Code / Trae CN / traecli / others) can register
@@ -65,9 +68,11 @@ python3 cursor-agent-team/_scripts/cat_doctor.py
 python3 cursor-agent-team/_scripts/cat_doctor.py --fleet /path/hostA /path/hostB
 ```
 
-Four checks: **form** (which shape), **version** (VERSION file vs git
+Five checks: **form** (which shape), **version** (VERSION file vs git
 tag, dirty tree), **ignore** (is the state layer actually tracked; which
-policy), **orphans** (gitlink mismatches, v0.13 relics). Exit 1 on
+policy), **orphans** (gitlink mismatches, v0.13 relics), **install layer**
+(v2.5.1: every `<host>/.<platform>/.cursor-agent-team-installed` record
+against the product tree — is the installed layer stale?). Exit 1 on
 critical items — treat those as blockers.
 
 ## 5. Field-proven host practices
@@ -100,7 +105,11 @@ Harvested from the host-agent community ledger (2026-09):
 2. `cat_doctor.py` — confirm the shape is intact before touching anything
 3. Update: plain-dir hosts re-run the installer (idempotent; warns before
    overwriting local edits); submodule hosts `git checkout v0.24.0` and
-   bump the pointer
+   bump the pointer. **Run the installer once per platform the host uses**
+   (`install.py` for Trae CN, `install.py --ide cursor`, or
+   `install_claude_code.py`): each rewrites only its own layer, so one run
+   leaves the other platforms' skills and rules at the old version. The
+   installer's closing note lists any layer still behind.
 4. If the ignore policy is `legacy-ignore-all`: adopt the v0.24.0
    whitelist (installer re-run replaces the nested `.gitignore`), then
    `git add` the state layer + `commit_workspace.py`

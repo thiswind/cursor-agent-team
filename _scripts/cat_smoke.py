@@ -91,6 +91,17 @@ def build_sandbox(tmp: Path) -> Path:
     return host
 
 
+def install_layer(cat: Path, skill: str, script: str) -> Path:
+    """Put a script where an installer puts it — <host>/.trae/skills/<skill>/
+    scripts/ — i.e. in the HOST tree, alone in its directory, with no sibling
+    script beside it. A check that runs only the _scripts/ copy never sees
+    what a host agent's own call hits (issue #14)."""
+    dst = cat.parent / ".trae" / "skills" / skill / "scripts" / script
+    dst.parent.mkdir(parents=True, exist_ok=True)
+    shutil.copyfile(SCRIPT_DIR / script, dst)
+    return dst
+
+
 def run(cat: Path, *script_args, cwd=None, stdin=None):
     """Invoke a script the way a caller would: by path, from a cwd."""
     cmd = [PY, "-B", str(cat / "_scripts" / script_args[0]), *script_args[1:]]
@@ -163,6 +174,24 @@ def gateway_topic_round_negative(cat):
     return "cat_write topic-round rejects an R2 marker (file untouched)", ok, out.splitlines()[-1] if out else ""
 
 
+def installed_gateway_topic_round(cat):
+    """Would have caught: issue #14 — `import validate_topic_tree` raised
+    ModuleNotFoundError from the installed copy (v0.24.0–v2.5.1), so the
+    write gateway's main operation was unusable from the path every host
+    agent is told to call."""
+    installed = install_layer(cat, "cursor-agent-team-writes", "cat_write.py")
+    new = cat.parent / "tree3.md"
+    new.write_text(TREE_OK_R2, encoding="utf-8")
+    cmd = [PY, "-B", str(installed), "--wait", "30", "topic-round", "--strict", str(new)]
+    r = subprocess.run(cmd, cwd=str(cat), capture_output=True, text=True)
+    out, rc = (r.stdout + "\n" + r.stderr).strip(), r.returncode
+    d = last_json(out)
+    landed = (cat / "ai_workspace" / "discussion_topics.md").read_text(encoding="utf-8")
+    ok = rc == 0 and d.get("success") is True and "smoke-two" in landed
+    ok = ok and "No module named" not in out and "Traceback" not in out
+    return "cat_write topic-round from the INSTALLED copy (issue #14)", ok, out.splitlines()[-1] if out else ""
+
+
 def gateway_notes(cat):
     rc, out = run(cat, "cat_write.py", "--wait", "30", "notes", "--append",
                   "smoke: a note", "smoke.md")
@@ -213,6 +242,23 @@ def dispatch_no_strike_writes_nothing(cat):
     return "verify_dispatch_return --no-strike leaves no ledger file", ok, f"ledger exists: {ledger.stat().st_size} bytes" if ledger.exists() else ""
 
 
+def installed_dispatch_return_release_report(cat):
+    """Same root cause as issue #14, one script over: `import
+    verify_mechanism` inside the release_report branch crashed when the
+    checker ran from the installed copy — an uncaught exception whose exit
+    code 1 this tool's contract reads as "non-compliant"."""
+    installed = install_layer(cat, "cursor-agent-team-dispatch", "verify_dispatch_return.py")
+    text = COMPLIANT_RETURN + "release_report: VERIFY-GATE: PASS\n"
+    cmd = [PY, "-B", str(installed), "--agent", "smoke-inst", "--no-strike", "--stdin"]
+    r = subprocess.run(cmd, cwd=str(cat), input=text, capture_output=True, text=True)
+    out, rc = (r.stdout + "\n" + r.stderr).strip(), r.returncode
+    # the stub report is judged on content (NON-COMPLIANT with release_report
+    # errors) — not killed by a traceback before any check ran
+    ok = rc == 1 and "NON-COMPLIANT" in out and "release_report" in out
+    ok = ok and "No module named" not in out and "Traceback" not in out
+    return "verify_dispatch_return with release_report from the INSTALLED copy", ok, out.splitlines()[-1] if out else ""
+
+
 def phase_markers(cat):
     resp = cat.parent / "response.md"
     # the real marker grammar is [Phase N DONE], numbered from 0
@@ -236,10 +282,11 @@ def real_workspace_untouched(real_ws, t_start):
 
 
 CHECKS = (closing_protocol_note, closing_protocol_tree, gateway_topic_round,
-          gateway_topic_round_negative, gateway_notes, validator_accepts,
+          gateway_topic_round_negative, installed_gateway_topic_round,
+          gateway_notes, validator_accepts,
           validator_rejects_r2, dispatch_return_accepts,
           dispatch_return_rejects, dispatch_no_strike_writes_nothing,
-          phase_markers)
+          installed_dispatch_return_release_report, phase_markers)
 
 
 # ------------------------------------------------------------------- main ---

@@ -78,6 +78,14 @@ def _locate_workspace(script_dir: Path) -> Path:
 
 WORKSPACE = _locate_workspace(SCRIPT_DIR)
 JOURNAL_DIR = WORKSPACE / "temp" / "cat_write_journal"
+# The validator is not copied into the installed layer, and a sibling import
+# only resolves when this file runs from _scripts/. Resolve it against the
+# product tree's _scripts/ instead (issue #14: every run from the installed
+# copy failed since v0.24.0). The validator derives its workspace from its own
+# location, so the product copy is imported — never one placed beside this file.
+_PRODUCT_SCRIPTS = str(WORKSPACE.parent / "_scripts")
+if _PRODUCT_SCRIPTS not in sys.path:
+    sys.path.insert(0, _PRODUCT_SCRIPTS)
 LOCK_PATH = WORKSPACE / "temp" / "cat_write.lock"
 DEFAULT_WAIT = 30.0
 

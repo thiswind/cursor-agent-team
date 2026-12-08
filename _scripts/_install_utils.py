@@ -233,6 +233,63 @@ def project_root_for(install_info_path):
     return os.path.dirname(os.path.dirname(os.path.abspath(install_info_path)))
 
 
+# installer entrypoint for each host directory an install record can live in
+LAYER_INSTALLERS = {".trae": "install_trae_cn.py", ".cursor": "install.py --ide cursor",
+                    ".claude": "install_claude_code.py"}
+
+
+def other_platform_layers(project_root, version, this_host_dir):
+    """Install records of the OTHER platforms on this host whose recorded
+    version is older than the one just installed (issue #16). Upgrading the
+    product tree and re-running one installer leaves the other platforms'
+    layers — skills, rules, commands — at the old version, silently: each
+    installer only rewrites its own layer. Returns [(host_dir, recorded)].
+    """
+    others = []
+    for host_dir in sorted(LAYER_INSTALLERS):
+        if host_dir == this_host_dir:
+            continue
+        marker = os.path.join(project_root, host_dir, ".cursor-agent-team-installed")
+        if not os.path.isfile(marker):
+            continue                               # platform not installed here
+        try:
+            with open(marker, encoding="utf-8") as f:
+                rec = json.load(f)
+        except (OSError, ValueError):
+            others.append((host_dir, None))        # unreadable: worth saying
+            continue
+        if _version_older(rec.get("version"), version):
+            others.append((host_dir, rec.get("version")))
+    return others
+
+
+def _version_older(a, b):
+    """True when version a sorts below b ('v2.5.1' and '2.5.1' both accepted)."""
+    def key(v):
+        nums = re.findall(r"\d+", str(v or ""))
+        return tuple(int(n) for n in nums) if nums else ()
+    ka, kb = key(a), key(b)
+    return bool(ka) and bool(kb) and ka < kb
+
+
+def print_other_platform_note(project_root, version, this_host_dir, submodule_dir):
+    """Closing note of each installer: list the other platforms' layers that
+    are now behind, with the command that brings each up to date."""
+    behind = other_platform_layers(project_root, version, this_host_dir)
+    if not behind:
+        return                                   # silent when nothing is behind
+    colored_print("Note: other platform layer(s) on this host are behind "
+                  f"{version}:", "yellow")
+    for host_dir, recorded in behind:
+        entry = LAYER_INSTALLERS[host_dir]
+        shown = recorded if recorded else "record unreadable"
+        print(f"  {host_dir}/  installed {shown}")
+        print(f"    update: python {submodule_dir}/{entry}")
+    print("  Each installer rewrites only its own layer; run the one for each")
+    print("  platform you use (or `cat_doctor.py` lists every stale layer).")
+    print()
+
+
 def write_install_info(path, version, platform_name, files_list):
     """Write JSON installation record for artifacts owned by this install."""
     owned_files = list(dict.fromkeys(item for item in files_list if isinstance(item, str)))
