@@ -202,6 +202,40 @@ class TestFrontierSkills(unittest.TestCase):
         self.assertIn("loaded by default", fm)
         self.assertIn("owner-decides-why / agent-decides-how", fm)
 
+    def test_master_skill_carries_owner_forced_gates(self):
+        """v0.35.0 (owner, 2026-12-08): the v0.33.0 stance left the gate
+        judgement to the model — including whether to mention a gate at all.
+        The owner's discomfort with that was not the skip; it was not being
+        able to see the router being walked. §1b makes the six decisions
+        visible on the owner's word, with no slash command of its own."""
+        content = self.targets["_skills/cursor-agent-team/SKILL.md"]
+        sec = content.split("## 1b. Owner-forced gates", 1)[1].split("## 2.", 1)[0]
+        # §1b sits between the habit table and the cold-start order
+        self.assertLess(content.index("## 1a."), content.index("## 1b."))
+        self.assertLess(content.index("## 1b."), content.index("## 2. Cold-start"))
+        # all six gates are named, in order, as the required first block
+        pos = [sec.index(f"`{g}-GATE`") for g in
+               ("NEED", "READ", "SEARCH", "THINK", "WRITE", "VERIFY")]
+        self.assertEqual(pos, sorted(pos), "six gate names out of order in §1b")
+        self.assertIn("before any tool call", sec)
+        self.assertIn("SKIP(reason)", sec)
+        # a skip must be justified by a feature of this request, not 'simple'
+        self.assertIn("SKIP reason points at this request", sec)
+        self.assertIn("feature of *this* request", sec)
+        self.assertIn("Simple task", sec)
+        self.assertIn("the gate reads `PASS`", sec)
+        # forced reporting is not forced activation
+        self.assertIn("Six SKIPs is a legitimate answer", sec)
+        self.assertIn("silent skip", sec)
+        # the trigger is the owner's word, not a command
+        self.assertIn("show the gates", sec)
+        self.assertNotIn("/cat`", content)
+        # §6 tells the reader §1b exists from the slash-command angle too
+        self.assertIn("§1b", content.split("## 6. Relation to slash commands", 1)[1])
+        # the frontmatter is what a drifting session reads first
+        fm = content.split("---")[1]
+        self.assertIn("owner-forced gates", fm.lower())
+
     def test_mask_skills_distinguish_masks_from_habits(self):
         """v0.33.0: mask skills say masks are chosen by task shape AND that the
         habits are loaded by default — so 'your call' is never misread as
@@ -302,6 +336,29 @@ class TestRouterStance(unittest.TestCase):
         # the old v0.22.1 stance must be gone
         self.assertNotIn("optional toolbox", body)
         self.assertNotIn("not a per-turn obligation", body)
+
+    def test_router_carries_the_owner_forced_gate_pointer(self):
+        """v0.35.0: the router is injected every turn, so it is the layer a
+        drifting session still sees. It must say that the gates become
+        visible on the owner's word — and point at the master skill's §1b
+        for the protocol rather than duplicating it."""
+        body = self._body(self.CARRIERS[0])
+        self.assertIn("When the owner asks to see the gates", body)
+        for g in ("NEED-GATE", "READ-GATE", "SEARCH-GATE",
+                  "THINK-GATE", "WRITE-GATE", "VERIFY-GATE"):
+            self.assertIn(f"`{g}`", body, f"router pointer lacks {g}")
+        self.assertIn("SKIP(reason)", body)
+        self.assertIn("before any tool call", body)
+        self.assertIn("Six SKIPs is a legitimate answer", body)
+        self.assertIn("master routing skill §1b", body)
+        # the pointer must not turn the default into ceremony
+        self.assertIn("SKIP is the normal verdict", body)
+        # and the frontmatter description — the first line a host shows —
+        # carries it on the hosts that have frontmatter
+        for carrier in self.CARRIERS[:2]:
+            text = (self.ROOT / carrier).read_text(encoding="utf-8")
+            self.assertIn("asks to see the gates", text.split("---")[1],
+                          f"{carrier}: description lacks the owner-forced gates")
 
     def test_router_is_always_on_on_hosts_that_support_it(self):
         trae = (self.ROOT / self.CARRIERS[0]).read_text(encoding="utf-8")

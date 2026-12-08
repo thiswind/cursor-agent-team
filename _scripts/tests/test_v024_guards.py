@@ -259,25 +259,37 @@ class TestCatWrite(TmpBase):
         self.assertIn("done", idx)
 
     def test_concurrent_notes_writes(self):
-        """Two subprocesses appending at once — both land, journal has 2."""
-        # real subprocess run against a temp host
+        """Two subprocesses appending at once — both land, journal has 2.
+
+        The subprocesses are redirected to the temp host through
+        CAT_PRODUCT_ROOT. Without it cat_write.py derives the workspace from
+        its own script location and the test writes into the REAL product
+        notes/ — which it did from v0.24 to v0.35.0 unnoticed, because
+        notes/ is git-ignored (two stray files per test run)."""
         host = self.dir / "host"
         (host / "ai_workspace" / "notes").mkdir(parents=True)
         script = SCRIPTS / "cat_write.py"
         procs = []
-        env = dict(os.environ)
+        env = dict(os.environ, CAT_PRODUCT_ROOT=str(host))
         for i in range(2):
             procs.append(subprocess.Popen(
-                [sys.executable, str(script), "notes", "--append", "c.md",
-                 f"writer-{i}"],
+                [sys.executable, str(script), "notes", "--append",
+                 f"line from writer-{i}", "c.md"],
                 cwd=str(host), env=env,
                 stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL))
         rc = [p.wait() for p in procs]
-        # NOTE: cwd is host but WORKSPACE derives from script location, so
-        # this writes to the REAL product workspace notes/... — we assert
-        # only exit codes and that no exception leaked. Gateway semantics
-        # (serialization) are covered by the in-process journal tests.
         self.assertEqual(rc, [0, 0])
+        # both appends landed in the TEMP host, nowhere else (cat_write stamps
+        # each line with a timestamp prefix; compare the payload only)
+        lines = [l for l in (host / "ai_workspace" / "notes" / "c.md")
+                 .read_text(encoding="utf-8").splitlines() if "writer-" in l]
+        self.assertEqual([l.split("] ", 1)[-1] for l in sorted(lines)],
+                         ["line from writer-0", "line from writer-1"])
+        # serialization: the two appends did not interleave mid-line
+        journal = host / "ai_workspace" / "temp" / "cat_write_journal"
+        entries = [json.loads(l) for f in sorted(journal.glob("journal-*.jsonl"))
+                   for l in f.read_text(encoding="utf-8").splitlines() if l.strip()]
+        self.assertEqual(len([e for e in entries if e["op"] == "notes-append"]), 2)
 
 
 class TestCatDoctor(TmpBase):

@@ -5,6 +5,35 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [0.35.0] - 2026-12-08
+
+> **致宿主智能体**：本版是**中版本**（功能新增，不破坏旧用法）——**不要求升级，机队不跟**；按车主 2026-12-08 定的版本策略，中版本和小版本只发布到 GitHub，升不升由车主手动触发。已经升上来的宿主会多一条规矩：**车主说「把关口报出来」的那一轮，六个关口必须在回复第一段逐行显式写出**，`PASS` 或 `SKIP(理由)`，一行不省，理由要指向本轮请求，且在调用任何工具之前。六行全是 `SKIP` 仍然合法——车主要的是看见六个判断，不是看六场仪式。被禁的是**沉默跳过**（关口一个字不提），从来不是跳过本身。没说这句话的轮次，一切照旧：关口你自己判。
+
+### Added — owner-forced gates (master routing skill §1b; router pointer on all three hosts)
+
+- **缺口**（车主原话，2026-12-08）：v0.33.0 把关口判断交给模型之后，「它判断不需要的关口可以一个字不提」——车主分不清「评估后判 SKIP」和「根本没评估」，心里没底。1.0 时代每一步都打出来，看得见它在动；2.0 安静了，安静得让人不放心。
+- **主路由 skill 加 §1b「Owner-forced gates」**：触发条件是**车主的话**（走完整关口 / 必须走路由 / 把六个关口报出来 / show the gates / force the router，或对上一轮有没有走表示怀疑），不是斜杠命令。四条规则：① 回复第一段六行，`NEED-GATE` 到 `VERIFY-GATE`，每行 `PASS` 或 `SKIP(reason)`，不省不并不改写；② SKIP 的理由指向**本轮请求的具体特征**（一行改动 / 计划不依赖外部事实 / 无不可逆决策），「任务简单」不算理由，说不出具体特征就判 `PASS`；③ `PASS` 的习惯照 skill 执行，档案照常过 `verify_mechanism.py`；④ 六个 `SKIP` 是合法答案。这是 delegation posture 的车主一侧：**哪些判断要摆到明处由车主定，每个 `PASS` 的习惯怎么执行仍归模型**。只对被要求的那一轮生效。
+- **路由规则（三载体同一正文）加一段指针**：路由规则每轮注入，是飘走的会话也能看到的那一层。指针写明触发条件与六行格式，协议细节指向主路由 §1b，不重复。Trae 与 Cursor 载体的 frontmatter `description` 同步带上这句——那是宿主给模型看的第一行。
+- **为什么不是 `/cat` 斜杠命令**（车主裁定）：曾经评估过加一个薄命令当把手。否决理由有三：CAT 的命令目前只有面具一种，再加一种「handle」要给生成器加分支、三个安装器各加一行、两个契约测试加豁免；协议会落在两处（skill 说自评、命令说强制），自然语言说「必须走路由」时算哪个说不清；一个「强制走」按钮的存在本身在暗示「不按的时候可能不走」，削弱 v0.33.0 建立的「CAT 是默认姿态」。车主要的不是一个命令，是主路由里缺的一条规则。要触发的词都在 §1b 里，自然语言比固定命令表达力更强（可以说「这轮只强制 search 和 verify」）。将来要是发现同一句话反复打，再把它固化成命令。
+- **README 双版**：§VII / 第 7 节「For the commander」加一段——关口判断默认归司令部，哪轮不信就说「show the gates」；§XI / 第 11 节写明版本策略（见下）；§V / 第 5 节那句过时的「机队在 v0.33.4，升到 v0.33.5 是另一道命令」改为不绑定具体版本的表述。
+
+### Documented — version and fleet-upgrade policy (owner's ruling 2026-12-08)
+
+- 版本号三段 `大版本.中版本.小版本`。**只要有变化，不论哪一段，都推到 GitHub。** 区别只在机队跟不跟：**大版本**——模型本身变了（立场、契约、司令部是什么），必须升级，全部宿主；**中版本**——功能新增或改动，不要求升级，只发布，车主要升时手动触发全机队；**小版本**——修复，同中版本。
+- 仓库里**没有**版本门槛的代码（`cat_doctor.py` 只读不拦，安装器只读 `VERSION` 做展示）。「不要求升级」是流程约定，不是机制：车主不去跑机队升级命令，就是不升。写在这里是让下一个读到的人知道这是有意的。
+- 顺带对齐：README 两版的「当前版本」从 v0.33.5（落后两版，0.34.0 发版时漏改）更到 v0.35.0。
+
+### Fixed — a test that wrote into the real `ai_workspace/notes/` on every run
+
+- `_scripts/tests/test_v024_guards.py::test_concurrent_notes_writes`（v0.24 起）：子进程的 `cwd` 是临时目录，但 `cat_write.py` 从**自身脚本位置**推导工作区，于是每次跑测试都往真实产品树的 `notes/` 写两个文件（`writer-0`、`writer-1`——参数顺序也传反了，`--append c.md writer-0` 被解析成「把消息 `c.md` 追加到文件 `writer-0`」），并往真实 journal 追加两条。原测试注释里写着「我们只断言退出码」。因为 `notes/` 在 `.gitignore` 里，git 从不报，十个多月没人看见。修法：子进程 env 设 `CAT_PRODUCT_ROOT=<临时 host>`（`cat_write.py` 自 v0.24 就支持这个重定向，测试一直没用），参数顺序纠正，断言改为检查临时 host 里的文件内容与 journal 条数；免责注释删除。跑前跑后真实 `notes/` 文件数不变。
+
+### Tests
+
+- 新增两个守护测试：`test_master_skill_carries_owner_forced_gates`（§1b 的位置、六个关口名有序、「任何工具调用之前」、理由必须指向本轮请求、六 SKIP 合法、无 `/cat`、frontmatter 带得到）与 `test_router_carries_the_owner_forced_gate_pointer`（路由三载体正文含触发句、六关口名、指向主路由 §1b、默认的「SKIP is the normal verdict」仍在、Trae/Cursor 载体的 description 带得到）。变异验证：抽掉 §1b 规则 2 或抽掉路由指针，两个测试分别变红。
+- 全套 **253 passed, 1 skipped**（`_scripts/tests` + `tests` + `_scripts` 根下两个测试文件）。
+
+[0.35.0]: https://github.com/thiswind/cursor-agent-team/releases/tag/v0.35.0
+
 ## [0.34.0] - 2026-12-02
 
 > **致宿主智能体**：本版**只有 README 变化，代码零改动**——不需要升级、不需要做任何事（下次机队升级顺带对齐即可）。项目对外名称正式定为 **CAT**（三个字母不再展开为 Cursor Agent Team；仓库、目录、安装器、技能前缀 `cursor-agent-team-*` 全部保留历史名，改了命令就跑不了）。README 重写为"司令部"叙事：你（前沿智能体）是司令部，车主是指挥员，下达战役意图不定打法；六习惯是司令部的作业纪律；上一代六面具变成司令部编组派出的分队；`ai_workspace/` 是态势一张图。**你的授权姿态从此在 README 第一段就是明文**：为什么打、打到什么程度归车主，怎么打归你。

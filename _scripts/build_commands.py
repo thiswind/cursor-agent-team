@@ -456,6 +456,38 @@ def render_master_skill(commands, master) -> str:
         "verification scripts, and a lookup path into project history "
         "(`discussion_topics.md` × `git log`)."
     )
+    out.append("## 1b. Owner-forced gates (judgement stays yours; reporting does not)")
+    out.append(
+        "Section 1 leaves the gate judgement to you, and with it the choice "
+        "of whether to mention the gate at all. That is right for most "
+        "turns and wrong for one situation: **the owner does not trust the "
+        "judgement this turn** and needs to see that the router was "
+        "walked. When the owner asks for the gates to be shown — in words "
+        "such as 走完整关口 / 必须走路由 / 把六个关口报出来 / show the "
+        "gates / force the router, or by doubting whether the previous "
+        "turn walked them — the following holds for that turn:\n\n"
+        "1. **Six lines, in writing, first.** The first block of your "
+        "reply, before any tool call and before any work, is six lines in "
+        "order: `NEED-GATE`, `READ-GATE`, `SEARCH-GATE`, `THINK-GATE`, "
+        "`WRITE-GATE`, `VERIFY-GATE`. Each is `PASS` or `SKIP(reason)`. "
+        "None is omitted, merged or paraphrased.\n"
+        "2. **A SKIP reason points at this request.** It names the "
+        "feature of *this* request that makes the habit unnecessary "
+        "(a one-line change; no external fact the plan rests on; nothing "
+        "irreversible at stake). \"Simple task\" is not a reason. If no "
+        "specific feature can be named, the gate reads `PASS`.\n"
+        "3. **Run every PASSed habit** as its skill prescribes, ledger "
+        "and all, and let `verify_mechanism.py` check the archive.\n"
+        "4. **Six SKIPs is a legitimate answer.** The owner asked to see "
+        "the six decisions, not to watch six ceremonies. What this "
+        "section forbids is the silent skip — a gate left unmentioned — "
+        "never the skip itself.\n\n"
+        "This is the owner's side of the delegation posture: the owner "
+        "decides *which judgements are made out loud*; how each PASSed "
+        "habit is carried out stays yours. It lasts for the turn it was "
+        "asked for; the next turn returns to Section 1 unless the owner "
+        "asks again."
+    )
     out.append("## 2. Cold-start reading order")
     out.append(
         "1. `cursor-agent-team/AGENTS-GUIDE.md` — stance, habits, persona map, "
@@ -529,7 +561,8 @@ def render_master_skill(commands, master) -> str:
         "Humans keep the `/crew`, `/discuss`, ... slash commands — every mask "
         "is still a command, fully supported. Skills are the model's path: "
         "same six masks, self-assembled per turn, plus the six habits. The "
-        "two paths reach the same meeting room."
+        "two paths reach the same meeting room. Section 1b is not a command: "
+        "the owner asks for the gates in words, and you report them."
     )
     out.append("---\n" + history_footer({"history": master["history"]}))
     return "\n\n".join(out) + "\n"
