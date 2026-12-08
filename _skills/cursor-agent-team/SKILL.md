@@ -1,6 +1,6 @@
 ---
 name: cursor-agent-team
-description: "Master routing skill for Cursor Agent Team (CAT): the discipline layer for strong models. Six working habits are loaded by default (need, read, search, think, write, verify — nobody has to say use-multipass or use-needfinding); six role masks organise the work; delegation posture is owner-decides-why / agent-decides-how. Picks the right habit gate and the right mask, points to the authoritative protocols, and enforces the workspace/marker contracts. Controllable toward downstream (dispatchers may put masks on sub-agents and enforce the CAT pipeline for predictable, auditable output). Invoke when: the working repo has a cursor-agent-team/ checkout; a frontier agent starts or continues work there; the user mentions CAT, role masks, crew, discussion tree, ai_workspace, or sub-agent dispatch."
+description: "Master routing skill for Cursor Agent Team (CAT): the discipline layer for strong models. Six working habits are loaded by default (need, read, search, think, write, verify — nobody has to say use-multipass or use-needfinding); six role masks organise the work; delegation posture is owner-decides-why / agent-decides-how. Picks the right habit gate and the right mask, points to the authoritative protocols, and enforces the workspace/marker contracts. Carries the owner-forced gates (§1b): when the owner asks to see the gates, all six are reported in writing first, each PASS or SKIP(reason) — the silent skip is what gets forbidden, not the skip. Controllable toward downstream (dispatchers may put masks on sub-agents and enforce the CAT pipeline for predictable, auditable output). Invoke when: the working repo has a cursor-agent-team/ checkout; a frontier agent starts or continues work there; the user mentions CAT, role masks, crew, discussion tree, ai_workspace, or sub-agent dispatch."
 ---
 
 # CAT — Master Routing Skill (the model's front door)
@@ -33,6 +33,17 @@ The habits are **loaded by default** (installed as `cursor-agent-team-need/read/
 Ledgers end in a line `verify_mechanism.py <piece> <archive>` can check. The gate line is how you make the skip a *decision* rather than a drift.
 
 What the toolbox gives you on top of the habits: cross-session memory (`ai_workspace/`: topic tree, deep notes, plans, constraints), six masks to organise the work, machine-checked verification scripts, and a lookup path into project history (`discussion_topics.md` × `git log`).
+
+## 1b. Owner-forced gates (judgement stays yours; reporting does not)
+
+Section 1 leaves the gate judgement to you, and with it the choice of whether to mention the gate at all. That is right for most turns and wrong for one situation: **the owner does not trust the judgement this turn** and needs to see that the router was walked. When the owner asks for the gates to be shown — in words such as 走完整关口 / 必须走路由 / 把六个关口报出来 / show the gates / force the router, or by doubting whether the previous turn walked them — the following holds for that turn:
+
+1. **Six lines, in writing, first.** The first block of your reply, before any tool call and before any work, is six lines in order: `NEED-GATE`, `READ-GATE`, `SEARCH-GATE`, `THINK-GATE`, `WRITE-GATE`, `VERIFY-GATE`. Each is `PASS` or `SKIP(reason)`. None is omitted, merged or paraphrased.
+2. **A SKIP reason points at this request.** It names the feature of *this* request that makes the habit unnecessary (a one-line change; no external fact the plan rests on; nothing irreversible at stake). "Simple task" is not a reason. If no specific feature can be named, the gate reads `PASS`.
+3. **Run every PASSed habit** as its skill prescribes, ledger and all, and let `verify_mechanism.py` check the archive.
+4. **Six SKIPs is a legitimate answer.** The owner asked to see the six decisions, not to watch six ceremonies. What this section forbids is the silent skip — a gate left unmentioned — never the skip itself.
+
+This is the owner's side of the delegation posture: the owner decides *which judgements are made out loud*; how each PASSed habit is carried out stays yours. It lasts for the turn it was asked for; the next turn returns to Section 1 unless the owner asks again.
 
 ## 2. Cold-start reading order
 
@@ -77,14 +88,15 @@ Where the control comes from: the mask fixes behavior → outputs are **predicta
 Using it is also your call: simple subtasks can be dispatched bare; the control mode pays off for multi-step, hard-to-verify, or audit-worthy work.
 
 ## 6. Relation to slash commands
-Humans keep the `/crew`, `/discuss`, ... slash commands — every mask is still a command, fully supported. Skills are the model's path: same six masks, self-assembled per turn, plus the six habits. The two paths reach the same meeting room.
+Humans keep the `/crew`, `/discuss`, ... slash commands — every mask is still a command, fully supported. Skills are the model's path: same six masks, self-assembled per turn, plus the six habits. The two paths reach the same meeting room. Section 1b is not a command: the owner asks for the gates in words, and you report them.
 
 ---
 <!-- Generated from commands.yaml by _scripts/build_commands.py — do not edit by hand. Edit commands.yaml and regenerate. -->
 
-**Version**: v1.2.0 (Updated: 2026-12-01)
+**Version**: v1.3.0 (Updated: 2026-12-08)
 
 **Version History**:
+- v1.3.0 (2026-12-08): Owner-forced gates (§1b). Section 1 leaves the gate judgement to the model, including whether to mention a gate at all; that is right for most turns and wrong when the owner does not trust the judgement this turn. §1b takes effect on the owner's word — no slash command, the trigger is intent (走完整关口 / show the gates / doubting the previous turn): six gate lines in writing first, each PASS or SKIP(reason) with a reason that points at this request, then run every PASSed habit. Six SKIPs stay legitimate; what is forbidden is the silent skip, never the skip.
 - v1.2.0 (2026-12-01): Stance inversion (owner's directive): CAT becomes the DEFAULT stance, not an optional toolbox — the six habits are loaded by default, gates evaluated by the model itself, SKIP the normal verdict; delegation posture owner-why/agent-how; masks reframed as organisation orthogonal to habits; habit trigger table added.
 - v1.1.0 (2026-08-30): Autonomy + sub-agent control mode. CAT reframed from a discipline handbook into a power tool: the agent decides when the toolbox is worth reaching for (one-shot asks skip it); dispatching agents gain the mask-injection template to enforce the pipeline on sub-agents (outputs on disk, machine-checked evidence).
 - v1.0.0 (2026-08-30): Initial creation. Frontier-agent front door: mask-selection table, cold-start reading order, hard rules; skills become a first-class delivery vehicle alongside slash commands (v0.22.0).

@@ -118,7 +118,7 @@ Orders and reports are files, not messages. The staff's plans and dispatch heade
 - Parallel safety by file boundary. Scratchpad staging with staff promotion; topic tree staff-write-only during runs.
 - Cross-platform scheduling. Claude Code background sub-agents, Cursor background tasks, TRAE task runner. Older hosts degrade to serial, with a warning.
 - Workspace infrastructure. Topic-tree validator, write gateway, closing protocol, doctor, phase markers, response verifier.
-- Deployed on 38 host projects. The fleet is on v0.33.4; the v0.33.5 upgrade is a separate order.
+- Deployed on 38 host projects. The fleet does not move on every release: minor and patch versions are published only, and the owner triggers a fleet upgrade by hand (see Section XI).
 
 **Roadmap: the signals arm is still growing**
 
@@ -171,6 +171,8 @@ The commander remains solely responsible for what the staff does with delegated 
 1. **Gate lines.** Every ledger starts with one. A `SKIP(reason)` is a decision you can disagree with; a missing gate line is a drift.
 2. **Convergence lines and release reports.** `CONVERGED: R<n>` says a loop stopped because a round added nothing. The verify report says what is released, under which conditions, and what risk remains.
 3. **Deviations.** When the staff departs from its own stated route, say by reordering phases, changing the verification or narrowing the scope, it writes a `DEVIATION` line naming which part of the intent the change serves. A deviation you can read is initiative; one you cannot is drift.
+
+By default the gate judgement is the staff's, and a gate it judges unnecessary may go unmentioned. On a turn where you do not trust that judgement, say so: **"show the gates"** (走完整关口 / 必须走路由). The first block of the reply is then six lines, `NEED-GATE` through `VERIFY-GATE`, each `PASS` or `SKIP(reason)` with a reason that points at your request, before any tool is called. Six `SKIP`s is a fair answer. What you are asking for is not more work; it is to see the six decisions being made.
 
 ---
 
@@ -227,7 +229,17 @@ python3 _scripts/build_commands.py --check # verify no drift (use in CI)
 
 ## XI. Version
 
-Current version: **v0.33.5**, see [CHANGELOG.md](CHANGELOG.md).
+Current version: **v0.35.0**, see [CHANGELOG.md](CHANGELOG.md).
+
+Versions are three-part, `major.minor.patch`, and every change of any part is published to GitHub. What differs is whether the fleet is asked to move:
+
+| Bump | What it means | Fleet upgrade |
+|---|---|---|
+| major | a change in the model itself — stance, contracts, what the staff is | required, all hosts |
+| minor | a feature added or changed, no breakage | **not required** — published only; the owner triggers a fleet upgrade by hand when wanted |
+| patch | a fix | **not required** — published only |
+
+A host that stays on an older minor version keeps working. The owner is told in the CHANGELOG entry what the version is and whether anything is asked of the fleet.
 
 ## XII. License
 

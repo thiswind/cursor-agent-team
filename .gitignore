@@ -66,10 +66,10 @@ paper/*.log
 paper/figures/
 paper/README.md
 
-# paper v2 reference (copyrighted, not committed)
+# Local-only working directories (never published; listed here AND in the
+# publish rsync exclude list — rsync does not read .gitignore)
 paper_v2/reference/
-
-# Paper withdrawn from GitHub (2026-10-02 owner decision) — kept locally in workshop
 paper/
 paper_v2/
+paper_v4/
 doi-badge.svg
