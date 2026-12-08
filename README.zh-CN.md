@@ -236,13 +236,22 @@ python3 _scripts/build_commands.py         # 重新生成全部平台产物
 python3 _scripts/build_commands.py --check # 核对无漂移（CI 用）
 ```
 
-改这个仓库另外需要两个包：上面的维护脚本要 `PyYAML`，测试套要 `pytest`，都列在 [requirements.txt](requirements.txt)。只是使用 CAT 的话不需要装——安装器只复制文件，不装任何包：
+改这个仓库另外需要两个包：上面的维护脚本要 `PyYAML`，测试套要 `pytest`，都列在 [requirements.txt](requirements.txt)。只是使用 CAT 的话不需要装——安装器只复制文件，不装任何包。
+
+这两个包装进虚拟环境，不要直接装进解释器。有的 Python 安装被标为由操作系统或安装它的工具管理（PEP 668），往里 `pip install` 会被拒绝，报 `externally-managed-environment`。在仓库根目录下执行：
+
+```bash
+python3 -m venv .venv
+.venv/bin/python -m pip install -r requirements.txt
+```
+
+之后的维护命令和测试套都用 `.venv/bin/python` 运行。Windows 上这个路径是 `.venv\Scripts\python`。
 
 ---
 
 ## 11 版本
 
-当前版本：**v2.5.11**，见 [CHANGELOG.md](CHANGELOG.md)。
+当前版本：**v2.5.12**，见 [CHANGELOG.md](CHANGELOG.md)。
 
 版本号三段，`大版本.中版本.小版本`，只要有变化，不论哪一段，都推到 GitHub。区别只在要不要机队跟着动：
 
