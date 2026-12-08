@@ -671,6 +671,53 @@ class TestDoctorInstallLayer(TmpBase):
         self.assertNotIn("Traceback", r.stderr, r.stderr)
         self.assertIn(".trae: record v2.5.1; installed files match the product tree", r.stdout)
 
+    def test_record_that_is_not_an_object_is_unreadable_not_a_crash(self):
+        """v2.5.9: a record holding valid JSON that is not an object (a list,
+        a string, a number, null) reached `rec.get(...)` and raised
+        AttributeError — the whole run ended in a traceback. The installers
+        got the same guard in v2.5.3; this check was not looked at then."""
+        import cat_doctor
+        for i, body in enumerate(["[1, 2]", '"text"', "42", "null", "true"]):
+            with self.subTest(body=body):
+                self.tmp.cleanup()
+                self.tmp = tempfile.TemporaryDirectory()
+                self.dir = Path(self.tmp.name)
+                host, cat, _ = self._host()
+                marker = self._record(host, ".trae", "v2.5.1", self._trae_files())
+                marker.write_text(body, encoding="utf-8")
+                r = cat_doctor.check_install(host, cat)
+                self.assertEqual(r["status"], "critical", body)
+                self.assertIn(".trae: install record unreadable", r["detail"])
+
+    def test_wrong_typed_fields_do_not_crash_the_check(self):
+        """v2.5.9: `version` as a number/list/dict/bool raised AttributeError
+        in _version_tuple; `files: null` raised TypeError. Such a record is
+        not one an installer writes; it must be reported, not crash the run."""
+        import cat_doctor
+        bad_fields = ({"version": 258}, {"version": ["v2.5.1"]}, {"version": {"n": 1}},
+                      {"version": True}, {"files": None}, {"version": 3, "files": 7})
+        for bad in bad_fields:
+            with self.subTest(bad=bad):
+                self.tmp.cleanup()
+                self.tmp = tempfile.TemporaryDirectory()
+                self.dir = Path(self.tmp.name)
+                host, cat, _ = self._host()
+                marker = self._record(host, ".trae", "v2.5.1", self._trae_files())
+                rec = json.loads(marker.read_text(encoding="utf-8"))
+                rec.update(bad)
+                marker.write_text(json.dumps(rec), encoding="utf-8")
+                r = cat_doctor.check_install(host, cat)
+                self.assertEqual(r["status"], "ok", r["detail"])      # files identical
+                self.assertIsNone(r["records"][0]["warning"])
+
+    def test_version_tuple_returns_none_for_any_non_string(self):
+        import cat_doctor
+        for bad in (None, 258, ["v2.5.1"], {"n": 1}, True, "", "dev", "v2.5"):
+            with self.subTest(value=bad):
+                self.assertIsNone(cat_doctor._version_tuple(bad))
+        self.assertEqual(cat_doctor._version_tuple("v2.5.1"), (2, 5, 1))
+        self.assertEqual(cat_doctor._version_tuple(" 2.5.1 "), (2, 5, 1))
+
     def test_unreadable_record_is_critical_and_names_its_host_dir(self):
         import cat_doctor
         host, cat, _ = self._host()

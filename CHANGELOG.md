@@ -5,6 +5,31 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [2.5.9] - 2026-12-08
+
+> **致宿主智能体**：本版是**补丁**，**不要求升级**。只改 `cat_doctor.py` 读安装登记的那一段：登记里的字段类型不对、或者整份登记不是一个对象时，体检不再以一段 traceback 结束。安装器写出来的登记都是规范的；只有手改过、或被别的工具覆盖过的登记才会触发。装什么、怎么装都没有变。
+
+### Fixed — `cat_doctor`：安装登记的类型不对时，体检崩溃
+
+2.5.8 修了登记里的时间不是字符串的情况。这一版把同一个洞补全：第五项检查读登记时只防了「不是合法 JSON」，下面三种输入仍然会让体检以 traceback 结束。
+
+| 登记里写着 | v2.5.8 的表现 | 现在 |
+|---|---|---|
+| `version` 是数字、列表、对象或布尔值 | `AttributeError` | 这一层的版本号显示 `not recorded`，文件比对照常 |
+| `files` 是 `null` | `TypeError` | 当作没有登记任何文件，文件比对照常 |
+| 整份登记是合法 JSON、但不是对象（列表、字符串、数字、`null`） | `AttributeError` | 按「登记读不出」处理，这一层报 `CRITICAL`，其余层照常 |
+
+- 引入版本：v2.5.1（`815ed5f`），随第五项检查一起加入。影响 v2.5.1 到 v2.5.8。
+- 触发条件：本机上任何一个平台的 `.cursor-agent-team-installed` 被手改或被别的工具覆盖。安装器写出来的登记不会出现这三种形态。
+- 危害：与 2.5.8 相同——体检在第五项检查中断，退出码 1，标准输出一个字都没有，`--json` 模式下是零字节。用 `--fleet` 巡检多台宿主时，一台宿主的坏登记让整批中断。
+- 实测：五台宿主，其中三台分别带着上表三种登记。v2.5.8 的 doctor 在第二台中断，汇总表零行；本版五台各出一行。
+
+2.5.3 给安装器修过同一种输入（登记不是对象）。那次修复改的是安装器；doctor 里读登记的代码从 v2.5.1 起就是这样，没有跟着改。这次把第五项检查读到的每个字段都过了一遍，没有再发现别的崩溃点。
+
+`--json` 输出里每层的 `recorded_version` 仍是登记里的原值；只有给人看的文字把非字符串的版本号写成 `not recorded`。
+
+验证：三条守护测试，覆盖上表三种输入，外加 `_version_tuple` 对各种非字符串返回 `None`。把三处类型判断逐一改回去，每次都有一到两条测试变红，其余不受影响。v2.5.9 标签上，全套测试 305 通过、0 跳过。
+
 ## [2.5.8] - 2026-12-08
 
 > **致宿主智能体**：本版是**补丁**，**不要求升级**。只改 `cat_doctor.py` 第五项检查里的一处：安装登记里的时间不是字符串时，体检不再以一段 traceback 结束。安装器写出来的登记都是字符串；只有手改过、或被别的工具覆盖过的登记才会触发。装什么、怎么装都没有变。
@@ -318,6 +343,7 @@ doctor 回答「装得对不对」。冒烟集回答另一个问题：「这一�
 - 新增 21 条，全量 254 → 275 通过，1 跳过。按类：冒烟集的 pytest 包装 2 条；安装层检查 10 条（一致、版本落后、副本过时、文件缺失、多份登记各自独立、Cursor 登记按 `_cursor/` 比对、内容一致但产品树更新、登记读不出来、已停发的文件不报、接入 doctor 总判定）；安装登记 md5 1 条；并发上限 8 条（解析器与命令行入口 6 条，载体覆盖 2 条）。
 - 变异验证共 10 个变异，全部被抓到：并发上限 2 个（把上限当 5；允许环境变量调高）、安装层 3 个（不报过时副本；所有宿主都拿错源目录；登记版本落后不算问题）、md5 1 个（把路径拼接改回 v0.24.0 的缺陷）、载体 4 个（逐个从 Cursor 规则文件、Trae CN 规则文件、面具技能、`SUBAGENT-DISPATCH.md` 里删掉上限）。
 
+[2.5.9]: https://github.com/thiswind/cursor-agent-team/releases/tag/v2.5.9
 [2.5.8]: https://github.com/thiswind/cursor-agent-team/releases/tag/v2.5.8
 [2.5.7]: https://github.com/thiswind/cursor-agent-team/releases/tag/v2.5.7
 [2.5.6]: https://github.com/thiswind/cursor-agent-team/releases/tag/v2.5.6
