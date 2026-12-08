@@ -240,7 +240,7 @@ python3 _scripts/build_commands.py --check # 核对无漂移（CI 用）
 
 ## 11 版本
 
-当前版本：**v2.5.6**，见 [CHANGELOG.md](CHANGELOG.md)。
+当前版本：**v2.5.7**，见 [CHANGELOG.md](CHANGELOG.md)。
 
 版本号三段，`大版本.中版本.小版本`，只要有变化，不论哪一段，都推到 GitHub。区别只在要不要机队跟着动：
 

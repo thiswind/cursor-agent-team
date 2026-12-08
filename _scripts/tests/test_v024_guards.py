@@ -601,6 +601,43 @@ class TestDoctorInstallLayer(TmpBase):
         self.assertIsNotNone(r["warning"])
         self.assertIn("product tree changed after the last install", r["warning"])
 
+    def test_product_file_written_in_the_install_second_is_not_after_the_install(self):
+        """v2.5.7: `installed_at` is recorded to the second; a file's mtime
+        carries fractions. Comparing them directly called a product tree
+        "changed after the last install" on a host that was cloned and
+        installed within one second (seen on the published v2.5.6: .cursor
+        and .claude were warned, .trae — recorded a second later — was not)."""
+        import cat_doctor
+        host, cat, _ = self._host()
+        base = time.mktime(time.strptime("2026-12-08 12:00:00", "%Y-%m-%d %H:%M:%S"))
+        self._record(host, ".trae", "v2.5.1", self._trae_files(),
+                     installed_at="2026-12-08 12:00:00")
+        for rel in ("_skills/cursor-agent-team-crew/SKILL.md",
+                    "_trae_cn/rules/cat-router.md"):
+            os.utime(cat / rel, (base + 0.5, base + 0.5))     # same second, fraction > 0
+        r = cat_doctor.check_install(host, cat)
+        self.assertEqual(r["status"], "ok", r["detail"])
+        self.assertIsNone(r["warning"])
+
+    def test_product_file_from_the_next_second_still_warns(self):
+        import cat_doctor
+        host, cat, _ = self._host()
+        base = time.mktime(time.strptime("2026-12-08 12:00:00", "%Y-%m-%d %H:%M:%S"))
+        self._record(host, ".trae", "v2.5.1", self._trae_files(),
+                     installed_at="2026-12-08 12:00:00")
+        os.utime(cat / "_trae_cn/rules/cat-router.md", (base + 1.0, base + 1.0))
+        r = cat_doctor.check_install(host, cat)
+        self.assertEqual(r["status"], "ok")
+        self.assertIn("product tree changed after the last install", r["warning"])
+
+    def test_record_without_a_parseable_timestamp_never_warns(self):
+        import cat_doctor
+        host, cat, _ = self._host()
+        self._record(host, ".trae", "v2.5.1", self._trae_files(), installed_at="")
+        r = cat_doctor.check_install(host, cat)
+        self.assertEqual(r["status"], "ok")
+        self.assertIsNone(r["warning"])
+
     def test_unreadable_record_is_critical_and_names_its_host_dir(self):
         import cat_doctor
         host, cat, _ = self._host()
