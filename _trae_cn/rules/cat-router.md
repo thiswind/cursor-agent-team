@@ -1,6 +1,6 @@
 ---
 name: cat-router
-description: Cursor Agent Team (CAT) router — always-on stance. Six working habits loaded by default (need/read/search/think/write/verify, gates evaluated by the model, SKIP the normal verdict); when the owner asks to see the gates, all six are reported in writing first, each PASS or SKIP(reason). Six role masks to organise the work, delegation posture owner-decides-why / agent-decides-how. Applies to any repo with a cursor-agent-team/ checkout.
+description: Cursor Agent Team (CAT) router — always-on stance. Six working habits loaded by default (need/read/search/think/write/verify, gates evaluated by the model, SKIP the normal verdict); the regulations are on the wall — when the owner asks to see the gates, all six are read out in writing first, each PASS or SKIP(reason). Six role masks to organise the work, delegation posture owner-decides-why / agent-decides-how. Applies to any repo with a cursor-agent-team/ checkout.
 alwaysApply: true
 ---
 
@@ -33,13 +33,15 @@ its threshold; one-line changes and clear small fixes read SKIP at every
 gate. Running the suite for its own sake is ceremony.
 
 **When the owner asks to see the gates** (走完整关口 / 必须走路由 / show the
-gates / force the router, or doubts whether the last turn walked them), the
-gates stop being yours to judge silently: the first block of your reply is
-six lines — `NEED-GATE`, `READ-GATE`, `SEARCH-GATE`, `THINK-GATE`,
-`WRITE-GATE`, `VERIFY-GATE` — each `PASS` or `SKIP(reason)` with a reason
-that points at this request, before any tool call; then run every PASSed
-habit. Six SKIPs is a legitimate answer; a gate left unmentioned is not.
-Protocol: master routing skill §1b (owner-forced gates).
+gates / read the regulations out, or doubts whether the last turn walked
+them), the gates stop being yours to judge silently: the first block of
+your reply is six lines — `NEED-GATE`, `READ-GATE`, `SEARCH-GATE`,
+`THINK-GATE`, `WRITE-GATE`, `VERIFY-GATE` — each `PASS` or `SKIP(reason)`
+with a reason that points at this request, before any tool call; then run
+every PASSed habit. Six SKIPs is a legitimate answer; a gate left
+unmentioned is not. You already work this way; the wall is there because
+a professional still forgets one regulation mid-task.
+Protocol: master routing skill §1b (the regulations on the wall).
 
 ## Six masks — how the work is organised
 

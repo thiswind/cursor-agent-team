@@ -33,6 +33,8 @@ CAT operates at the **operational level**, the level at which campaigns are plan
 
 The staff does not raise the model's ceiling. A frontier model already reasons, codes, uses tools and remembers the conversation. CAT adds none of that. What a model does not bring is the working discipline that makes work come out right, and that is what CAT installs. The principle holds on both sides of the analogy: an AI can make decisions, but it cannot carry risk and responsibility. The commander does.
 
+That discipline has taken three forms as the models grew. With weak models, CAT 1.0 was a harness: every step prescribed, because an unmanaged agent went wrong. With strong ones, CAT 2.0 took the harness off. A strong model already carried the working habits; the staff judged its own gates and `SKIP` became the normal verdict. Used for a while, that had a cost: a professional who knows the regulations still forgets one mid-task, and a gate left unmentioned looks the same as a gate that was never weighed. CAT 2.5 puts the regulations back on the wall. Nothing is bound. The six habits are still yours to judge, but when the commander asks to see the gates, you read them out.
+
 <p align="center">
   <img src="headquarters-v3-en.svg" alt="CAT headquarters, three tiers: the commander's intent at the top; the staff in the middle with six habit strips (need, read, search, think, write, verify) and a gate-ledger-convergence bar; task-organized elements at the bottom wearing masks (crew, discuss, writer, prompt_engineer, spec_translator, workflow); a common operational picture running down the side that every tier reads and each element annotates in its own lane" width="820">
 </p>
@@ -110,8 +112,9 @@ Orders and reports are files, not messages. The staff's plans and dispatch heade
 
 ## V. What Is Implemented, and What the Staff Is Still Building
 
-**Implemented, in the field (v0.33.5):**
+**Implemented, in the field (through CAT v2.5.0):**
 
+- **The regulations on the wall** (v2.5.0). On the commander's word, all six gates are read out in writing before any tool is called, each `PASS` or `SKIP(reason)`. See Section VII.
 - Six habit skills with full method text and machine-checked ledgers. `verify_mechanism.py` validates all six pieces.
 - Default stance on all three hosts. An always-on router rule; habits loaded, gates self-evaluated, `SKIP` the normal verdict.
 - Dispatch pipeline. `dispatch_header.py` renders a compliant header; `verify_dispatch_return.py` checks the structured return with a two-strikes ledger. Field-tested 2026-08-29 with three parallel masked sub-agents: 3/3 first-return compliance.
@@ -172,7 +175,7 @@ The commander remains solely responsible for what the staff does with delegated 
 2. **Convergence lines and release reports.** `CONVERGED: R<n>` says a loop stopped because a round added nothing. The verify report says what is released, under which conditions, and what risk remains.
 3. **Deviations.** When the staff departs from its own stated route, say by reordering phases, changing the verification or narrowing the scope, it writes a `DEVIATION` line naming which part of the intent the change serves. A deviation you can read is initiative; one you cannot is drift.
 
-By default the gate judgement is the staff's, and a gate it judges unnecessary may go unmentioned. On a turn where you do not trust that judgement, say so: **"show the gates"** (走完整关口 / 必须走路由). The first block of the reply is then six lines, `NEED-GATE` through `VERIFY-GATE`, each `PASS` or `SKIP(reason)` with a reason that points at your request, before any tool is called. Six `SKIP`s is a fair answer. What you are asking for is not more work; it is to see the six decisions being made.
+By default the gate judgement is the staff's, and a gate it judges unnecessary may go unmentioned. The staff is a professional and knows the six regulations; a professional still forgets one mid-task, and a gate left unmentioned looks the same as one never weighed. So the regulations are on the wall, and reading them out is yours to ask for: **"show the gates"** (走完整关口 / 必须走路由). The first block of the reply is then six lines, `NEED-GATE` through `VERIFY-GATE`, each `PASS` or `SKIP(reason)` with a reason that points at your request, before any tool is called. Six `SKIP`s is a fair answer. What you are asking for is not more work; it is to see the six decisions being made.
 
 ---
 
@@ -229,7 +232,7 @@ python3 _scripts/build_commands.py --check # verify no drift (use in CI)
 
 ## XI. Version
 
-Current version: **v0.35.0**, see [CHANGELOG.md](CHANGELOG.md).
+Current version: **v2.5.0**, see [CHANGELOG.md](CHANGELOG.md).
 
 Versions are three-part, `major.minor.patch`, and every change of any part is published to GitHub. What differs is whether the fleet is asked to move:
 
@@ -240,6 +243,16 @@ Versions are three-part, `major.minor.patch`, and every change of any part is pu
 | patch | a fix | **not required** — published only |
 
 A host that stays on an older minor version keeps working. The owner is told in the CHANGELOG entry what the version is and whether anything is asked of the fleet.
+
+**Why the number jumps from v0.35.0 to v2.5.0.** The owner has spoken of CAT as 1.0 and 2.0 for some time: 1.0 when the six masks were complete, 2.0 when the harness came off. The tags never caught up. Every versioned release up to 2026-12-08 was tagged `0.x`, which told the reader the product had not yet reached its first stable form. The owner ruled on 2026-12-08 that from this release on the tag says what the product is. Three anchors, each a tag on the public repository:
+
+| Tag | Also tagged as | Date | What it was |
+|---|---|---|---|
+| `v1.0.0` | `v0.22.0` | 2026-08-30 | the six masks complete as installable skills |
+| `v2.0.0` | `v0.33.0` | 2026-12-01 | the harness comes off: default stance, self-judged gates |
+| `v2.5.0` | — | 2026-12-08 | the regulations on the wall |
+
+Releases between the anchors keep only their `0.x` names for now (`v0.35.0` is the same day's first cut of v2.5.0, before the renumbering). A full old-to-new table is pending. The old names are not removed: the fleet's install records still cite them.
 
 ## XII. License
 

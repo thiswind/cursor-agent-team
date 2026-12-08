@@ -309,6 +309,44 @@ class TestCatDoctor(TmpBase):
         form, detail = cat_doctor.detect_form(self.dir)
         self.assertEqual(form, "orphan-pseudo-submodule")
 
+    def test_check_version_accepts_a_retroactive_second_tag(self):
+        """v2.5.0: one commit may carry two tags — v1.0.0 is also v0.22.0,
+        v2.0.0 is also v0.33.0. `git describe` returns only one of them (the
+        newer name), so a host that legitimately sits on that commit with
+        VERSION = 0.22.0 used to be reported as disagreeing with its tag.
+        The doctor must accept a match with any tag on the commit, and must
+        still warn on a real disagreement."""
+        import cat_doctor
+        cat = self.dir / "cursor-agent-team"
+        cat.mkdir()
+        (cat / "VERSION").write_text("0.22.0\n", encoding="utf-8")
+
+        def git(*a):
+            subprocess.run(["git", "-C", str(cat), *a], check=True,
+                           capture_output=True)
+
+        git("init", "-q")
+        git("-c", "user.name=t", "-c", "user.email=t@t", "commit", "-q",
+            "--allow-empty", "-m", "release 0.22.0")
+        git("tag", "-a", "v0.22.0", "-m", "original")
+        # the retroactive name, added later on the same commit (as on the
+        # public repository)
+        git("tag", "-a", "v1.0.0", "-m", "retroactive")
+        # which of the two `git describe` picks is git's business and is not
+        # stable across repositories (the public one says v1.0.0, a fresh
+        # temp one says v0.22.0) — which is exactly why the doctor must
+        # accept a match with ANY tag on the commit
+        r = cat_doctor.check_version(cat)
+        self.assertIsNone(r["warning"], r["warning"])
+        self.assertEqual(sorted(r["tags"]), ["v0.22.0", "v1.0.0"])
+        self.assertIn("v0.22.0/v1.0.0", r["detail"])
+
+        # a genuine disagreement is still reported
+        (cat / "VERSION").write_text("9.9.9\n", encoding="utf-8")
+        r = cat_doctor.check_version(cat)
+        self.assertIsNotNone(r["warning"])
+        self.assertIn("9.9.9", r["warning"])
+
     def test_orphan_no_false_positive_on_foreign_submodule(self):
         import cat_doctor
         (self.dir / ".git").mkdir()

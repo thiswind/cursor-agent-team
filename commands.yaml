@@ -28,14 +28,15 @@ master_skill:
     use-needfinding); six role masks organise the work; delegation posture is
     owner-decides-why / agent-decides-how. Picks the right habit gate and the
     right mask, points to the authoritative protocols, and enforces the
-    workspace/marker contracts. Carries the owner-forced gates (§1b): when
+    workspace/marker contracts. Carries the regulations on the wall (§1b):
+    a professional knows the rules and still forgets one mid-task, so when
     the owner asks to see the gates, all six are reported in writing first,
     each PASS or SKIP(reason) — the silent skip is what gets forbidden, not
     the skip. Controllable toward downstream (dispatchers
     may put masks on sub-agents and enforce the CAT pipeline for predictable,
     auditable output).
   history:
-    - "v1.3.0 (2026-12-08): Owner-forced gates (§1b). Section 1 leaves the gate judgement to the model, including whether to mention a gate at all; that is right for most turns and wrong when the owner does not trust the judgement this turn. §1b takes effect on the owner's word — no slash command, the trigger is intent (走完整关口 / show the gates / doubting the previous turn): six gate lines in writing first, each PASS or SKIP(reason) with a reason that points at this request, then run every PASSed habit. Six SKIPs stay legitimate; what is forbidden is the silent skip, never the skip."
+    - "skill v1.3.0 (CAT v2.5.0, 2026-12-08): The regulations on the wall (§1b). Section 1 leaves the gate judgement to the model, including whether to mention a gate at all. That is right for most turns and has one cost: a trained professional still forgets a rule mid-task, and an unmentioned gate cannot be told from an unweighed one. §1b puts the regulations back on the wall, not around the wrists — no slash command, the trigger is the owner's word (走完整关口 / show the gates / doubting the previous turn): six gate lines in writing first, each PASS or SKIP(reason) with a reason that points at this request, then run every PASSed habit. Six SKIPs stay legitimate; what is forbidden is the silent skip, never the skip."
     - "v1.2.0 (2026-12-01): Stance inversion (owner's directive): CAT becomes the DEFAULT stance, not an optional toolbox — the six habits are loaded by default, gates evaluated by the model itself, SKIP the normal verdict; delegation posture owner-why/agent-how; masks reframed as organisation orthogonal to habits; habit trigger table added."
     - "v1.1.0 (2026-08-30): Autonomy + sub-agent control mode. CAT reframed from a discipline handbook into a power tool: the agent decides when the toolbox is worth reaching for (one-shot asks skip it); dispatching agents gain the mask-injection template to enforce the pipeline on sub-agents (outputs on disk, machine-checked evidence)."
     - "v1.0.0 (2026-08-30): Initial creation. Frontier-agent front door: mask-selection table, cold-start reading order, hard rules; skills become a first-class delivery vehicle alongside slash commands (v0.22.0)."
