@@ -113,18 +113,33 @@ def detect_form(host_root: Path, cat_dir_name="cursor-agent-team"):
 def check_version(cat_root: Path):
     vfile = cat_root / "VERSION"
     version = vfile.read_text(encoding="utf-8").strip() if vfile.is_file() else "unknown"
-    tag = run_git(cat_root, "describe", "--tags", "--abbrev=0") if (cat_root / ".git").exists() else None
+    has_git = (cat_root / ".git").exists()
+    # Since v2.5.0 one commit can carry several tags (v1.0.0 = v0.22.0,
+    # v2.0.0 = v0.33.0: retroactive names for the product's generations).
+    # `git describe` returns only one of them, so collect every tag on the
+    # nearest tagged commit and accept a match with any.
+    tags = []
+    if has_git:
+        nearest = run_git(cat_root, "describe", "--tags", "--abbrev=0")
+        if nearest:
+            # peel the annotated tag to its commit, then take every name on it
+            commit = run_git(cat_root, "rev-list", "-n1", nearest)
+            if commit:
+                out = run_git(cat_root, "tag", "--points-at", commit)
+                tags = out.split() if out else []
+    tag = tags[0] if tags else None
     dirty = False
-    if (cat_root / ".git").exists():
+    if has_git:
         st = run_git(cat_root, "status", "--porcelain")
         dirty = bool(st)
-    detail = f"VERSION={version}" + (f", last-tag={tag}" if tag else "") + \
+    tag_show = "/".join(tags) if tags else None
+    detail = f"VERSION={version}" + (f", last-tag={tag_show}" if tag_show else "") + \
              (", working-tree dirty" if dirty else "")
     warn = None
-    if tag and version not in tag:
-        warn = f"VERSION file ({version}) and git tag ({tag}) disagree"
-    return {"version": version, "tag": tag, "dirty": dirty, "detail": detail,
-            "warning": warn}
+    if tags and not any(version in t for t in tags):
+        warn = f"VERSION file ({version}) and git tag ({tag_show}) disagree"
+    return {"version": version, "tag": tag, "tags": tags, "dirty": dirty,
+            "detail": detail, "warning": warn}
 
 
 def check_ignore(host_root: Path, cat_dir_name="cursor-agent-team"):

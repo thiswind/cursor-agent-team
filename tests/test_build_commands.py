@@ -203,16 +203,27 @@ class TestFrontierSkills(unittest.TestCase):
         self.assertIn("owner-decides-why / agent-decides-how", fm)
 
     def test_master_skill_carries_owner_forced_gates(self):
-        """v0.35.0 (owner, 2026-12-08): the v0.33.0 stance left the gate
+        """CAT v2.5.0 (owner, 2026-12-08): the v2.0.0 stance left the gate
         judgement to the model — including whether to mention a gate at all.
         The owner's discomfort with that was not the skip; it was not being
-        able to see the router being walked. §1b makes the six decisions
-        visible on the owner's word, with no slash command of its own."""
+        able to tell a judged SKIP from a gate never weighed. A trained
+        professional still forgets a rule mid-task, so the regulations go
+        back on the wall — not around the wrists. §1b reads them out on the
+        owner's word, with no slash command of its own."""
         content = self.targets["_skills/cursor-agent-team/SKILL.md"]
-        sec = content.split("## 1b. Owner-forced gates", 1)[1].split("## 2.", 1)[0]
+        sec = content.split("## 1b. The regulations on the wall", 1)[1].split("## 2.", 1)[0]
         # §1b sits between the habit table and the cold-start order
         self.assertLess(content.index("## 1a."), content.index("## 1b."))
         self.assertLess(content.index("## 1b."), content.index("## 2. Cold-start"))
+        # the 2.5 positioning: visible, not bound. Compare on whitespace-
+        # normalised text so a re-wrap of the source cannot break the guard.
+        flat = " ".join(sec.split())
+        self.assertIn("go back on the wall, not around your wrists", flat)
+        self.assertIn("still forgets one mid-task", flat)
+        self.assertIn("You already work this way", flat)
+        # the 2.0 'distrust' framing must not come back: the wall is for
+        # everyone who knows the rules, not a remedy for one bad turn
+        self.assertNotIn("does not trust", sec)
         # all six gates are named, in order, as the required first block
         pos = [sec.index(f"`{g}-GATE`") for g in
                ("NEED", "READ", "SEARCH", "THINK", "WRITE", "VERIFY")]
@@ -224,17 +235,18 @@ class TestFrontierSkills(unittest.TestCase):
         self.assertIn("feature of *this* request", sec)
         self.assertIn("Simple task", sec)
         self.assertIn("the gate reads `PASS`", sec)
-        # forced reporting is not forced activation
+        # reading the regulations out is not running six ceremonies
         self.assertIn("Six SKIPs is a legitimate answer", sec)
         self.assertIn("silent skip", sec)
         # the trigger is the owner's word, not a command
         self.assertIn("show the gates", sec)
+        self.assertIn("read the regulations out", sec)
         self.assertNotIn("/cat`", content)
         # §6 tells the reader §1b exists from the slash-command angle too
         self.assertIn("§1b", content.split("## 6. Relation to slash commands", 1)[1])
         # the frontmatter is what a drifting session reads first
         fm = content.split("---")[1]
-        self.assertIn("owner-forced gates", fm.lower())
+        self.assertIn("regulations on the wall", fm.lower())
 
     def test_mask_skills_distinguish_masks_from_habits(self):
         """v0.33.0: mask skills say masks are chosen by task shape AND that the
@@ -351,6 +363,12 @@ class TestRouterStance(unittest.TestCase):
         self.assertIn("before any tool call", body)
         self.assertIn("Six SKIPs is a legitimate answer", body)
         self.assertIn("master routing skill §1b", body)
+        # the 2.5 framing travels with the pointer: the wall is for a
+        # professional who forgets, and the old trigger wording is gone
+        self.assertIn("the wall is there because a professional still forgets",
+                      " ".join(body.split()))
+        self.assertIn("§1b (the regulations on the wall)", body)
+        self.assertNotIn("force the router", body)
         # the pointer must not turn the default into ceremony
         self.assertIn("SKIP is the normal verdict", body)
         # and the frontmatter description — the first line a host shows —
