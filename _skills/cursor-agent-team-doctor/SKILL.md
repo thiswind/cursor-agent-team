@@ -26,7 +26,7 @@ The two-command self-check table from AGENTS-GUIDE sec.5.2, promoted to one comm
 ## References
 
 - AGENTS-GUIDE.md sec.5 (deployment topologies)
-- DEPLOYMENT.md (v0.24.0)
+- docs/DEPLOYMENT.md (v0.24.0; moved from the repository root to docs/ in CAT v2.5.11)
 
 ---
 <!-- Generated from commands.yaml by _scripts/build_commands.py — do not edit by hand. Edit commands.yaml and regenerate. -->

@@ -1053,7 +1053,7 @@ operation_skills:
       - "Run cat_smoke.py from the product tree, as the table above says. The copy installed under the skill's scripts/ exits 2 from there: it finds the real workspace by its own location, and beside the skills there is none"
     references:
       - "AGENTS-GUIDE.md sec.5 (deployment topologies)"
-      - "DEPLOYMENT.md (v0.24.0)"
+      - "docs/DEPLOYMENT.md (v0.24.0; moved from the repository root to docs/ in CAT v2.5.11)"
     history:
       - "v1.2.0 (CAT v2.5.1, 2026-12-08): fifth check, install layer — issue #12, second case. The four checks read the product tree only, so a host could carry v2.x in cursor-agent-team/ and a copy of an older release under .<host>/ and pass. The fifth compares every install record with the product tree file by file; stale is critical."
       - "v1.1.0 (CAT v2.5.1, 2026-12-08): cat_smoke.py added — issue #12. The doctor passed while the closing protocol's --note and --tree-file paths had failed on argparse since v0.24.0; nothing exercised the real invocation path. Twelve fixed tasks, positive and negative, run on a throwaway host."

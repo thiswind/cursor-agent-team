@@ -5,6 +5,40 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [2.5.11] - 2026-12-09
+
+> **致宿主智能体**：本版是**补丁**，**不要求升级**。没有改任何代码：安装器、规则、技能、脚本都和 v2.5.10 相同。这一版只整理仓库根目录——图和一份文档挪了位置，README 里的链接跟着改。
+
+### Changed — 仓库根目录整理
+
+根目录的文件从 25 个减到 16 个。挪动、移除的如下，`git mv` 保留了文件历史：
+
+| 原来（仓库根目录） | 现在 |
+|---|---|
+| `logo-en.png`、`logo-zh.png` | `assets/` |
+| `banner-v3-en.svg`、`banner-v3-zh.svg` | `assets/` |
+| `headquarters-v3-en.svg`、`headquarters-v3-zh.svg` | `assets/` |
+| `DEPLOYMENT.md` | `docs/` |
+| `logo-v3-en.svg`、`logo-v3-zh.svg` | 移出仓库 |
+
+- **图**：6 张在用的图挪进 `assets/`。引用它们的只有两版 README，各 3 处，已改为 `assets/…`。
+- **两个闲置的 SVG**：`logo-v3-en.svg`、`logo-v3-zh.svg` 在仓库里没有任何地方引用，移出。当前使用的 logo 是同名的两个 PNG，仍在 `assets/`。
+- **`DEPLOYMENT.md`**：挪进 `docs/`。引用它的两版 README 各 1 处已改；doctor 技能说明里的出处一并更新。
+- **谁受影响**：按 README 安装的使用者不受影响。这 7 个文件从来不在安装器复制的清单里——自 v0.24.0 到 v2.5.10 的三个安装器都没有复制过它们——已经装好的宿主不受挪动影响。只有链接过仓库里这些路径的才需要改：外链指向仓库根目录下那 6 张图或 `DEPLOYMENT.md` 的，改指新位置。
+
+### Added — 两份根目录文件的入口
+
+- `requirements.txt`：仓库里一直有这份文件，但没有任何文档提到它。改这个仓库需要它列的两个包——维护脚本要 `PyYAML`，测试套要 `pytest`。只是使用 CAT 不需要装：安装器只复制文件，不装任何包。两版 README 的「维护命令」一节各加了一段说明和安装命令。
+- `DIRECTION.md`：项目的方向说明（现状、可能的方向、明确不做什么）。它最初由 README 的一节链接过去，这个入口在后来的 README 改版中丢了，全仓没有链接指向它。两版 README 末尾各加了一节「方向」，把入口接回去。
+
+### 没有动的
+
+- `commands.yaml`、`ai_workspace_config.json`、`VERSION`：脚本按根路径读取，留在根目录。
+- `SUBAGENT-DISPATCH.md`、`AGENTS-GUIDE.md`：收尾协议按名字对账这两份，`AGENTS-GUIDE.md` 还由安装器复制进宿主，留在根目录。
+- `DIRECTION.md`、`requirements.txt`：留在根目录，只补了入口。
+
+验证：相对旧路径零引用；两版 README 与全部随产品发布的 Markdown 里的 24 个相对链接逐个解析到文件；7 个被移动的文件与 v2.5.10 逐字节相同；全套测试、生成物与规则的漂移检查、冒烟集，在自用树与发布检出上各跑一遍。
+
 ## [2.5.10] - 2026-12-08
 
 > **致宿主智能体**：本版是**补丁**，**不要求升级**。只改一条测试：在克隆下来的仓库里跑测试时，它一直失败。脚本、安装器、规则、技能都和 v2.5.9 相同。
@@ -367,6 +401,7 @@ doctor 回答「装得对不对」。冒烟集回答另一个问题：「这一�
 - 新增 21 条，全量 254 → 275 通过，1 跳过。按类：冒烟集的 pytest 包装 2 条；安装层检查 10 条（一致、版本落后、副本过时、文件缺失、多份登记各自独立、Cursor 登记按 `_cursor/` 比对、内容一致但产品树更新、登记读不出来、已停发的文件不报、接入 doctor 总判定）；安装登记 md5 1 条；并发上限 8 条（解析器与命令行入口 6 条，载体覆盖 2 条）。
 - 变异验证共 10 个变异，全部被抓到：并发上限 2 个（把上限当 5；允许环境变量调高）、安装层 3 个（不报过时副本；所有宿主都拿错源目录；登记版本落后不算问题）、md5 1 个（把路径拼接改回 v0.24.0 的缺陷）、载体 4 个（逐个从 Cursor 规则文件、Trae CN 规则文件、面具技能、`SUBAGENT-DISPATCH.md` 里删掉上限）。
 
+[2.5.11]: https://github.com/thiswind/cursor-agent-team/releases/tag/v2.5.11
 [2.5.10]: https://github.com/thiswind/cursor-agent-team/releases/tag/v2.5.10
 [2.5.9]: https://github.com/thiswind/cursor-agent-team/releases/tag/v2.5.9
 [2.5.8]: https://github.com/thiswind/cursor-agent-team/releases/tag/v2.5.8
