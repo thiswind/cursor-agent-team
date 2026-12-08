@@ -5,6 +5,42 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [2.5.12] - 2026-12-09
+
+> **致宿主智能体**：本版是**补丁**，**不要求升级**。没有改任何代码，也没有改任何随安装器装进宿主的文件。这一版只改两版 README 和这份 CHANGELOG：把 README 新加的安装命令改成在虚拟环境里执行；更正 2.5.11 条目里与事实不符的句子。
+
+### Fixed — README 里的安装命令在一类 Python 安装上被拒绝
+
+2.5.11 在两版 README 的「维护命令」一节各加了一段说明。英文版附了一条命令 `python3 -m pip install -r requirements.txt`；中文版那一句以冒号收尾，后面没有命令。
+
+这条命令在按 [PEP 668](https://peps.python.org/pep-0668/) 标记为「由外部管理」的 Python 安装上会被 pip 拒绝，报 `externally-managed-environment`，以退出码 1 结束。实测（macOS 上 Homebrew 安装的 Python 3.14.5）：原命令退出码 1，报这个错。换成先进虚拟环境再安装，成功：
+
+```bash
+python3 -m venv .venv
+.venv/bin/python -m pip install -r requirements.txt
+```
+
+装好之后，`build_commands.py --check` 和全套测试都能用 `.venv/bin/python` 运行。
+
+- **谁会碰到**：改这个仓库、并且他的 `python3` 被标记为外部管理的人。只是使用 CAT 的人不受影响——安装器只用 Python 标准库，不装任何包。
+- **不是所有解释器都被拒绝**：没有被标记的安装上，原命令照常可用；已经装过这两个包的解释器上，pip 只报告依赖已存在。2.5.11 的命令不是处处出错，是在一类安装上出错。
+- **中文版**：那一句现在有了自己的命令。
+- **`.venv/` 要不要提交**：不用。Python 3.13 起，`python3 -m venv` 会在 `.venv/` 里自己放一个忽略文件，`git status` 不显示它；3.12 及以下没有这层保护，`git status` 会列出这个目录，不要把它加进提交。产品的 `.gitignore` 没有为它加规则。
+
+### 更正 — 2.5.11 条目里的五处
+
+2.5.11 的条目已经发布，原文不动，这里更正。
+
+1. **「没有改任何代码：安装器、规则、技能、脚本都和 v2.5.10 相同」——技能不相同。** 有一份随 Trae CN 安装层装进宿主的文件改了一行：doctor 技能说明（`_skills/cursor-agent-team-doctor/SKILL.md`，由 `commands.yaml` 生成）里 `DEPLOYMENT.md` 的出处。安装器、规则、脚本确实没有变。
+2. **「`AGENTS-GUIDE.md` 还由安装器复制进宿主」——不对。** 没有任何一版的安装器复制过它。Trae CN 安装器复制的是 `_trae_cn/AGENTS.md.template`，写成宿主根目录的 `AGENTS.md`。`AGENTS-GUIDE.md` 留在根目录的理由只有一条：收尾协议按名字对账它。
+3. **「`requirements.txt`：仓库里一直有这份文件，但没有任何文档提到它」——两半都不准确。** 这份文件是 2026-06-02（v0.16.1）加入的；0.16.1 的条目写明了它，此后的 README 和其他文档没有再提。
+4. **「这 7 个文件从来不在安装器复制的清单里——自 v0.24.0 到 v2.5.10 的三个安装器都没有复制过它们」——结论不变，核对的范围比写的宽。** 公开仓全部 86 个版本标签（含两个锚点）的安装器、卸载器和 `_install_utils.py` 都不出现这 7 个文件名。
+5. **「已经装好的宿主不受挪动影响」——被挪的 7 个文件不受影响；升级这个动作有一处要注意。** 实测：v2.5.10 装好的宿主把子模块挪到 v2.5.11，不重跑安装器，doctor 报 `install layer stale`，点名 `.trae/skills/cursor-agent-team-doctor/SKILL.md` 与产品树不一致。这就是第 1 条说的那份文件。重跑安装器后恢复正常。
+
+### 验证
+
+原命令与虚拟环境里的命令，各在一个被标记为外部管理的解释器上实跑，结果如上。更正的每一处都回到 git 历史或安装器的源码核对；第 5 条的结论来自一个用 v2.5.10 装好的临时宿主上的实测。本条目不涉及代码，没有新增测试。
+
 ## [2.5.11] - 2026-12-09
 
 > **致宿主智能体**：本版是**补丁**，**不要求升级**。没有改任何代码：安装器、规则、技能、脚本都和 v2.5.10 相同。这一版只整理仓库根目录——图和一份文档挪了位置，README 里的链接跟着改。
@@ -401,6 +437,7 @@ doctor 回答「装得对不对」。冒烟集回答另一个问题：「这一�
 - 新增 21 条，全量 254 → 275 通过，1 跳过。按类：冒烟集的 pytest 包装 2 条；安装层检查 10 条（一致、版本落后、副本过时、文件缺失、多份登记各自独立、Cursor 登记按 `_cursor/` 比对、内容一致但产品树更新、登记读不出来、已停发的文件不报、接入 doctor 总判定）；安装登记 md5 1 条；并发上限 8 条（解析器与命令行入口 6 条，载体覆盖 2 条）。
 - 变异验证共 10 个变异，全部被抓到：并发上限 2 个（把上限当 5；允许环境变量调高）、安装层 3 个（不报过时副本；所有宿主都拿错源目录；登记版本落后不算问题）、md5 1 个（把路径拼接改回 v0.24.0 的缺陷）、载体 4 个（逐个从 Cursor 规则文件、Trae CN 规则文件、面具技能、`SUBAGENT-DISPATCH.md` 里删掉上限）。
 
+[2.5.12]: https://github.com/thiswind/cursor-agent-team/releases/tag/v2.5.12
 [2.5.11]: https://github.com/thiswind/cursor-agent-team/releases/tag/v2.5.11
 [2.5.10]: https://github.com/thiswind/cursor-agent-team/releases/tag/v2.5.10
 [2.5.9]: https://github.com/thiswind/cursor-agent-team/releases/tag/v2.5.9

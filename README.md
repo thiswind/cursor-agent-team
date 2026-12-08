@@ -238,17 +238,22 @@ python3 _scripts/build_commands.py         # regenerate all platform artifacts
 python3 _scripts/build_commands.py --check # verify no drift (use in CI)
 ```
 
-Working on this repository needs two more packages: `PyYAML` for the maintenance scripts above, `pytest` for the test suite. Both are listed in [requirements.txt](requirements.txt). They are not needed to use CAT — the installers copy files only and never install a package:
+Working on this repository needs two more packages: `PyYAML` for the maintenance scripts above, `pytest` for the test suite. Both are listed in [requirements.txt](requirements.txt). They are not needed to use CAT — the installers copy files only and never install a package.
+
+Install them into a virtual environment rather than into the interpreter itself. Some Python installations are marked as managed by the operating system or by the tool that installed them (PEP 668), and `pip install` into them is refused with `externally-managed-environment`:
 
 ```bash
-python3 -m pip install -r requirements.txt
+python3 -m venv .venv
+.venv/bin/python -m pip install -r requirements.txt
 ```
+
+Then run the maintenance commands and the test suite with `.venv/bin/python`. On Windows the path is `.venv\Scripts\python` instead.
 
 ---
 
 ## XI. Version
 
-Current version: **v2.5.11**, see [CHANGELOG.md](CHANGELOG.md).
+Current version: **v2.5.12**, see [CHANGELOG.md](CHANGELOG.md).
 
 Versions are three-part, `major.minor.patch`, and every change of any part is published to GitHub. What differs is whether the fleet is asked to move:
 
