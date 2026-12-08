@@ -638,6 +638,39 @@ class TestDoctorInstallLayer(TmpBase):
         self.assertEqual(r["status"], "ok")
         self.assertIsNone(r["warning"])
 
+    def test_non_string_timestamp_does_not_crash_the_check(self):
+        """v2.5.8: `installed_at: null` (also a number or a list) raised
+        TypeError inside the fifth check — the whole doctor run ended in a
+        traceback and printed no report at all. Found by the adversarial
+        lens of the v2.5.7 release audit."""
+        import cat_doctor
+        for i, bad in enumerate((None, 1796702400, [2026, 12, 8], True)):
+            with self.subTest(installed_at=bad):
+                # a fresh self.dir per subTest: _host() mkdirs the same paths
+                self.tmp.cleanup()
+                self.tmp = tempfile.TemporaryDirectory()
+                self.dir = Path(self.tmp.name)
+                host, cat, _ = self._host()
+                marker = self._record(host, ".trae", "v2.5.1", self._trae_files())
+                rec = json.loads(marker.read_text(encoding="utf-8"))
+                rec["installed_at"] = bad
+                marker.write_text(json.dumps(rec), encoding="utf-8")
+                r = cat_doctor.check_install(host, cat)
+                self.assertEqual(r["status"], "ok", r["detail"])
+                self.assertIsNone(r["records"][0]["warning"])
+
+    def test_cli_still_prints_a_report_on_a_non_string_timestamp(self):
+        import subprocess, sys
+        host, cat, _ = self._host()
+        marker = self._record(host, ".trae", "v2.5.1", self._trae_files())
+        rec = json.loads(marker.read_text(encoding="utf-8"))
+        rec["installed_at"] = None
+        marker.write_text(json.dumps(rec), encoding="utf-8")
+        r = subprocess.run([sys.executable, "-B", str(SCRIPTS / "cat_doctor.py"),
+                            "--root", str(host)], capture_output=True, text=True, timeout=60)
+        self.assertNotIn("Traceback", r.stderr, r.stderr)
+        self.assertIn(".trae: record v2.5.1; installed files match the product tree", r.stdout)
+
     def test_unreadable_record_is_critical_and_names_its_host_dir(self):
         import cat_doctor
         host, cat, _ = self._host()

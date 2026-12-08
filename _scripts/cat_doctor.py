@@ -282,19 +282,23 @@ def check_install(host_root: Path, cat_root: Path):
 
         warn = None
         if not rec_problems:
-            try:
-                installed_at = datetime.strptime(rec.get("installed_at", ""),
-                                                 "%Y-%m-%d %H:%M:%S")
-                newest = max(p.stat().st_mtime for p in src_files(cat_root)
-                             if p.is_file())
-                # The record keeps whole seconds; a file's mtime carries
-                # fractions. A file written in the install's own second is
-                # therefore not "after" it — only the next second is (v2.5.7).
-                if datetime.fromtimestamp(newest) >= installed_at + timedelta(seconds=1):
-                    warn = "product tree changed after the last install; " \
-                           "installed files are identical, no action needed"
-            except (ValueError, OSError, StopIteration):
-                pass
+            raw_stamp = rec.get("installed_at")
+            if isinstance(raw_stamp, str):
+                try:
+                    installed_at = datetime.strptime(raw_stamp, "%Y-%m-%d %H:%M:%S")
+                    newest = max(p.stat().st_mtime for p in src_files(cat_root)
+                                 if p.is_file())
+                    # The record keeps whole seconds; a file's mtime carries
+                    # fractions. A file written in the install's own second is
+                    # therefore not "after" it — only the next second is (v2.5.7).
+                    if datetime.fromtimestamp(newest) >= installed_at + timedelta(seconds=1):
+                        warn = "product tree changed after the last install; " \
+                               "installed files are identical, no action needed"
+                except (ValueError, OSError, StopIteration):
+                    pass
+            # a non-string stamp (null, a number: a hand-edited record) has no
+            # comparable time; v2.5.1–v2.5.7 raised TypeError here and the
+            # whole run ended in a traceback (v2.5.8)
 
         status = "critical" if rec_problems else "ok"
         per_record.append({
