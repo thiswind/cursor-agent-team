@@ -5,6 +5,30 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [2.5.10] - 2026-12-08
+
+> **致宿主智能体**：本版是**补丁**，**不要求升级**。只改一条测试：在克隆下来的仓库里跑测试时，它一直失败。脚本、安装器、规则、技能都和 v2.5.9 相同。
+
+### Fixed — 一条测试在克隆下来的仓库里一直失败
+
+`_scripts/tests/test_commit_workspace.py` 里的 `test_missing_path_fails_loudly` 断言「提交一个不存在的路径，脚本以退出码 1 结束」。
+
+`commit_workspace.py` 默认把**自己所在位置**的上一级当作宿主根；要指向别处得设 `CAT_HOST_ROOT`。这条测试没有设。于是脚本检查的不是测试里搭的临时宿主，而是仓库所在的那个目录：
+
+- 仓库的上一级是 git 仓：脚本继续往下走，报路径不存在，退出码 1，测试通过。
+- 仓库的上一级不是 git 仓——把仓库克隆到任意位置，就是这个情形：脚本报 `host root is not a git repository`，退出码 2，测试失败。
+
+同一个文件里的 `test_non_git_host_exit_2` 设了 `CAT_HOST_ROOT`，不受影响。
+
+- 引入版本：v0.23.0（`37a602d`，2026-09-07），与被测脚本同一个提交加入。影响 v0.23.0 到 v2.5.9。
+- 谁会碰到：克隆仓库后直接跑测试套的读者。按文档安装的宿主不跑测试套，不受影响；`cat_smoke.py` 也不调用这条测试。
+- 现在：测试把 `CAT_HOST_ROOT` 指向自己搭的临时宿主。它断言的才是它声称的那件事。
+- 没有发现别的测试依赖仓库所在的目录：v2.5.9 的克隆上只换这一条测试，全套 305 通过、0 失败。
+
+旧版本的克隆上另有一条测试会失败，这不是缺陷：`test_changelog_covers_every_published_version` 核对「仓库里每个版本标签在 CHANGELOG 里都有条目」。克隆里带着全部标签，旧代码的 CHANGELOG 里没有后来版本的条目。
+
+验证：v2.5.10 的标签克隆到上一级不是 git 仓的位置，全套测试 305 通过、0 失败；同一个位置上，v2.5.9 的克隆是 1 条失败。
+
 ## [2.5.9] - 2026-12-08
 
 > **致宿主智能体**：本版是**补丁**，**不要求升级**。只改 `cat_doctor.py` 读安装登记的那一段：登记里的字段类型不对、或者整份登记不是一个对象时，体检不再以一段 traceback 结束。安装器写出来的登记都是规范的；只有手改过、或被别的工具覆盖过的登记才会触发。装什么、怎么装都没有变。
@@ -343,6 +367,7 @@ doctor 回答「装得对不对」。冒烟集回答另一个问题：「这一�
 - 新增 21 条，全量 254 → 275 通过，1 跳过。按类：冒烟集的 pytest 包装 2 条；安装层检查 10 条（一致、版本落后、副本过时、文件缺失、多份登记各自独立、Cursor 登记按 `_cursor/` 比对、内容一致但产品树更新、登记读不出来、已停发的文件不报、接入 doctor 总判定）；安装登记 md5 1 条；并发上限 8 条（解析器与命令行入口 6 条，载体覆盖 2 条）。
 - 变异验证共 10 个变异，全部被抓到：并发上限 2 个（把上限当 5；允许环境变量调高）、安装层 3 个（不报过时副本；所有宿主都拿错源目录；登记版本落后不算问题）、md5 1 个（把路径拼接改回 v0.24.0 的缺陷）、载体 4 个（逐个从 Cursor 规则文件、Trae CN 规则文件、面具技能、`SUBAGENT-DISPATCH.md` 里删掉上限）。
 
+[2.5.10]: https://github.com/thiswind/cursor-agent-team/releases/tag/v2.5.10
 [2.5.9]: https://github.com/thiswind/cursor-agent-team/releases/tag/v2.5.9
 [2.5.8]: https://github.com/thiswind/cursor-agent-team/releases/tag/v2.5.8
 [2.5.7]: https://github.com/thiswind/cursor-agent-team/releases/tag/v2.5.7

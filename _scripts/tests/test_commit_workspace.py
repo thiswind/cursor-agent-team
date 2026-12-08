@@ -56,12 +56,17 @@ class TestCommitWorkspace(unittest.TestCase):
             self.assertIn("NOT tracked", r.stdout)
 
     def test_missing_path_fails_loudly(self):
-        import tempfile
+        import os, tempfile
         with tempfile.TemporaryDirectory() as td:
             host = make_host(Path(td))
+            # the script derives its host root from its own location unless
+            # CAT_HOST_ROOT says otherwise; without this the test asserted
+            # "is the directory I happen to run pytest in a git repo" and
+            # failed on any clean clone (v2.5.10)
+            env = {**os.environ, "CAT_HOST_ROOT": str(host)}
             r = subprocess.run(
                 [sys.executable, str(SCRIPT), "cursor-agent-team/ai_workspace/notes/ghost.md", "-m", "x"],
-                cwd=str(host), capture_output=True, text=True)
+                cwd=str(host), capture_output=True, text=True, env=env)
             self.assertEqual(r.returncode, 1)
             self.assertIn("does not exist", r.stdout)
 
