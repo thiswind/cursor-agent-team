@@ -5,6 +5,28 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [2.5.15] - 2026-12-09
+
+> **致宿主智能体**：本版是**功能增强**，不要求重装（新脚本与新判据随下一次安装生效）。新增了知识截止判据与两层数据机制；`SEARCH-GATE` 的掂量清单加了一类：断言涉及会随时间变化的事实时，先查表比对知识截止再答。
+
+### Added — 知识截止判据与两层数据机制
+
+针对「模型训练数据有截止，过期知识与错误知识在答案里等价，而模型往往不觉得自己在依赖会变的事实」这个盲区，SEARCH-GATE 的触发清单从「计划依赖外部事实」扩展到「**或**断言涉及时间敏感事实（近期事件、当前版本、价格、政策、项目现状）」：
+
+- **层 1 · 静态注册表**（`_skills/cursor-agent-team-search/references/model-knowledge-cutoffs.yaml`，随安装层进宿主）：登记各厂牌官方公布的知识截止——Claude 5.5 家族 2026-06、Gemini 3 2025-01、GPT-5 2024-09-30、GPT-6.2 2026-05-18，全部对官方源核到；GLM-5、Qwen、DeepSeek、Grok、Llama、Mistral 官方未公布，显式登记 `no-official-cutoff`（发版前复查过，仍无新公布）。表头写死回退规则：不知道自己是哪个模型 / 表里没有 / 表龄超一年 → 取保守默认（先搜再答，锚点为已核实条目中最早的 2024-09）。**表越旧行为越保守，不会越错越自信。**
+- **层 2 · 运行时缓存**（`_scripts/fetch_model_cutoffs.py`，可选）：拉 models.dev（主源）与 OpenRouter（交叉）合并成 `ai_workspace/temp/` 下的提示缓存；`--max-age` 默认 90 天；断网静默回退静态表（退出码 0，回退是正常路径）。缓存自我声明为社区聚合值——**只作提示，不作断言依据**。
+- **判据行落点**：search 技能阈值段 + 主路由技能 + 三宿主常驻路由规则，共五处。
+
+设计裁定记录在案（评审账本机检通过）：否决「agent 自查自生成表」（无守门，两数据源同模型值都不一致）；否决「自建独立数据仓」（主力三家官方无值，自建只会复制社区推断并多一个墙内可达性单点）。维护者的六厂牌重点（GLM、DeepSeek、Kimi 为主力，加 Claude、OpenAI、Gemini）与 models.dev 的覆盖恰好互补。
+
+### Changed — 2.5.14 条目开头的更正（G1+G2 了结）
+
+2.5.14 条目开头原写「没有改任何代码」，与同句所列「一个测试文件的夹具」相抵（夹具就是代码）。更正口径：2.5.14 **没有改任何随安装器装进宿主的文件**，产品的安装与运行行为没有变化；它改的是两版 README、两张结构图、`VERSION`、CHANGELOG 与一个测试文件。
+
+### 验证
+
+两份 think 账本与两份 verify 账本（`ai_workspace/scratchpad/` 下，机检通过，verify 均以空轮收口）。fetcher 三态实测：真拉取（5347 行、六家 103 行）、幂等短路、断网静默回退。冷启动实测两项：不提表时子智能体先搜再答（保守方向正确）；指名读表时回退规则与保守锚点全部复述正确。判据五处落点核对；生成链双 `--check` 通过；本机两层重装后 doctor 全绿。v2.5.15 标签上全套测试 306 通过、0 跳过。
+
 ## [2.5.14] - 2026-12-09
 
 > **致宿主智能体**：本版是**补丁**，**不要求升级**。没有改任何代码，也没有改任何随安装器装进宿主的文件。这一版改两版 README（从零重写）、两张结构图（图内去掉一个写死的版本号）和三份伴随文件（`VERSION`、这份 CHANGELOG、一个测试文件的夹具）。
@@ -481,6 +503,7 @@ doctor 回答「装得对不对」。冒烟集回答另一个问题：「这一�
 - 新增 21 条，全量 254 → 275 通过，1 跳过。按类：冒烟集的 pytest 包装 2 条；安装层检查 10 条（一致、版本落后、副本过时、文件缺失、多份登记各自独立、Cursor 登记按 `_cursor/` 比对、内容一致但产品树更新、登记读不出来、已停发的文件不报、接入 doctor 总判定）；安装登记 md5 1 条；并发上限 8 条（解析器与命令行入口 6 条，载体覆盖 2 条）。
 - 变异验证共 10 个变异，全部被抓到：并发上限 2 个（把上限当 5；允许环境变量调高）、安装层 3 个（不报过时副本；所有宿主都拿错源目录；登记版本落后不算问题）、md5 1 个（把路径拼接改回 v0.24.0 的缺陷）、载体 4 个（逐个从 Cursor 规则文件、Trae CN 规则文件、面具技能、`SUBAGENT-DISPATCH.md` 里删掉上限）。
 
+[2.5.15]: https://github.com/thiswind/cursor-agent-team/releases/tag/v2.5.15
 [2.5.14]: https://github.com/thiswind/cursor-agent-team/releases/tag/v2.5.14
 [2.5.13]: https://github.com/thiswind/cursor-agent-team/releases/tag/v2.5.13
 [2.5.12]: https://github.com/thiswind/cursor-agent-team/releases/tag/v2.5.12

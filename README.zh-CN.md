@@ -202,4 +202,4 @@ python3 -m venv .venv
 
 之后的维护命令和测试套都用 `.venv/bin/python` 运行。Windows 上这个路径是 `.venv\Scripts\python`。
 
-当前版本 **v2.5.14**，改动记录见 [CHANGELOG.md](CHANGELOG.md)。项目的方向说明见 [DIRECTION.md](DIRECTION.md)。
+当前版本 **v2.5.15**，改动记录见 [CHANGELOG.md](CHANGELOG.md)。项目的方向说明见 [DIRECTION.md](DIRECTION.md)。

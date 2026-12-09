@@ -203,4 +203,4 @@ python3 -m venv .venv
 
 Then run the maintenance commands and the test suite with `.venv/bin/python`. On Windows that path is `.venv\Scripts\python`.
 
-Current version **v2.5.14**; see [CHANGELOG.md](CHANGELOG.md). For where the project is headed, see [DIRECTION.md](DIRECTION.md).
+Current version **v2.5.15**; see [CHANGELOG.md](CHANGELOG.md). For where the project is headed, see [DIRECTION.md](DIRECTION.md).
