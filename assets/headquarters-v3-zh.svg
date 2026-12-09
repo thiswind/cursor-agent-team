@@ -27,7 +27,7 @@
   <!-- ===== classification strip (NOT a classification marking — a status bar) ===== -->
   <rect x="0" y="0" width="1300" height="22" fill="#1a1113"/>
   <text x="16" y="15" class="mono" fill="#7a6a6a" font-size="10.5" letter-spacing="1">CAT · 态势一张图 · 抽象示意 · 我军红</text>
-  <text x="1284" y="15" text-anchor="end" class="mono" fill="#7a6a6a" font-size="10.5" letter-spacing="1">图 1 · 战役层次 · v0.33.5</text>
+  <text x="1284" y="15" text-anchor="end" class="mono" fill="#7a6a6a" font-size="10.5" letter-spacing="1">图 1 · 战役层次</text>
   <line x1="0" y1="22" x2="1300" y2="22" stroke="#2e2222"/>
 
   <!-- ===== coordinate ticks (design cue, not real graticule) ===== -->

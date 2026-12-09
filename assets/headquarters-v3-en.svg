@@ -27,7 +27,7 @@
   <!-- ===== classification strip (NOT a classification marking — a status bar) ===== -->
   <rect x="0" y="0" width="1300" height="22" fill="#0d131b"/>
   <text x="16" y="15" class="mono" fill="#5f6b7d" font-size="10.5" letter-spacing="1">CAT · COMMON OPERATIONAL PICTURE · ABSTRACT</text>
-  <text x="1284" y="15" text-anchor="end" class="mono" fill="#5f6b7d" font-size="10.5" letter-spacing="1">FIG. 1 · OPERATIONAL LEVEL · v0.33.5</text>
+  <text x="1284" y="15" text-anchor="end" class="mono" fill="#5f6b7d" font-size="10.5" letter-spacing="1">FIG. 1 · OPERATIONAL LEVEL</text>
   <line x1="0" y1="22" x2="1300" y2="22" stroke="#1f2a36"/>
 
   <!-- ===== coordinate ticks (design cue, not real graticule) ===== -->

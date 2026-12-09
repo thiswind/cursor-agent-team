@@ -476,7 +476,7 @@ class TestDoctorInstallLayer(TmpBase):
     pass. The fifth check compares every install record with the product
     tree, file by file."""
 
-    def _host(self, product_version="2.5.1"):
+    def _host(self, product_version="2.5.1", tree_mtime=None):
         host = self.dir / "host"
         cat = host / "cursor-agent-team"
         for sub in ("_scripts", "_skills/cursor-agent-team-crew",
@@ -496,13 +496,20 @@ class TestDoctorInstallLayer(TmpBase):
         for rel, text in sources.items():
             (cat / rel).write_text(text, encoding="utf-8")
         # the product tree is older than every install record the tests write
-        old = time.time() - 86400
+        old = time.time() - 86400 if tree_mtime is None else tree_mtime
         for rel in sources:
             os.utime(cat / rel, (old, old))
         os.utime(cat / "VERSION", (old, old))
         return host, cat, sources
 
-    def _record(self, host, host_dir, version, files, installed_at="2026-12-08 12:00:00"):
+    def _record(self, host, host_dir, version, files, installed_at=None):
+        # An hour ago: after the day-old product tree, before now. The stamp
+        # must not be a literal date: v2.5.1–v2.5.13 paired `now - 1 day`
+        # above with "2026-12-08 12:00:00", and three tests went red on every
+        # host from 2026-12-09 12:00:01 (found that afternoon).
+        if installed_at is None:
+            installed_at = time.strftime("%Y-%m-%d %H:%M:%S",
+                                         time.localtime(time.time() - 3600))
         d = host / host_dir
         d.mkdir(parents=True, exist_ok=True)
         for rel, text in files.items():
@@ -537,6 +544,27 @@ class TestDoctorInstallLayer(TmpBase):
         self.assertTrue(r["applicable"])
         self.assertEqual(r["status"], "ok", r["detail"])
         self.assertIsNone(r["warning"])   # installed after the product tree was written
+
+    def test_fixture_holds_at_any_wall_clock_time(self):
+        """The fixture pinned `installed_at` to "2026-12-08 12:00:00" while
+        dating the product tree `now - 1 day` (v2.5.1–v2.5.13). The three
+        tests that assert no warning went red on every host from
+        2026-12-09 12:00:01 local time, with the product untouched. Date both
+        ends from the clock: the tree a day ago, the install an hour ago."""
+        from datetime import datetime, timedelta
+        import cat_doctor
+        host, cat, sources = self._host()
+        marker = self._record(host, ".trae", "v2.5.1", self._trae_files())
+        rec = json.loads(marker.read_text(encoding="utf-8"))
+        stamp = datetime.strptime(rec["installed_at"], "%Y-%m-%d %H:%M:%S")
+        # the stamp is derived from the clock, so it is about an hour old —
+        # never a literal date that the product tree outgrows
+        age = datetime.now() - stamp
+        self.assertLess(timedelta(minutes=55), age)            # derived from the clock, so
+        self.assertLess(age, timedelta(minutes=65))            # never a literal date
+        self.assertLess(max(os.stat(cat / rel).st_mtime for rel in sources), stamp.timestamp())
+        r = cat_doctor.check_install(host, cat)
+        self.assertIsNone(r["warning"], r["detail"])
 
     def test_stale_copy_is_critical_even_at_the_same_version(self):
         import cat_doctor
@@ -608,8 +636,8 @@ class TestDoctorInstallLayer(TmpBase):
         installed within one second (seen on the published v2.5.6: .cursor
         and .claude were warned, .trae — recorded a second later — was not)."""
         import cat_doctor
-        host, cat, _ = self._host()
         base = time.mktime(time.strptime("2026-12-08 12:00:00", "%Y-%m-%d %H:%M:%S"))
+        host, cat, _ = self._host(tree_mtime=base - 86400)     # whole tree before the stamp
         self._record(host, ".trae", "v2.5.1", self._trae_files(),
                      installed_at="2026-12-08 12:00:00")
         for rel in ("_skills/cursor-agent-team-crew/SKILL.md",
@@ -621,8 +649,8 @@ class TestDoctorInstallLayer(TmpBase):
 
     def test_product_file_from_the_next_second_still_warns(self):
         import cat_doctor
-        host, cat, _ = self._host()
         base = time.mktime(time.strptime("2026-12-08 12:00:00", "%Y-%m-%d %H:%M:%S"))
+        host, cat, _ = self._host(tree_mtime=base - 86400)     # whole tree before the stamp
         self._record(host, ".trae", "v2.5.1", self._trae_files(),
                      installed_at="2026-12-08 12:00:00")
         os.utime(cat / "_trae_cn/rules/cat-router.md", (base + 1.0, base + 1.0))
