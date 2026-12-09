@@ -8,6 +8,8 @@ description: "Survey a topic's literature/tooling space through keyword viewpoin
 把"多遍阅读一份文档"的方法论搬到文献空间：**单轮搜索只能捞出"这组关键词碰巧能命中的"那部分文献；换视角重新组织关键词再搜，会捞出第一轮完全没出现的近邻工作**。榨干一个课题的相关文献空间 = 用一组互补视角各搜一轮（本地 PDF 池与联网搜索都如此），交叉验证采信，直到新信息增量趋零。
 **门槛**：调研结论要支撑论文定位或设计决策（"漏掉一篇近邻就可能定位错误"）→ 值得上；查某篇具体论文、核对某个数字、随手确认概念 → 直接检索，不上。
 
+**时间敏感判据（答前的知识截止检查）**：断言涉及会随时间变化的事实——近期事件、当前版本、价格、政策、项目现状——即使你觉得自己知道，也算外部事实：你的参数化知识有截止（knowledge cutoff），过期知识与错误知识在答案里等价。先查 [references/model-knowledge-cutoffs.yaml](references/model-knowledge-cutoffs.yaml)：知道自己是哪个模型就查表比对截止日期；不知道自己是谁、表里没有、或表龄超过一年，一律取保守默认（先搜再答）。表龄超 12 个月且可联网时，可跑 `python3 cursor-agent-team/_scripts/fetch_model_cutoffs.py` 刷新运行时缓存（`ai_workspace/temp/model-cutoffs-cache.json`，社区聚合值只作提示不作断言依据，静态表仍是权威）。把查到的日期写进账本——判断归你，材料已上桌。
+
 ## 一、三原则（本方法论的宪法）
 
 1. **多视角**：一轮只用一组同质的观察方向。视角 = 一组围绕同一问题的同义/近义/换位关键词（如"模型选择必要性论证"视角：model selection necessity / why model selection matters / selector justification）。不同视角看同一片文献空间的不同侧面，缺一个视角就漏一片近邻。

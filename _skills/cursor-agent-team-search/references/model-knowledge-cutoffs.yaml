@@ -1,0 +1,86 @@
+# =============================================================================
+# 模型知识截止注册表（model knowledge cutoffs registry）
+# =============================================================================
+# 用途：回答涉及会随时间变化的事实（近期事件、当前版本、价格、政策、
+#       项目现状）时，先拿断言的时间与「你的参数化知识的截止日期」比较。
+#
+# 回退规则（先读这里）：
+# 1. 知道自己是哪个模型 → 查本表得截止日期；断言落在截止之后 → 先搜再答。
+# 2. 不知道自己是哪个模型 / 表里没有这个模型 / 条目为 no-official-cutoff
+#    → 取保守默认：按「已核实条目中最早的截止日期」处理（当前是 2024-09）。
+# 3. 表龄超过一年（verified_date 最晚一条距今 > 12 个月）→ 整表降级，
+#    一律按保守默认处理。
+#
+# 本表不替代判断，它把判断的材料摆上桌面。表会过期——回退规则保证
+# 表越旧行为越保守，不会越错越自信。
+#
+# 更新纪律：随 CAT 发版核实一次（维护者的半年节奏）；每条须核到官方源
+# （厂商文档 / 模型卡 / 官方公告）；核不到的写 no-official-cutoff，不许
+# 用二手源或参数化记忆填。已核实条目增删都要走 CHANGELOG。
+# =============================================================================
+
+registry:
+  verified_date: "2026-12-09"
+
+  # 已核到官方知识截止（knowledge cutoff / training data cutoff）的模型
+  models:
+    - vendor: Anthropic
+      model: "Claude 5.5 family (Opus 5.5 / Sonnet 5.5 / Haiku 5.5)"
+      knowledge_cutoff: "2026-06"
+      source: "https://support.claude.com/en/articles/8114494-how-up-to-date-is-claude-s-training-data"
+      verified_date: "2026-12-09"
+
+    - vendor: Google
+      model: "Gemini 3"
+      knowledge_cutoff: "2025-01"
+      source: "https://docs.cloud.google.com/gemini/platform/models/start/get-started-with-gemini-3"
+      verified_date: "2026-12-09"
+
+    - vendor: OpenAI
+      model: "GPT-5"
+      knowledge_cutoff: "2024-09-30"
+      source: "https://platform.openai.com/docs/models/gpt-5"
+      verified_date: "2026-12-09"
+
+    - vendor: OpenAI
+      model: "GPT-6.2"
+      knowledge_cutoff: "2026-05-18"
+      source: "https://platform.openai.com/docs/models"
+      verified_date: "2026-12-09"
+
+    # 以下家族官方未声明截止（或本轮未核到官方源）——按回退规则第 2 条处理
+    - vendor: Zhipu / Z.AI
+      model: "GLM-5"
+      knowledge_cutoff: "no-official-cutoff"
+      source: "https://docs.z.ai/guides/llm/glm-5"
+      verified_date: "2026-12-09"
+
+    - vendor: Alibaba
+      model: "Qwen (latest flagship)"
+      knowledge_cutoff: "no-official-cutoff"
+      source: ""
+      verified_date: "2026-12-09"
+
+    - vendor: DeepSeek
+      model: "DeepSeek (latest flagship)"
+      knowledge_cutoff: "no-official-cutoff"
+      source: ""
+      verified_date: "2026-12-09"
+
+    - vendor: xAI
+      model: "Grok (latest flagship)"
+      knowledge_cutoff: "no-official-cutoff"
+      source: ""
+      verified_date: "2026-12-09"
+
+    - vendor: Meta
+      model: "Llama (latest flagship)"
+      knowledge_cutoff: "no-official-cutoff"
+      source: ""
+      verified_date: "2026-12-09"
+
+    - vendor: Mistral
+      model: "Mistral Large (latest flagship)"
+      knowledge_cutoff: "no-official-cutoff"
+      source: "https://docs.mistral.ai/"
+      verified_date: "2026-12-09"

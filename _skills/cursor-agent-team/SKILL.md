@@ -25,7 +25,7 @@ The habits are **loaded by default** (installed as `cursor-agent-team-need/read/
 |---|---|---|
 | `cursor-agent-team-need` | the request is vague enough that guessing the wrong picture wastes the turn | `NEED-GATE: PASS|SKIP(reason)` |
 | `cursor-agent-team-read` | a spec, contract, reviewed draft or long plan steers the work and one missed line means rework | `READ-GATE` |
-| `cursor-agent-team-search` | the plan rests on APIs, versions, library behaviour or literature claims | `SEARCH-GATE` |
+| `cursor-agent-team-search` | the plan rests on APIs, versions, library behaviour or literature claims; or the claim touches time-varying facts (recent events, current versions, prices, policies, project status) — parametric knowledge has a cutoff, check `cursor-agent-team/_skills/cursor-agent-team-search/references/model-knowledge-cutoffs.yaml` before trusting it (runtime cache via `_scripts/fetch_model_cutoffs.py` is a hint, not evidence) | `SEARCH-GATE` |
 | `cursor-agent-team-think` | a decision is irreversible or contested, or the user says 全面思考/帮我拿主意 | `THINK-GATE` |
 | `cursor-agent-team-write` | prose that matters (≥ 1 paragraph a reader will judge) | `WRITE-GATE` |
 | `cursor-agent-team-verify` | before you call something **done** — not before you send a message | `VERIFY-GATE`; release report |
