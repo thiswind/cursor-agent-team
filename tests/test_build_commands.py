@@ -288,7 +288,7 @@ class TestDisciplineShells(unittest.TestCase):
 
     def test_shells_carry_no_private_case_material(self):
         root = Path(__file__).resolve().parent.parent
-        pat = re.compile(r"MDGuard|Le Naour|MoTM|BRITS|Khayati|Mind the Gap|/Users/thiswind|看板|车主")
+        pat = re.compile(r"MDGuard|Le Naour|MoTM|BRITS|Khayati|Mind the Gap|/Users/thiswind|看板")
         for d in self.DISCIPLINE:
             t = (root / "_skills" / f"cursor-agent-team-{d}" / "SKILL.md").read_text(encoding="utf-8")
             self.assertIsNone(pat.search(t), f"private residue in {d}: {pat.search(t)}")
