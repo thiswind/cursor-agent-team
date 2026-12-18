@@ -26,6 +26,7 @@ SUBMODULE_NAME = "cursor-agent-team"
 IDE_DISPATCH = {
     "claude_code": "install_claude_code.py",
     "trae_cn": "install_trae_cn.py",
+    "workbuddy": "install_workbuddy.py",
 }
 
 COMMAND_FILES = [
@@ -163,10 +164,10 @@ def main():
     ap.add_argument(
         "--ide",
         default="trae_cn",
-        choices=["trae_cn", "cursor", "claude_code"],
-        help="Target IDE form to install (default: trae_cn, the primary "
-             "host since v0.29.0). cursor / claude_code dispatch to their "
-             "dedicated installer entrypoints (side-targets).",
+        choices=["trae_cn", "cursor", "claude_code", "workbuddy"],
+        help="Target host to install (default: trae_cn, the primary "
+             "host since v0.29.0). cursor / claude_code / workbuddy dispatch "
+             "to their dedicated installer entrypoints (side-targets).",
     )
     ap.add_argument(
         "--yes",
