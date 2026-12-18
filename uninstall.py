@@ -2,7 +2,7 @@
 """uninstall.py - Uninstall Cursor AI Agent Team Framework.
 
 Usage:
-  python cursor-agent-team/uninstall.py [--platform cursor|claude_code|trae_cn] [--yes] [--remove-submodule]
+  python cursor-agent-team/uninstall.py [--platform cursor|claude_code|trae_cn|workbuddy] [--yes] [--remove-submodule]
 """
 
 from __future__ import annotations
@@ -25,6 +25,7 @@ PLATFORM_INSTALL_INFO = {
     "cursor": os.path.join(".cursor", ".cursor-agent-team-installed"),
     "claude_code": os.path.join(".claude", ".cursor-agent-team-installed"),
     "trae_cn": os.path.join(".trae", ".cursor-agent-team-installed"),
+    "workbuddy": os.path.join(".workbuddy", ".cursor-agent-team-installed"),
 }
 PLATFORM_DIRS = {
     "cursor": [
@@ -43,11 +44,16 @@ PLATFORM_DIRS = {
         (os.path.join(".trae", "commands"), ".trae/commands/"),
         (".trae", ".trae/"),
     ],
+    "workbuddy": [
+        (os.path.join(".workbuddy", "skills"), ".workbuddy/skills/"),
+        (".workbuddy", ".workbuddy/"),
+    ],
 }
 PLATFORM_LABELS = {
     "cursor": "Cursor",
     "claude_code": "Claude Code",
     "trae_cn": "Trae CN",
+    "workbuddy": "WorkBuddy",
 }
 
 
