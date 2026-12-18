@@ -176,6 +176,8 @@ What lands on each host:
 
 Each installer rewrites only its own host's layer. WorkBuddy has no `alwaysApply` rules directory and no standalone command files — routing is via each skill's `description`, and `/<skill-name>` invokes the skill directly. WorkBuddy's cognitive artifacts land in `cursor-agent-team/ai_workspace/` and its topic tree, **never** in `.workbuddy/memory/`, so other host agents reading the same conversation do not lose information. On Windows, replace `python3` with `py -3`.
 
+The WorkBuddy skills under `_workbuddy/skills/` are generated from the host-agnostic `_skills/` and shipped in the repo. If you build CAT from a source checkout where they are missing, run `python3 cursor-agent-team/_scripts/build_workbuddy.py` once before the WorkBuddy installer (and use `--check` as the drift gate).
+
 **Upgrade**: `git submodule update --remote cursor-agent-team`, then run the installer of each host you use again. One line per host.
 
 **Health check**: `python3 cursor-agent-team/_scripts/cat_doctor.py` checks five things: deployment form, version, ignore policy, orphan directories, and whether each host's installed layer matches the product tree. Run it after an upgrade; it names any layer still behind.
@@ -205,4 +207,4 @@ python3 -m venv .venv
 
 Then run the maintenance commands and the test suite with `.venv/bin/python`. On Windows that path is `.venv\Scripts\python`.
 
-Current version **v2.5.16**; see [CHANGELOG.md](CHANGELOG.md). For where the project is headed, see [DIRECTION.md](DIRECTION.md).
+Current version **v2.6.0**; see [CHANGELOG.md](CHANGELOG.md). For where the project is headed, see [DIRECTION.md](DIRECTION.md).
