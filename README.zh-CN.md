@@ -175,6 +175,8 @@ python3 cursor-agent-team/install.py --ide workbuddy    # WorkBuddy
 
 每个安装器只重写自己平台的那一层，并以 `AGENTS.md` 或规则文件的形式给模型一份常驻的入口说明。WorkBuddy 没有 `alwaysApply` 规则目录，也没有独立的命令文件——路由靠每个 skill 的 `description`，`/<skill 名>` 直接调用。WorkBuddy 的认知产物落在 `cursor-agent-team/ai_workspace/` 及其话题树，**绝不**写进 `.workbuddy/memory/`，这样读同一会话的其他宿主智能体不会丢信息。Windows 上把 `python3` 换成 `py -3`。
 
+`_workbuddy/skills/` 下的 WorkBuddy 技能由 host-agnostic 的 `_skills/` 生成，已随仓库发布。若你从源码检出且这些产物缺失，装 WorkBuddy 前先跑一次 `python3 cursor-agent-team/_scripts/build_workbuddy.py`（用 `--check` 做漂移检查）。
+
 **升级**：`git submodule update --remote cursor-agent-team`，然后把你在用的那个平台的安装器再跑一遍。用几个平台就跑几行。
 
 **体检**：`python3 cursor-agent-team/_scripts/cat_doctor.py` 查五件事——部署形态、版本、忽略规则、孤儿目录、各平台安装层是否与产品树一致。升级完跑一次，它会告诉你哪一层还落后。
@@ -204,4 +206,4 @@ python3 -m venv .venv
 
 之后的维护命令和测试套都用 `.venv/bin/python` 运行。Windows 上这个路径是 `.venv\Scripts\python`。
 
-当前版本 **v2.5.16**，改动记录见 [CHANGELOG.md](CHANGELOG.md)。项目的方向说明见 [DIRECTION.md](DIRECTION.md)。
+当前版本 **v2.6.0**，改动记录见 [CHANGELOG.md](CHANGELOG.md)。项目的方向说明见 [DIRECTION.md](DIRECTION.md)。
