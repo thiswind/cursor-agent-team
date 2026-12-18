@@ -2,11 +2,11 @@
 """install.py - Install Cursor AI Agent Team Framework (cross-platform).
 
 Usage:
-    python cursor-agent-team/install.py [--ide trae_cn|cursor|claude_code] [--yes]
+    python cursor-agent-team/install.py [--ide trae_cn|cursor|claude_code|workbuddy] [--yes]
 
-    --ide selects the target IDE form. The default (trae_cn, the primary host
-    since v0.29.0) dispatches to install_trae_cn.py; cursor / claude_code
-    dispatch to their dedicated installer entrypoints (side-targets).
+    --ide selects the target host. The default (trae_cn, the primary host
+    since v0.29.0) dispatches to install_trae_cn.py; cursor / claude_code /
+    workbuddy dispatch to their dedicated installer entrypoints (side-targets).
 
 Prerequisites:
     git submodule add https://github.com/thiswind/cursor-agent-team.git cursor-agent-team
