@@ -14,7 +14,7 @@
 </p>
 
 <p align="center">
-  &nbsp; <b>Trae CN</b> · <b>Cursor</b> · <b>Claude Code</b>&nbsp; | &nbsp; <a href="README.md">English</a> · <b>简体中文</b>
+  &nbsp; <b>Trae CN</b> · <b>Cursor</b> · <b>Claude Code</b> · <b>WorkBuddy</b>&nbsp; | &nbsp; <a href="README.md">English</a> · <b>简体中文</b>
 </p>
 
 ---
@@ -136,22 +136,23 @@ CAT 把这条线写进了规则：
 
 必须活过这次会话的东西，都落在磁盘上的 `ai_workspace/` 里：话题树、计划、笔记、草稿。这是模型和子智能体共用的同一份状态，谁要接手都读它，不靠谁的记忆。并行派活时，任何两个子智能体不拥有同一个文件的写权限；话题树只有派活的那个模型能写。话题树、计划勾选和笔记追加走同一个脚本 `cat_write.py`：一把锁，先写临时文件再替换，每次写入记一行日志；话题树换版之前还要先过校验器。
 
-每个面具在三个宿主上也是一条斜杠命令，想直接用哪个就敲哪个：`/crew`、`/discuss`、`/writer`、`/prompt_engineer`、`/spec_translator`、`/workflow`。
+在 Trae CN、Cursor 和 Claude Code 三个宿主上，每个面具也是一条斜杠命令，想直接用哪个就敲哪个：`/crew`、`/discuss`、`/writer`、`/prompt_engineer`、`/spec_translator`、`/workflow`。在 WorkBuddy 上，同样的面具是 skill，直接以 `/cursor-agent-team-<面具名>` 调用。
 
 ---
 
 ## 7 安装
 
-需要一个能运行 Python 3 的环境，三个宿主任选。安装器只用 Python 标准库，不装任何第三方包。
+需要一个能运行 Python 3 的环境，四个宿主任选。安装器只用 Python 标准库，不装任何第三方包。
 
 ```bash
 # 1. 把 CAT 作为子模块加进你的项目
 git submodule add https://github.com/thiswind/cursor-agent-team.git cursor-agent-team
 
 # 2. 用哪个宿主就跑哪一行
-python3 cursor-agent-team/install.py                 # Trae CN
-python3 cursor-agent-team/install.py --ide cursor    # Cursor
-python3 cursor-agent-team/install_claude_code.py     # Claude Code
+python3 cursor-agent-team/install.py                    # Trae CN
+python3 cursor-agent-team/install.py --ide cursor       # Cursor
+python3 cursor-agent-team/install.py --ide claude_code  # Claude Code
+python3 cursor-agent-team/install.py --ide workbuddy    # WorkBuddy
 
 # 3. 开一个会话，把目的、终态、禁区告诉它。到此为止。
 ```
@@ -170,14 +171,17 @@ python3 cursor-agent-team/install_claude_code.py     # Claude Code
 | Trae CN | `.trae/skills/`、`.trae/rules/`、`.trae/commands/`，以及宿主根目录 `AGENTS.md` 里的一段路由规则 |
 | Cursor | `.cursor/commands/`、`.cursor/rules/` |
 | Claude Code | `.claude/skills/`、`.claude/commands/`、`.claude/rules/` |
+| WorkBuddy | `.workbuddy/skills/`（17 个 skill：主路由 + 六面具 + 六习惯 + 操作 skill），每个都带 `agent_created: true` 和 WorkBuddy 路由提示 |
 
-每个安装器只重写自己平台的那一层，并以 `AGENTS.md` 或规则文件的形式给模型一份常驻的入口说明。Windows 上把 `python3` 换成 `py -3`。
+每个安装器只重写自己平台的那一层，并以 `AGENTS.md` 或规则文件的形式给模型一份常驻的入口说明。WorkBuddy 没有 `alwaysApply` 规则目录，也没有独立的命令文件——路由靠每个 skill 的 `description`，`/<skill 名>` 直接调用。WorkBuddy 的认知产物落在 `cursor-agent-team/ai_workspace/` 及其话题树，**绝不**写进 `.workbuddy/memory/`，这样读同一会话的其他宿主智能体不会丢信息。Windows 上把 `python3` 换成 `py -3`。
+
+`_workbuddy/skills/` 下的 WorkBuddy 技能由 host-agnostic 的 `_skills/` 生成，已随仓库发布。若你从源码检出且这些产物缺失，装 WorkBuddy 前先跑一次 `python3 cursor-agent-team/_scripts/build_workbuddy.py`（用 `--check` 做漂移检查）。
 
 **升级**：`git submodule update --remote cursor-agent-team`，然后把你在用的那个平台的安装器再跑一遍。用几个平台就跑几行。
 
 **体检**：`python3 cursor-agent-team/_scripts/cat_doctor.py` 查五件事——部署形态、版本、忽略规则、孤儿目录、各平台安装层是否与产品树一致。升级完跑一次，它会告诉你哪一层还落后。
 
-卸载：`python3 cursor-agent-team/uninstall.py --platform trae_cn`（或 `cursor`、`claude_code`）。只动安装登记在册的文件。
+卸载：`python3 cursor-agent-team/uninstall.py --platform trae_cn`（或 `cursor`、`claude_code`、`workbuddy`）。只动安装登记在册的文件。
 
 更多部署形态与跟踪策略见 [DEPLOYMENT.md](docs/DEPLOYMENT.md)。
 
@@ -202,4 +206,4 @@ python3 -m venv .venv
 
 之后的维护命令和测试套都用 `.venv/bin/python` 运行。Windows 上这个路径是 `.venv\Scripts\python`。
 
-当前版本 **v2.5.16**，改动记录见 [CHANGELOG.md](CHANGELOG.md)。项目的方向说明见 [DIRECTION.md](DIRECTION.md)。
+当前版本 **v2.6.0**，改动记录见 [CHANGELOG.md](CHANGELOG.md)。项目的方向说明见 [DIRECTION.md](DIRECTION.md)。

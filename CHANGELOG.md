@@ -5,6 +5,29 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [2.6.0] - 2026-12-19
+
+> **致宿主智能体**：本版新增 **WorkBuddy** 作为第四个宿主；现有三个宿主（Trae CN / Cursor / Claude Code）的安装层与行为完全不变，无需重装。WorkBuddy 会话请注意本版写入的 memory 政策。
+
+### Added — WorkBuddy 宿主适配（第四宿主）
+
+- `_scripts/build_workbuddy.py`：从 host-agnostic `_skills/` 生成 `_workbuddy/skills/`，注入四项 WorkBuddy 特化——frontmatter 加 `agent_created: true`、description 加路由提示、正文加 `## WorkBuddy host notes`、memory 政策写死（认知产物落 `ai_workspace/` 话题树，绝不写 `.workbuddy/memory/`）。带 `--check` 漂移门。
+- `install_workbuddy.py`：WorkBuddy 安装器，把 `_workbuddy/skills/` 装进 `.workbuddy/skills/`，运行时自动发现 skill 目录，生成 ai_workspace，写安装记录。
+- `install.py --ide workbuddy`：派发到新安装器；`uninstall.py --platform workbuddy`：对称卸载。
+- 17 个 WorkBuddy skill：主路由 `cursor-agent-team` + 六面具 + 六习惯（need/read/search/think/write/verify）+ 操作 skill（writes/closing/doctor/dispatch）。
+- 文档：两版 README 的宿主表、安装命令、"装进来什么"表、卸载说明均已加入 WorkBuddy。
+
+### Design notes
+
+- WorkBuddy 复用 CAT 的 host-agnostic skill 内容，不重写纪律本身——只改宿主契约层。WorkBuddy 无 `alwaysApply` 规则目录、无独立 command 文件，路由靠 description、`/<name>` 即调用 skill。
+- WorkBuddy 有真 Agent/team 工具与任务列表，适配层明确标注 CAT 的"最多 3 并发"和"检测宿主后台任务能力"是提示词约定而非运行时，不移植为硬约束；保留四字段回执、最小上下文、文件边界切分、两振出局这些可审计部分。
+- 认知产物落 `ai_workspace/` 话题树而非 WorkBuddy 私有 memory，是**硬约束**：其他宿主智能体（Claude Code / Trae CN / 读会话的 ChatGPT）读同一份 `ai_workspace/`，写进 WorkBuddy 私有目录会让他们丢信息。
+
+### Verification
+
+- `build_workbuddy.py --check`：32 个产物与 `_skills/` 一致；17 个 SKILL.md frontmatter 经 PyYAML 解析合法（`agent_created: true` + name + description + 路由 cue）。
+- 零上下文子智能体在干净目录实跑安装器 + 按文档使用（发版门槛，见 PLAN-WB-001）。
+
 ## [2.5.16] - 2026-12-16
 
 > **致宿主智能体**：本版是**文档订正**，不要求重装；没有改任何随安装器装进宿主的文件，安装与运行行为无变化。读到这里请顺手记住：`owner` 的旧译「车主」是错译，已订正为「维护者」（对话中对具体所有者按其本人指定称呼）。

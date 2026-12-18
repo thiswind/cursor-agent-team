@@ -1,0 +1,464 @@
+#!/usr/bin/env python3
+"""Cat Doctor - Cold-start & deployment health check for CAT (G9).
+
+One command, five checks (AGENTS-GUIDE sec.5.2 table, machine-run):
+
+  form      : which deployment shape is this host (plain dir / submodule /
+              orphan pseudo-submodule)
+  version   : installed VERSION vs git tag/HEAD info + staleness hint
+  ignore    : is the state layer tracked by git? (policy check against the
+              v0.24.0 whitelist default: state TRACKED, notes excluded)
+  orphans   : nested .git leftovers / gitlink mismatch (FR-0021 class)
+  install   : is the installed layer (skills/rules/commands) the one the
+              product tree ships now? (v2.5.1, issue #12; needs an install
+              record — n/a on hosts without one)
+
+  --fleet HOST_ROOTS   run against a list of host repo roots, read-only,
+                       tabular summary (for the workshop fleet audit)
+  --json               machine-readable
+
+  The five checks answer "is CAT installed correctly here?". Whether the
+  core paths still work on this version is cat_smoke.py's question; run
+  both after an upgrade.
+
+Usage:
+  python cat_doctor.py                    # check this host (workshop/product)
+  python cat_doctor.py --root /path/to/host
+  python cat_doctor.py --fleet /path/a /path/b ...
+  python cat_doctor.py --json
+
+Exit codes: 0 all critical ok (warnings allowed), 1 any critical issue.
+"""
+
+import argparse
+import json
+import os
+import re
+import subprocess
+import sys
+from datetime import datetime, timedelta
+from pathlib import Path
+
+SCRIPT_DIR = Path(__file__).resolve().parent
+
+
+def _locate_product(script_dir: Path) -> Path:
+    """The cursor-agent-team/ this script was installed FROM — from any install
+    location (canonical _scripts/, _skills copy, or <host>/.trae/skills/<op>/
+    scripts/ where parent/ is the skill dir, not the product). Used only as the
+    default --root and the fallback cat dir; CAT_PRODUCT_ROOT overrides. Never
+    raises — the doctor must run even when it cannot find itself."""
+    env_root = os.environ.get("CAT_PRODUCT_ROOT")
+    if env_root:
+        return Path(env_root).expanduser().resolve()
+    for anc in script_dir.parents:
+        if anc.name == "cursor-agent-team" and (anc / "_scripts").is_dir():
+            return anc                                      # inside the product
+        if (anc / ".trae").is_dir() or (anc / ".claude").is_dir() or (anc / ".git").exists():
+            cat = anc / "cursor-agent-team"                 # installed form: host root
+            if (cat / "_scripts").is_dir():
+                return cat
+    return script_dir.parent
+
+
+PRODUCT = _locate_product(SCRIPT_DIR)
+
+
+def run_git(cwd, *args):
+    try:
+        r = subprocess.run(["git", *args], cwd=str(cwd), capture_output=True,
+                           text=True, timeout=10)
+        return r.stdout.strip() if r.returncode == 0 else None
+    except Exception:
+        return None
+
+
+def detect_form(host_root: Path, cat_dir_name="cursor-agent-team"):
+    """Return (form, detail) for the CAT installation shape."""
+    cat = host_root / cat_dir_name
+    if not cat.is_dir():
+        return ("absent", f"no {cat_dir_name}/ directory")
+    nested_git = cat / ".git"
+    if nested_git.is_file():
+        return ("submodule", "nested .git is a gitfile (proper submodule/worktree)")
+    gitmodules = host_root / ".gitmodules"
+    has_gitmodules_entry = False
+    if gitmodules.is_file():
+        gm_text = gitmodules.read_text(encoding="utf-8", errors="replace")
+        # match a path entry for this dir, not a mere substring mention
+        # (e.g. a "release" submodule pointing at the same product repo
+        # mentions cursor-agent-team only in its URL)
+        for line in gm_text.splitlines():
+            s = line.strip()
+            if s.startswith("path") and "=" in s:
+                if s.split("=", 1)[1].strip().strip('"') == cat_dir_name:
+                    has_gitmodules_entry = True
+    host_git = host_root / ".git"
+
+    if nested_git.is_dir():
+        if host_git.is_dir() or host_git.is_file():
+            link = run_git(host_root, "ls-files", "-s", "--", cat_dir_name)
+            if link and "160000" in link:
+                return ("submodule", "gitlink 160000 present (submodule registered)")
+        if has_gitmodules_entry:
+            return ("orphan-pseudo-submodule",
+                    ".gitmodules entry + nested .git dir but no gitlink — orphan "
+                    "(FR-0021 class; host git ignores its contents)")
+        return ("nested-independent-repo",
+                "nested full .git without gitlink — treated as plain untracked dir by host git")
+
+    # no nested .git at all
+    if host_git.is_dir() or host_git.is_file():
+        link = run_git(host_root, "ls-files", "-s", "--", cat_dir_name)
+        if link and "160000" in link:
+            return ("submodule", "gitlink 160000 present but nested .git missing — "
+                    "broken submodule (run git submodule update)")
+    if has_gitmodules_entry:
+        return ("orphan-pseudo-submodule",
+                ".gitmodules entry exists but neither gitlink nor nested .git — "
+                "orphan dir (FR-0021 class)")
+    return ("plain-dir", "no nested .git — plain tracked directory (workshop shape)")
+
+
+def check_version(cat_root: Path):
+    vfile = cat_root / "VERSION"
+    version = vfile.read_text(encoding="utf-8").strip() if vfile.is_file() else "unknown"
+    has_git = (cat_root / ".git").exists()
+    # Since v2.5.0 one commit can carry several tags (v1.0.0 = v0.22.0,
+    # v2.0.0 = v0.33.0: retroactive names for the product's generations).
+    # `git describe` returns only one of them, so collect every tag on the
+    # nearest tagged commit and accept a match with any.
+    tags = []
+    if has_git:
+        nearest = run_git(cat_root, "describe", "--tags", "--abbrev=0")
+        if nearest:
+            # peel the annotated tag to its commit, then take every name on it
+            commit = run_git(cat_root, "rev-list", "-n1", nearest)
+            if commit:
+                out = run_git(cat_root, "tag", "--points-at", commit)
+                tags = out.split() if out else []
+    tag = tags[0] if tags else None
+    dirty = False
+    if has_git:
+        st = run_git(cat_root, "status", "--porcelain")
+        dirty = bool(st)
+    tag_show = "/".join(tags) if tags else None
+    detail = f"VERSION={version}" + (f", last-tag={tag_show}" if tag_show else "") + \
+             (", working-tree dirty" if dirty else "")
+    warn = None
+    if tags and not any(version in t for t in tags):
+        warn = f"VERSION file ({version}) and git tag ({tag_show}) disagree"
+    return {"version": version, "tag": tag, "tags": tags, "dirty": dirty,
+            "detail": detail, "warning": warn}
+
+
+def check_ignore(host_root: Path, cat_dir_name="cursor-agent-team"):
+    """State-layer tracking check (v0.24.0 whitelist default)."""
+    ws = host_root / cat_dir_name / "ai_workspace"
+    if not ws.is_dir():
+        return {"tracked_files": None, "policy": "none", "status": "ok",
+                "detail": "no ai_workspace/"}
+    tracked = run_git(host_root, "ls-files", "--",
+                      f"{cat_dir_name}/ai_workspace")
+    n = len([l for l in (tracked or "").splitlines() if l.strip()])
+    nested_ignore = host_root / cat_dir_name / ".gitignore"
+    policy = "unknown"
+    if nested_ignore.is_file():
+        gi = nested_ignore.read_text(encoding="utf-8")
+        if "CAT STATE LAYER" in gi:
+            policy = "whitelist-v0.24"
+        elif "ai_workspace/**" in gi:
+            policy = "legacy-ignore-all"
+    status = "ok" if n > 0 else ("warn" if policy == "legacy-ignore-all" else "critical")
+    return {"tracked_files": n, "policy": policy, "status": status,
+            "detail": f"{n} state files tracked; .gitignore policy={policy}"}
+
+
+def check_orphans(host_root: Path, cat_dir_name="cursor-agent-team"):
+    issues = []
+    host_git = host_root / ".git"
+    if not (host_git.is_dir() or host_git.is_file()):
+        return {"issues": [], "detail": "host is not a git repo"}
+    ls = run_git(host_root, "ls-files", "-s") or ""
+    cat_links = [l for l in ls.splitlines()
+                 if l.startswith("160000") and cat_dir_name in l]
+    gitmodules_cat = False
+    if (host_root / ".gitmodules").is_file():
+        gm = (host_root / ".gitmodules").read_text(encoding="utf-8")
+        for ln in gm.splitlines():
+            s = ln.strip()
+            if s.startswith("path") and "=" in s:
+                if s.split("=", 1)[1].strip() == cat_dir_name:
+                    gitmodules_cat = True
+    if gitmodules_cat and not cat_links:
+        if not (host_root / cat_dir_name / ".git").exists():
+            issues.append(".gitmodules mentions CAT but no gitlink and no nested .git — orphan")
+    if (host_root / cat_dir_name / ".git").is_dir() and cat_links:
+        issues.append("both nested .git dir and gitlink present — ambiguous shape")
+    return {"issues": issues,
+            "detail": f"gitlinks={len(cat_links)}; issues={len(issues)}"}
+
+
+def _version_tuple(text):
+    """'v2.5.1' / '2.5.1' -> (2, 5, 1). Anything else -> None — including
+    values that are not strings (a hand-edited record may hold a number)."""
+    if not isinstance(text, str):
+        return None
+    m = re.match(r"^v?(\d+)\.(\d+)\.(\d+)$", text.strip())
+    return tuple(int(x) for x in m.groups()) if m else None
+
+
+def check_install(host_root: Path, cat_root: Path):
+    """Install-layer check (v2.5.1, issue #12). The four original checks read
+    the product tree only. A host can therefore carry a product tree at one
+    version and an installed layer (skills, rules, commands) at another, and
+    pass — which is how a write-gateway defect fixed in the product tree went
+    on reproducing from the stale copies.
+
+    Reads every install record (<host>/.<host-dir>/.cursor-agent-team-installed
+    — a host can carry one per IDE) and compares, file by file, what is
+    installed with what the product tree would install now:
+      - a record version older than VERSION, or any installed file that
+        differs from its source: critical (the layer is stale)
+      - identical content but no install since the product tree changed:
+        warn (nothing to fix; recorded so a real reinstall is not assumed)
+    No record means the check does not apply (e.g. submodule-only installs).
+    """
+    markers = [m for m in sorted(host_root.glob(".*/.cursor-agent-team-installed"))
+               if m.is_file()]
+    if not markers:
+        return {"applicable": False, "status": "ok",
+                "detail": "no install record (check not applicable)"}
+
+    # where each installer copies from, by the host directory it installs into.
+    # WorkBuddy skills come from the generated `_workbuddy/skills/` tree (not
+    # the host-agnostic `_skills/`), because they carry agent_created: true
+    # and WorkBuddy routing cues — v2.6.0 (FR-WB-002, clean-room test).
+    source_dirs = {
+        ".cursor": "_cursor",
+        ".claude": "_claude",
+        ".trae": "_trae_cn",
+        ".workbuddy": "_workbuddy",
+    }
+    src_text = (cat_root / "VERSION").read_text(encoding="utf-8") \
+        if (cat_root / "VERSION").is_file() else ""
+    ver_prod = _version_tuple(src_text)
+
+    per_record, problems = [], []
+    stale_all, missing_all = [], []
+    for marker in markers:
+        host_dir = marker.parent.name
+        src_dir = source_dirs.get(host_dir, "_trae_cn")
+        try:
+            rec = json.loads(marker.read_text(encoding="utf-8"))
+        except (OSError, json.JSONDecodeError) as e:
+            rec = None
+            err = str(e)
+        else:
+            # valid JSON that is not an object (a list, a string, null) is as
+            # unreadable as broken JSON: v2.5.1–v2.5.8 reached rec.get() with
+            # it and the whole run ended in a traceback (v2.5.9)
+            err = "record is not a JSON object"
+        if not isinstance(rec, dict):
+            per_record.append({"marker": str(marker), "status": "critical",
+                               "stale": [], "missing": [], "warning": None,
+                               "detail": f"{host_dir}: install record unreadable: {err}"})
+            problems.append(f"{host_dir}: install record unreadable")
+            continue
+        raw_files = rec.get("files", [])
+        files = [f for f in (raw_files if isinstance(raw_files, list) else [])
+                 if isinstance(f, str)]
+
+        def product_source(rel, _dir=src_dir, _host=host_dir):
+            """Installed path -> the product-tree file it is a copy of."""
+            parts = rel.split("/")
+            if len(parts) >= 4 and parts[1] == "skills":
+                # WorkBuddy skills are generated from _skills/ into
+                # _workbuddy/skills/ with frontmatter/body transforms; compare
+                # against the generated tree, else every skill looks stale.
+                skills_root = ("_workbuddy/skills" if _host == ".workbuddy"
+                               else "_skills")
+                return cat_root / skills_root / Path(*parts[2:])
+            if len(parts) == 3 and parts[1] in ("rules", "commands"):
+                return cat_root / _dir / parts[1] / parts[2]
+            return None                               # e.g. AGENTS.md: host-owned
+
+        stale, missing = [], []
+        for rel in files:
+            src = product_source(rel)
+            if src is None or not src.is_file():
+                continue                               # no longer shipped: not stale
+            dst = host_root / rel
+            if not dst.is_file():
+                missing.append(rel)
+            elif dst.read_bytes() != src.read_bytes():
+                stale.append(rel)
+
+        ver_raw = rec.get("version")
+        ver_rec = _version_tuple(ver_raw)
+        older = bool(ver_rec and ver_prod and ver_rec < ver_prod)
+        # shown as written when it is a non-empty string, else "not recorded"
+        # (same wording as the installers' end-of-run note, v2.5.4)
+        ver_shown = ver_raw if isinstance(ver_raw, str) and ver_raw.strip() else "not recorded"
+
+        rec_problems = []
+        if older:
+            rec_problems.append(f"installed {ver_shown}, product tree "
+                                f"v{'.'.join(map(str, ver_prod))}")
+        if stale:
+            rec_problems.append(f"{len(stale)} installed file(s) differ from the product tree")
+        if missing:
+            rec_problems.append(f"{len(missing)} listed file(s) missing")
+
+        warn = None
+        if not rec_problems:
+            raw_stamp = rec.get("installed_at")
+            if isinstance(raw_stamp, str):
+                try:
+                    installed_at = datetime.strptime(raw_stamp, "%Y-%m-%d %H:%M:%S")
+                    newest = max(p.stat().st_mtime for p in src_files(cat_root)
+                                 if p.is_file())
+                    # The record keeps whole seconds; a file's mtime carries
+                    # fractions. A file written in the install's own second is
+                    # therefore not "after" it — only the next second is (v2.5.7).
+                    if datetime.fromtimestamp(newest) >= installed_at + timedelta(seconds=1):
+                        warn = "product tree changed after the last install; " \
+                               "installed files are identical, no action needed"
+                except (ValueError, OSError, StopIteration):
+                    pass
+            # a non-string stamp (null, a number: a hand-edited record) has no
+            # comparable time; v2.5.1–v2.5.7 raised TypeError here and the
+            # whole run ended in a traceback (v2.5.8)
+
+        status = "critical" if rec_problems else "ok"
+        per_record.append({
+            "marker": str(marker), "status": status,
+            # the JSON field keeps the raw value; only the printed text normalises it
+            "recorded_version": ver_raw, "stale": stale,
+            "missing": missing, "warning": warn,
+            "detail": (f"{host_dir}: record {ver_shown}, "
+                       f"{len(rec_problems)} problem(s): " + "; ".join(rec_problems))
+            if rec_problems
+            else f"{host_dir}: record {ver_shown}; installed files match the product tree"})
+        if rec_problems:
+            problems.append(f"{host_dir}: " + "; ".join(rec_problems))
+            stale_all.extend(stale)          # installed paths start with their
+            missing_all.extend(missing)      # own host dir, so they stay distinct
+
+    warnings = [r["warning"] for r in per_record if r.get("warning")]
+    return {"applicable": True,
+            "status": "critical" if problems else "ok",
+            "records": per_record,
+            "stale": stale_all, "missing": missing_all,
+            "warning": "; ".join(warnings) if warnings else None,
+            "detail": "; ".join(r["detail"] for r in per_record)}
+
+
+# what the three installers copy out of the product tree
+INSTALL_SOURCE_DIRS = ("_skills", "_cursor/rules", "_cursor/commands",
+                       "_claude/rules", "_claude/commands",
+                       "_trae_cn/rules", "_trae_cn/commands")
+
+
+def src_files(cat_root: Path):
+    """Product-tree files an install would copy."""
+    for sub in INSTALL_SOURCE_DIRS:
+        d = cat_root / sub
+        if d.is_dir():
+            yield from (p for p in d.rglob("*") if p.is_file())
+
+
+def doctor(host_root: Path, json_out=False):
+    host_root = host_root.resolve()
+    cat = host_root / "cursor-agent-team"
+    cat = cat if cat.is_dir() else (PRODUCT if PRODUCT.name == "cursor-agent-team" else cat)
+    cat_root = cat.resolve()
+
+    form, form_detail = detect_form(host_root)
+    ver = check_version(cat_root)
+    ign = check_ignore(host_root)
+    orph = check_orphans(host_root)
+    inst = check_install(host_root, cat_root)
+
+    criticals = []
+    if form in ("orphan-pseudo-submodule", "absent"):
+        criticals.append(f"form={form}")
+    if ign["status"] == "critical":
+        # v2.6.0 (FR-WB-002): the label used to hard-code "(legacy ignore-all)"
+        # even when the detected policy was whitelist-v0.24 and the state was
+        # simply untracked (e.g. the host ignores cursor-agent-team/ wholesale).
+        # Report the actual policy instead of a misleading fixed string.
+        criticals.append(f"state layer not tracked (policy {ign.get('policy')})")
+    if orph["issues"]:
+        criticals.append("orphan/ambiguous shape detected")
+    if inst["status"] == "critical":
+        criticals.append("install layer stale (run the installer again)")
+
+    result = {
+        "host": str(host_root), "form": form, "form_detail": form_detail,
+        "version": ver, "ignore": ign, "orphans": orph, "install": inst,
+        "criticals": criticals, "ok": not criticals,
+    }
+
+    if json_out:
+        print(json.dumps(result, ensure_ascii=False, indent=2))
+    else:
+        status = "OK" if result["ok"] else "ISSUES"
+        print(f"cat_doctor: {status}  (host: {host_root})")
+        print(f"  form    : {form} — {form_detail}")
+        print(f"  version : {ver['detail']}" + (f"  [WARN {ver['warning']}]" if ver['warning'] else ""))
+        print(f"  ignore  : {ign['detail']}  [{ign['status']}]")
+        print(f"  orphans : {orph['detail']}")
+        if not inst["applicable"]:
+            print(f"  install : {inst['detail']}  [n/a]")
+        else:
+            for i, rec in enumerate(inst["records"]):
+                print(("  install : " if i == 0 else "            ") + rec["detail"]
+                      + (f"  [WARN {rec['warning']}]" if rec.get("warning") else ""))
+                stale = rec.get("stale", [])
+                for s in stale[:5]:
+                    print(f"            stale: {s}")
+                if len(stale) > 5:
+                    print(f"            ... and {len(stale) - 5} more")
+                for s in rec.get("missing", [])[:5]:
+                    print(f"            missing: {s}")
+        for c in criticals:
+            print(f"  CRITICAL: {c}")
+    return result
+
+
+def fleet(roots, json_out=False):
+    rows, all_ok = [], True
+    for r in roots:
+        res = doctor(Path(r), json_out=False)
+        all_ok = all_ok and res["ok"]
+        rows.append(res)
+    if json_out:
+        print(json.dumps(rows, ensure_ascii=False, indent=2))
+    else:
+        print(f"{'HOST':<42} {'FORM':<28} {'VER':<9} {'IGNORE':<9} OK")
+        for r in rows:
+            print(f"{r['host']:<42} {r['form']:<28} "
+                  f"{(r['version']['version'] or '?')[:8]:<9} "
+                  f"{r['ignore']['status']:<9} {'yes' if r['ok'] else 'NO'}")
+    return all_ok, rows
+
+
+def main() -> int:
+    p = argparse.ArgumentParser(description="CAT cold-start & deployment health check")
+    p.add_argument("--root", help="host repo root (default: this product's parent)")
+    p.add_argument("--fleet", nargs="+", metavar="HOST_ROOT",
+                   help="audit multiple host roots (read-only)")
+    p.add_argument("--json", action="store_true")
+    args = p.parse_args()
+
+    if args.fleet:
+        ok, _ = fleet(args.fleet, args.json)
+        return 0 if ok else 1
+    root = Path(args.root) if args.root else PRODUCT.parent
+    res = doctor(root, args.json)
+    return 0 if res["ok"] else 1
+
+
+if __name__ == "__main__":
+    sys.exit(main())

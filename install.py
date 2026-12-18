@@ -2,11 +2,11 @@
 """install.py - Install Cursor AI Agent Team Framework (cross-platform).
 
 Usage:
-    python cursor-agent-team/install.py [--ide trae_cn|cursor|claude_code] [--yes]
+    python cursor-agent-team/install.py [--ide trae_cn|cursor|claude_code|workbuddy] [--yes]
 
-    --ide selects the target IDE form. The default (trae_cn, the primary host
-    since v0.29.0) dispatches to install_trae_cn.py; cursor / claude_code
-    dispatch to their dedicated installer entrypoints (side-targets).
+    --ide selects the target host. The default (trae_cn, the primary host
+    since v0.29.0) dispatches to install_trae_cn.py; cursor / claude_code /
+    workbuddy dispatch to their dedicated installer entrypoints (side-targets).
 
 Prerequisites:
     git submodule add https://github.com/thiswind/cursor-agent-team.git cursor-agent-team
@@ -26,6 +26,7 @@ SUBMODULE_NAME = "cursor-agent-team"
 IDE_DISPATCH = {
     "claude_code": "install_claude_code.py",
     "trae_cn": "install_trae_cn.py",
+    "workbuddy": "install_workbuddy.py",
 }
 
 COMMAND_FILES = [
@@ -163,10 +164,10 @@ def main():
     ap.add_argument(
         "--ide",
         default="trae_cn",
-        choices=["trae_cn", "cursor", "claude_code"],
-        help="Target IDE form to install (default: trae_cn, the primary "
-             "host since v0.29.0). cursor / claude_code dispatch to their "
-             "dedicated installer entrypoints (side-targets).",
+        choices=["trae_cn", "cursor", "claude_code", "workbuddy"],
+        help="Target host to install (default: trae_cn, the primary "
+             "host since v0.29.0). cursor / claude_code / workbuddy dispatch "
+             "to their dedicated installer entrypoints (side-targets).",
     )
     ap.add_argument(
         "--yes",

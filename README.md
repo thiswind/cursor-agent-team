@@ -14,7 +14,7 @@
 </p>
 
 <p align="center">
-  &nbsp; <b>Trae CN</b> · <b>Cursor</b> · <b>Claude Code</b>&nbsp; | &nbsp; <b>English</b> · <a href="README.zh-CN.md">简体中文</a>
+  &nbsp; <b>Trae CN</b> · <b>Cursor</b> · <b>Claude Code</b> · <b>WorkBuddy</b>&nbsp; | &nbsp; <b>English</b> · <a href="README.zh-CN.md">简体中文</a>
 </p>
 
 ---
@@ -137,22 +137,23 @@ When the task is vague and the sub-agent cannot ask you, it writes down its ques
 
 Anything that must outlive the session lives on disk under `ai_workspace/`: the topic tree, plans, notes, drafts. It is one shared state, the same for the model and its sub-agents, and whoever picks the work up reads it rather than relying on anyone's memory. While sub-agents run in parallel, no two of them hold write access to the same file, and only the dispatching agent writes the topic tree. The topic tree, plan checkboxes and note appends go through one script, `cat_write.py`: one lock, a temp file replaced into place, a journal line per write; a new topic tree also passes the validator before it lands.
 
-On all three hosts each mask is also a slash command, for when you want to address one directly: `/crew`, `/discuss`, `/writer`, `/prompt_engineer`, `/spec_translator`, `/workflow`.
+On Trae CN, Cursor and Claude Code each mask is also a slash command, for when you want to address one directly: `/crew`, `/discuss`, `/writer`, `/prompt_engineer`, `/spec_translator`, `/workflow`. On WorkBuddy the same masks are skills invoked directly as `/cursor-agent-team-<mask>`.
 
 ---
 
 ## 7. Install
 
-You need an environment that runs Python 3, and one of three hosts. The installers use only the Python standard library and install no third-party packages.
+You need an environment that runs Python 3, and one of four hosts. The installers use only the Python standard library and install no third-party packages.
 
 ```bash
 # 1. Add CAT to your project as a submodule
 git submodule add https://github.com/thiswind/cursor-agent-team.git cursor-agent-team
 
 # 2. Run the line for the host you use
-python3 cursor-agent-team/install.py                 # Trae CN
-python3 cursor-agent-team/install.py --ide cursor    # Cursor
-python3 cursor-agent-team/install_claude_code.py     # Claude Code
+python3 cursor-agent-team/install.py                    # Trae CN
+python3 cursor-agent-team/install.py --ide cursor       # Cursor
+python3 cursor-agent-team/install.py --ide claude_code  # Claude Code
+python3 cursor-agent-team/install.py --ide workbuddy    # WorkBuddy
 
 # 3. Open a session. Give it the objective, the end state and the no-go area. That is all.
 ```
@@ -171,14 +172,17 @@ What lands on each host:
 | Trae CN | `.trae/skills/`, `.trae/rules/`, `.trae/commands/`, plus one routing block in the host root's `AGENTS.md` |
 | Cursor | `.cursor/commands/`, `.cursor/rules/` |
 | Claude Code | `.claude/skills/`, `.claude/commands/`, `.claude/rules/` |
+| WorkBuddy | `.workbuddy/skills/` (17 skills: master router + six masks + six habits + operation skills), each with `agent_created: true` and WorkBuddy routing cues |
 
-Each installer rewrites only its own host's layer, and leaves the model a resident entry point in the `AGENTS.md` block or a rules file. On Windows, replace `python3` with `py -3`.
+Each installer rewrites only its own host's layer. WorkBuddy has no `alwaysApply` rules directory and no standalone command files — routing is via each skill's `description`, and `/<skill-name>` invokes the skill directly. WorkBuddy's cognitive artifacts land in `cursor-agent-team/ai_workspace/` and its topic tree, **never** in `.workbuddy/memory/`, so other host agents reading the same conversation do not lose information. On Windows, replace `python3` with `py -3`.
+
+The WorkBuddy skills under `_workbuddy/skills/` are generated from the host-agnostic `_skills/` and shipped in the repo. If you build CAT from a source checkout where they are missing, run `python3 cursor-agent-team/_scripts/build_workbuddy.py` once before the WorkBuddy installer (and use `--check` as the drift gate).
 
 **Upgrade**: `git submodule update --remote cursor-agent-team`, then run the installer of each host you use again. One line per host.
 
 **Health check**: `python3 cursor-agent-team/_scripts/cat_doctor.py` checks five things: deployment form, version, ignore policy, orphan directories, and whether each host's installed layer matches the product tree. Run it after an upgrade; it names any layer still behind.
 
-Uninstall: `python3 cursor-agent-team/uninstall.py --platform trae_cn` (or `cursor`, `claude_code`). It touches only the files on the install record.
+Uninstall: `python3 cursor-agent-team/uninstall.py --platform trae_cn` (or `cursor`, `claude_code`, `workbuddy`). It touches only the files on the install record.
 
 Deployment forms and tracking policy: [DEPLOYMENT.md](docs/DEPLOYMENT.md).
 
@@ -203,4 +207,4 @@ python3 -m venv .venv
 
 Then run the maintenance commands and the test suite with `.venv/bin/python`. On Windows that path is `.venv\Scripts\python`.
 
-Current version **v2.5.16**; see [CHANGELOG.md](CHANGELOG.md). For where the project is headed, see [DIRECTION.md](DIRECTION.md).
+Current version **v2.6.0**; see [CHANGELOG.md](CHANGELOG.md). For where the project is headed, see [DIRECTION.md](DIRECTION.md).

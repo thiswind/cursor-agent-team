@@ -402,7 +402,12 @@ def warn_if_ignored(project_root, pattern):
         stripped = line.strip()
         if not stripped or stripped.startswith("#"):
             continue
-        if stripped == pattern or stripped == f"/{pattern}":
+        # Match bare, rooted, and trailing-slash directory forms:
+        # `cursor-agent-team`, `/cursor-agent-team`, `cursor-agent-team/`.
+        # v2.6.0 (FR-WB-003, clean-room): the trailing-slash form silently
+        # escaped detection on every host, hiding the state-layer warning.
+        normalized = stripped.rstrip("/")
+        if normalized == pattern or normalized == f"/{pattern}":
             colored_print(
                 f"  Warning: .gitignore contains '{stripped}'. If this is a git submodule, "
                 "commit the submodule gitlink and consider removing that ignore rule.",

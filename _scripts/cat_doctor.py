@@ -230,8 +230,16 @@ def check_install(host_root: Path, cat_root: Path):
         return {"applicable": False, "status": "ok",
                 "detail": "no install record (check not applicable)"}
 
-    # where each installer copies from, by the host directory it installs into
-    source_dirs = {".cursor": "_cursor", ".claude": "_claude", ".trae": "_trae_cn"}
+    # where each installer copies from, by the host directory it installs into.
+    # WorkBuddy skills come from the generated `_workbuddy/skills/` tree (not
+    # the host-agnostic `_skills/`), because they carry agent_created: true
+    # and WorkBuddy routing cues — v2.6.0 (FR-WB-002, clean-room test).
+    source_dirs = {
+        ".cursor": "_cursor",
+        ".claude": "_claude",
+        ".trae": "_trae_cn",
+        ".workbuddy": "_workbuddy",
+    }
     src_text = (cat_root / "VERSION").read_text(encoding="utf-8") \
         if (cat_root / "VERSION").is_file() else ""
     ver_prod = _version_tuple(src_text)
@@ -261,11 +269,16 @@ def check_install(host_root: Path, cat_root: Path):
         files = [f for f in (raw_files if isinstance(raw_files, list) else [])
                  if isinstance(f, str)]
 
-        def product_source(rel, _dir=src_dir):
+        def product_source(rel, _dir=src_dir, _host=host_dir):
             """Installed path -> the product-tree file it is a copy of."""
             parts = rel.split("/")
             if len(parts) >= 4 and parts[1] == "skills":
-                return cat_root / "_skills" / Path(*parts[2:])
+                # WorkBuddy skills are generated from _skills/ into
+                # _workbuddy/skills/ with frontmatter/body transforms; compare
+                # against the generated tree, else every skill looks stale.
+                skills_root = ("_workbuddy/skills" if _host == ".workbuddy"
+                               else "_skills")
+                return cat_root / skills_root / Path(*parts[2:])
             if len(parts) == 3 and parts[1] in ("rules", "commands"):
                 return cat_root / _dir / parts[1] / parts[2]
             return None                               # e.g. AGENTS.md: host-owned
@@ -371,7 +384,11 @@ def doctor(host_root: Path, json_out=False):
     if form in ("orphan-pseudo-submodule", "absent"):
         criticals.append(f"form={form}")
     if ign["status"] == "critical":
-        criticals.append("state layer not tracked (legacy ignore-all)")
+        # v2.6.0 (FR-WB-002): the label used to hard-code "(legacy ignore-all)"
+        # even when the detected policy was whitelist-v0.24 and the state was
+        # simply untracked (e.g. the host ignores cursor-agent-team/ wholesale).
+        # Report the actual policy instead of a misleading fixed string.
+        criticals.append(f"state layer not tracked (policy {ign.get('policy')})")
     if orph["issues"]:
         criticals.append("orphan/ambiguous shape detected")
     if inst["status"] == "critical":
