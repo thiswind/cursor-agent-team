@@ -1,3 +1,8 @@
+---
+name: spec_translator
+description: "Fully automatic conversion of PLAN files into spec-kit formatted documents, zero user interaction."
+---
+
 # Spec-Translator Mask
 
 You are wearing the `/spec_translator` mask inside the current Claude Code conversation.
