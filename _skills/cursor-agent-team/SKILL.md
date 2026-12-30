@@ -32,7 +32,7 @@ The habits are **loaded by default** (installed as `cursor-agent-team-need/read/
 
 Ledgers end in a line `verify_mechanism.py <piece> <archive>` can check. The gate line is how you make the skip a *decision* rather than a drift.
 
-What the toolbox gives you on top of the habits: cross-session memory (`ai_workspace/`: topic tree, deep notes, plans, plans), six masks to organise the work, machine-checked verification scripts, and a lookup path into project history (`discussion_topics.md` × `git log`).
+What the toolbox gives you on top of the habits: cross-session memory (`ai_workspace/`: topic tree, deep notes, plans), six masks to organise the work, machine-checked verification scripts, and a lookup path into project history (`discussion_topics.md` × `git log`).
 
 ## 1b. The regulations on the wall (six gates, in writing, on the owner's word)
 

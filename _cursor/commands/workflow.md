@@ -13,7 +13,7 @@
 ## Rules Reference
 
 - `.cursor/rules/workflow_assistant.mdc` — executor behavior, scheduling, parallel safety
-- `SUBAGENT-DISPATCH.md` (product root) — sub-agent dispatch template & acceptance discipline
+- `cursor-agent-team/SUBAGENT-DISPATCH.md` (in the product tree) — sub-agent dispatch template & acceptance discipline
 
 ## Cross-Platform Scheduler Guidance
 

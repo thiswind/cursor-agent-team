@@ -472,8 +472,8 @@ def render_master_skill(commands, master) -> str:
     )
     out.append(
         "What the toolbox gives you on top of the habits: cross-session "
-        "memory (`ai_workspace/`: topic tree, deep notes, plans, "
-        "plans), six masks to organise the work, machine-checked "
+        "memory (`ai_workspace/`: topic tree, deep notes, plans), "
+        "six masks to organise the work, machine-checked "
         "verification scripts, and a lookup path into project history "
         "(`discussion_topics.md` × `git log`)."
     )
