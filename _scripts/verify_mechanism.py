@@ -236,8 +236,8 @@ def check_archive(piece: str, text: str) -> tuple[list, list]:
         if not conv and not budget:
             errors.append("M3: no convergence line. The human "
                           "round-end paragraph does not count. Add one line of its "
-                          "own, starting at column 0 (no #, -, > or indent), as the "
-                          "last line of ledger.md:  CONVERGED: R<N>  (N = number of "
+                          "own, starting at column 0 (no #, -, > or indent), usually "
+                          "the last line of ledger.md:  CONVERGED: R<N>  (N = number of "
                           "the last round you ran, at least 2) — or "
                           "BUDGET: R<N>(reason) if you stopped early")
         if conv:
