@@ -85,6 +85,7 @@ agent_created: true
 ## 六.a 门槛、机检标记与档案落位
 
 **机检标记**（`verify_mechanism.py search <账本目录>`，账本文件 `ledger.md`）：
+- 账本 `ledger.md` 的首行是 `SEARCH-GATE: PASS`（或 `SKIP(理由)`），末行是机器收敛行 `CONVERGED: R<n>`——建文件时先原样抄上这两行，收尾只改 n（与 read 同一骨架）；人读的收敛段落不能代替末行
 - 每轮每关键词视角一条：`[轮N·K<i>：引擎]`——K 大写、序号紧贴，如 `[轮2·K3：perplexity]`；"视角3" 写法机检不认
 - PASS 时至少两个不同轮次；收敛行 `CONVERGED: R<n>`（或 `BUDGET: R<n>(理由)`）恰好一行
 - 对照轮必须留痕：标题含 `对照` 或 `启示`（否则 warning）

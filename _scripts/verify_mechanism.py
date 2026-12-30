@@ -71,7 +71,10 @@ import sys
 # inner （…） was reported as "no gate line", which sent the author looking for
 # a missing line rather than at its punctuation. Deeper nesting still fails.
 # Capturing, named `note` at each use site so group numbers never shift again.
-_P = r"(?P<note>\([^)\n]*\)|（(?:[^）\n]|（[^）\n]*）)*）)"
+# The two ends may mix widths (SKIP(…）): the skill writes the reason between
+# ASCII parens and a Chinese-writing agent closes with a full-width one
+# (v2.6.0 clean-room). One level of nesting is accepted, in either width.
+_P = r"(?P<note>[(（](?:[^)）\n]|[(（][^)）\n]*[)）])*[)）])"
 
 GATE_RE = re.compile(r"^(WRITE|READ|SEARCH|NEED)-GATE:\s*(PASS|SKIP)\s*" + _P + r"?\s*$")
 ROUND_RE = re.compile(r"\[轮(\d+)·[VK](\d+)")   # V = viewpoint (write/read), K = keyword set (search)
@@ -109,6 +112,17 @@ LENSES_RE = re.compile(r"(镜头清单|lens list|Lens set|镜头集|镜头（构
 # Deliberately broad; the empty-round line itself never matches (it carries no F-id).
 FIX_RE = re.compile(r"^[^\n]*\bF[-_]?\d+\b[^\n]*(?:修|fix|reverted|回退|→)", re.I | re.M)
 FIX_RE_ALT = re.compile(r"^[^\n]*(?:修复台账|\*\*Fix|修法[:：]|\| *修)[^\n]*$", re.M)
+# A line that IS an empty-round declaration and only mentions a finding id to
+# say there was no new fix ("F1 已在上一轮处理，无新修复 → 空轮") is not a fix
+# entry (v2.6.0 clean-room). An affirmative fix phrase on that line still counts.
+NO_NEW_FIX_RE = re.compile(r"(无新修复|无新增修复|零新修复|没有(?:新)?修复|no new fixes?|no new fix)", re.I)
+AFFIRM_FIX_RE = re.compile(r"(修复[:：]|修复后|已修|修了|修好|修完|回退|\bfix(?:ed)?\b)", re.I)
+
+
+def _is_fix_line(line: str) -> bool:
+    if not NO_NEW_FIX_RE.search(line):
+        return True
+    return bool(AFFIRM_FIX_RE.search(line))
 # think piece (v0.33.3): the archive is a MEETING ledger. Rounds are `## R<n>`
 # headings or `[R<n>·<role>]` speech labels; a round is real only if ≥2 roles spoke.
 # Convergence is round-based like write/read/search; the empty-round rule is shared.
@@ -147,8 +161,11 @@ def check_archive(piece: str, text: str) -> tuple[list, list]:
 
     m = first_gate_line(text)
     if not m:
-        errors.append("M1: no gate line (expected '<PIECE>-GATE: PASS|SKIP(reason)' "
-                      "as first non-empty line)")
+        first = next((ln.strip() for ln in text.splitlines() if ln.strip()), "")
+        errors.append("M1: no gate line. The first non-empty line must be exactly  "
+                      f"{GATE_PREFIX[piece]}-GATE: PASS  or  {GATE_PREFIX[piece]}-GATE: SKIP(reason)  "
+                      "(parentheses ASCII or full-width, but the pair must close on "
+                      f"the same line). Found:  " + first[:120])
         return errors, warnings
     prefix, verdict = m.group(1), m.group(2)
     expected = GATE_PREFIX[piece]
@@ -430,7 +447,8 @@ def _check_verify(text: str, errors: list, warnings: list) -> tuple[list, list]:
         excluded.append((line_start, _section_end(rm.end())))
     fix_positions = [mm.end() for rx in (FIX_RE, FIX_RE_ALT)
                      for mm in rx.finditer(text)
-                     if not any(a <= mm.start() < b for a, b in excluded)]
+                     if not any(a <= mm.start() < b for a, b in excluded)
+                    and _is_fix_line(mm.group(0))]
     last_fix = max(fix_positions) if fix_positions else 0
     empties = [mm.start() for mm in EMPTY_ROUND_RE.finditer(text)
                if not NEGATED_EMPTY_RE.search(mm.group(0))]
