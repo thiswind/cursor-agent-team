@@ -49,7 +49,7 @@ Adopt this mask only if **both** hold:
 - `cursor-agent-team/_scripts/phase_marker.py`
 - `cursor-agent-team/_scripts/verify_response.py`
 - `cursor-agent-team/ai_workspace/prompt_engineer/`
-- `cursor-agent-team/ai_prompts/`
+- `cursor-agent-team/ai_prompts/` (created on first use; absent means no prompts exist yet)
 
 ## Notes
 

@@ -10,7 +10,7 @@ alwaysApply: false
 
 ## Cross-Cutting Concerns
 
-Shared aspects (see individual `.mdc` files for details):
+Shared aspects (see the individual rule files in `cursor-agent-team/_cursor/rules/` for details):
 - **Persona**: Run `persona_output.py` before final output
 - **History**: `history_context_handler.mdc` applied when reading conversation history
 - **Wandering/Gleaning**: `wandering.mdc` (before exploration), `gleaning.mdc` (after discussion)
@@ -124,7 +124,7 @@ Location: `cursor-agent-team/ai_workspace/`
    - `notes/` — notes to self
    - `temp/` — other temporary artifacts
 3. Work through: research → analysis → draft → **review** → answer
-4. Cleanup after discussion ends (see `ai_workspace/notes/sop_ai_workspace_deletion.md`)
+4. Cleanup after discussion ends: the scratchpad is disposable, but only within it — `_scripts/cleanup_ai_workspace.py --dry-run` first, and never the protected files (workspace READMEs, topic tree, `plans/INDEX.md`)
 
 **NEVER**: Answer without Write+Review for the turn; NEVER paste scratchpad into chat; NEVER treat chat-inline draft labels as Step 2.0a/2.0b.
 

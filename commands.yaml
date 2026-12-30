@@ -264,7 +264,7 @@ commands:
         body: |
           **Step 3.0: Release Gate (VERIFY-GATE — evaluate before anything is called done)**
           - `VERIFY-GATE: SKIP(理由)` — one-step fix, scratch answer, exploratory edit; nothing is released. Say so in one line and go to Step 3.1.
-          - `VERIFY-GATE: PASS` — the deliverable is release-grade (ships outward, changes a contract, touches state other sessions rely on). Write `ai_workspace/scratchpad/drafts/<id>_release.md`: first line `VERIFY-GATE: PASS`; lens set fixed up front (cold-start · adversarial · first read · cross-version · spec · regression — adjust by deliverable); every lens actually run, every finding fixed on the spot as `F<n> → fix`, **every fix restarts the convergence count**; one full **empty round** after the last fix; residual risks; three-state verdict 可放行 / 附条件放行 / 不放行. Check: `python3 cursor-agent-team/_scripts/verify_mechanism.py verify <report>`.
+          - `VERIFY-GATE: PASS` — the deliverable is release-grade (ships outward, changes a contract, touches state other sessions rely on). Write `ai_workspace/scratchpad/verify/<id>-<YYYYMMDD>_release.md`: first line `VERIFY-GATE: PASS`; lens set fixed up front (cold-start · adversarial · first read · cross-version · spec · regression — adjust by deliverable); every lens actually run, every finding fixed on the spot as `F<n> → fix`, **every fix restarts the convergence count**; one full **empty round** after the last fix; residual risks; three-state verdict 可放行 / 附条件放行 / 不放行. Check: `python3 cursor-agent-team/_scripts/verify_mechanism.py verify <report>`.
           - The gate binds to release grade, not task size. A crew turn that edits two lines of a README reads SKIP here like at every other gate.
 
           **Step 3.1: Record Results**
@@ -393,7 +393,7 @@ commands:
           python3 cursor-agent-team/_scripts/preflight_check.py
           ```
           **Step 0.3: Scan and Detect**
-          - Scan existing files: `cursor-agent-team/ai_prompts/`, `.cursor/commands/`, `.cursor/rules/` (and, when relevant, `cursor-agent-team/_claude/commands/`, `cursor-agent-team/_cursor/commands/`, `cursor-agent-team/_cursor/rules/`)
+          - Scan existing files (skipping any that do not exist yet): `cursor-agent-team/ai_prompts/`, `.cursor/commands/`, `.cursor/rules/` (and, when relevant, `cursor-agent-team/_claude/commands/`, `cursor-agent-team/_cursor/commands/`, `cursor-agent-team/_cursor/rules/`)
           - Detect mode (Create / Maintain)
           - Display scan results and detected mode
       - n: 1
@@ -492,7 +492,7 @@ commands:
         - "`cursor-agent-team/_scripts/phase_marker.py`"
         - "`cursor-agent-team/_scripts/verify_response.py`"
         - "`cursor-agent-team/ai_workspace/prompt_engineer/`"
-        - "`cursor-agent-team/ai_prompts/`"
+        - "`cursor-agent-team/ai_prompts/` (created on first use; absent means no prompts exist yet)"
       notes:
         - "Supports both create and maintain modes"
         - "Uses semantic versioning for prompt templates"
@@ -612,7 +612,7 @@ commands:
         - "`cursor-agent-team/_scripts/verify_response.py`"
         - "`cursor-agent-team/_cursor/commands/spec_translator.md`"
       notes:
-        - "Claude Code / Cursor only (no TRAE slash command); the frontier-agent skill works on any host"
+        - "Slash command on Cursor, Claude Code and Trae CN alike (`_cursor/commands/`, `_claude/commands/`, `_trae_cn/commands/`); the frontier-agent skill works on any host"
 
   # ===========================================================================
   # WRITER (4 phases)
@@ -725,7 +725,7 @@ commands:
       - n: 3
         title: "Wrap-up"
         body: |
-          0. **Release Gate before Final is called done** — `VERIFY-GATE`. `SKIP(理由)` for casual notes and internal drafts. `PASS` when the prose ships outward or a reader will judge it (submission, publication, outward-formal text): write `ai_workspace/scratchpad/drafts/<id>_release.md` with first line `VERIFY-GATE: PASS`, a lens set (first read cold · adversarial reader · intent-vs-draft 对照 · cross-version numbers and claims · AI-slop residue), a round ledger where every fix restarts the count, one empty round after the last fix, residual risks, and a three-state verdict 可放行 / 附条件放行 / 不放行; check with `python3 cursor-agent-team/_scripts/verify_mechanism.py verify <report>`. Compose convergence (`CONVERGED: R<n>`) is about the edits; the release gate is about the reader — both, not either.
+          0. **Release Gate before Final is called done** — `VERIFY-GATE`. `SKIP(理由)` for casual notes and internal drafts. `PASS` when the prose ships outward or a reader will judge it (submission, publication, outward-formal text): write `ai_workspace/scratchpad/verify/<id>-<YYYYMMDD>_release.md` with first line `VERIFY-GATE: PASS`, a lens set (first read cold · adversarial reader · intent-vs-draft 对照 · cross-version numbers and claims · AI-slop residue), a round ledger where every fix restarts the count, one empty round after the last fix, residual risks, and a three-state verdict 可放行 / 附条件放行 / 不放行; check with `python3 cursor-agent-team/_scripts/verify_mechanism.py verify <report>`. Compose convergence (`CONVERGED: R<n>`) is about the edits; the release gate is about the reader — both, not either.
           1. Record results with `update_plan_status.py` (same rules as Crew: completed / paused / in_progress; report if the target plan cannot be inferred).
           2. Gleaning check as Crew requires.
           3. Remind user: human final review before submission.
@@ -806,7 +806,7 @@ commands:
     usage:
       - "`/workflow PLAN-WF-001` — Execute a specific plan with parallel sub-agents"
       - "`/workflow` — Auto-identify latest pending workflow-marked plan"
-      - "`/ultra` — Alias of `/workflow`"
+      - "There is no alias command: `/workflow` is the only invocation (no `/ultra` command file is installed on any host)"
     hard_constraints:
       - "Only execute PLANs marked `Executor: workflow` (global or stage level); otherwise recommend `/crew`."
       - "Subtasks are read-only reconnaissance by default; bulk writes, refactors, multi-stage dependent changes must route to `/crew`."
@@ -899,8 +899,9 @@ commands:
       /workflow
       Execute the audit plan for all open docs.
 
-      /ultra PLAN-WF-001
+      /workflow PLAN-WF-001
     history:
+      - "v1.2.0 (CAT v2.6.0): the /ultra alias is dropped from the text — no command file of that name is installed on any host, so typing it did nothing"
       - "v1.1.0 (CAT v2.5.1, 2026-12-08): concurrency limit — issue #13. /workflow said 'parallel batches' and gave no number. Limit of 3 in flight, the rest queued; `CAT_WORKFLOW_MAX_CONCURRENCY` lowers it (resolved by dispatch_header.py), hard cap 3."
       - "v1.0.0 (2026-08-29): Initial creation. Cross-platform /workflow executor (RFC #6): scheduler guidance in command body; read-only default; SUBAGENT-DISPATCH.md behavior layer; /ultra alias."
     skill:
@@ -909,11 +910,11 @@ commands:
         Executes PLAN-marked parallel work via cross-platform sub-agents
         with supervised autonomy, structured returns, and full workspace
         archiving.
-      aliases: ["@workflow", "/workflow", "@ultra", "/ultra"]
+      aliases: ["@workflow", "/workflow"]
       rules_files:
         - workflow_assistant.mdc
       triggers:
-        - "User invokes `/workflow` or `/ultra`"
+        - "User invokes `/workflow`"
         - "A PLAN marked `Executor: workflow` needs execution with parallel fan-out"
       behavior:
         - "**Concurrency Limit**: at most 3 sub-agents in flight at a time; more subtasks than slots run in rounds of up to 3 with the rest queued — pool, do not refuse; `CAT_WORKFLOW_MAX_CONCURRENCY` lowers the limit, nothing raises it"
@@ -984,10 +985,10 @@ operation_skills:
       - "v1.0.0 (2026-09-08): gateway core (global flock, journal, topic-round via validator, notes/plan-status/index-rebuild)"
 
   - name: closing
-    title: Session Closing (five steps, one command)
+    title: Session Closing (six steps, one command)
     description: >-
-      Orchestrate the five closing steps — topic-tree round, response
-      verify, closing note, handoff snapshot, commit — via
+      Orchestrate the six closing steps — topic-tree round, response
+      verify, closing note, handoff snapshot, commit, round audit — via
       closing_protocol.py; stop-at-first-failure with recovery hints.
     triggers:
       - "session wrap-up / closing"
@@ -995,7 +996,7 @@ operation_skills:
       - "topic tree round before ending"
       - "commit the workspace"
     intro: >-
-      Five prompt paragraphs become one command. Each step is skipped
+      Six steps become one command (the first five were prompt paragraphs; the sixth, the round audit, was added 2026-11-30). Each step is skipped
       when its argument is absent, so partial closings stay honest; the
       commit step runs commit_workspace.py (add -f + per-path assert),
       the same helper shipped in v0.23.0.
@@ -1005,13 +1006,14 @@ operation_skills:
       - file: commit_workspace.py
         what: "add -f + per-path tracked assert + commit (v0.23.0)"
     rules:
-      - "Closing is one command, not five remembered steps"
+      - "Closing is one command, not six remembered steps"
       - "A failed step prints its recovery hint; earlier steps are already done — do not redo them"
       - "Snapshot notes are CREATE-only; never edit old snapshots"
     references:
       - "AGENTS-GUIDE.md sec.4 (session handoff pattern)"
       - "DESIGN-SKILLIFY-005 G8 (workshop plans/)"
     history:
+      - "v1.1.0 (CAT v2.6.0): step count corrected to six — the round audit has run as step 6/6 since 2026-11-30 while this text said five"
       - "v1.0.0 (2026-09-08): five-step orchestrator"
 
   - name: doctor

@@ -407,8 +407,15 @@ class TestRouterStance(unittest.TestCase):
             self.assertNotIn("CAT Router (Trae CN)", text, f"{carrier}: host-specific title")
             self.assertNotIn("live as sibling files in `.trae/rules/`", text,
                              f"{carrier}: masks pointer names one host only")
-            for host_dir in (".trae/rules/", ".cursor/rules/", ".claude/commands/"):
+            for host_dir in (".trae/rules/", ".cursor/rules/", ".claude/commands/",
+                             ".workbuddy/skills/"):
                 self.assertIn(host_dir, text, f"{carrier}: masks pointer lacks {host_dir}")
+            # v2.6.0 (clean-room round 1): every carrier names the fourth host
+            for host in ("Trae CN", "Cursor", "Claude Code", "WorkBuddy"):
+                self.assertIn(host, text, f"{carrier}: router does not name {host}")
+            # Cursor installs commands and rules only — no skills directory
+            self.assertNotIn(".cursor/skills/", text,
+                             f"{carrier}: names a skills directory Cursor does not install")
 
     def test_installers_ship_the_router(self):
         cursor = (self.ROOT / "install.py").read_text(encoding="utf-8")
@@ -580,6 +587,37 @@ class TestHabitSkillsStateMachineContract(unittest.TestCase):
         block = t.split("```markdown", 1)[1]
         first = [l for l in block.splitlines() if l.strip()][0]
         self.assertEqual(first, "VERIFY-GATE: PASS")
+
+
+class TestGateLineAcceptsOneNestedParenthesis(unittest.TestCase):
+    ROOT = Path(__file__).resolve().parent.parent
+
+    """v2.6.0 clean-room, round 3: a SEARCH gate line whose reason carried an
+    inner full-width pair — PASS（本地池（离线）替代网查） — was rejected as
+    "no gate line". The reason is free prose; one level of nesting is normal
+    Chinese punctuation. Deeper nesting and an unclosed reason still fail."""
+
+    def test_one_level_passes_on_every_gate(self):
+        import sys
+        sys.path.insert(0, str(self.ROOT / "_scripts"))
+        import verify_mechanism as vm
+        reason = "（本地池（离线）替代网查）"
+        for regex, prefix in ((vm.GATE_RE, "SEARCH"), (vm.GATE_RE, "READ"),
+                              (vm.GATE_RE, "WRITE"), (vm.GATE_RE, "NEED"),
+                              (vm.THINK_GATE_RE, "THINK"), (vm.VERIFY_GATE_RE, "VERIFY")):
+            for verdict in ("PASS", "SKIP"):
+                line = f"{prefix}-GATE: {verdict}{reason}"
+                self.assertRegex(line, regex, f"{prefix} rejects: {line}")
+        self.assertRegex("CONVERGED: R2（第二轮（末轮）归零）", vm.CONVERGED_RE)
+        self.assertRegex("BUDGET: R2（轮次（预算）用尽）", vm.BUDGET_RE)
+
+    def test_malformed_reason_still_fails(self):
+        import sys
+        sys.path.insert(0, str(self.ROOT / "_scripts"))
+        import verify_mechanism as vm
+        for bad in ("SEARCH-GATE: PASS（未闭合", "SEARCH-GATE: PASS（a（b（c）d）e）",
+                    "SEARCH-GATE: PASS(a(b)c)"):
+            self.assertIsNone(vm.GATE_RE.match(bad), bad)
 
 
 class TestTemplatesPassTheirOwnChecker(unittest.TestCase):

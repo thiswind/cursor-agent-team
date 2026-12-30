@@ -302,7 +302,7 @@ def main():
     ])
     print()
     print("Note: The workspace at cursor-agent-team/ai_workspace/ is shared")
-    print("      between Trae CN, Cursor and Claude Code.")
+    print("      between Trae CN, Cursor, Claude Code and WorkBuddy.")
     print()
 
 

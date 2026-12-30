@@ -17,8 +17,8 @@ alwaysApply: false
 ## Cross-Cutting Concerns
 
 - **Persona**: Run `persona_output.py` before final output
-- **History**: `history_context_handler.mdc` applied when reading conversation history
-- **Gleaning**: `gleaning.mdc` after execution; wandering NOT used for `/workflow`
+- **History**: `history_context_handler.mdc` (in `cursor-agent-team/_cursor/rules/`) applied when reading conversation history
+- **Gleaning**: `gleaning.mdc` (same directory) after execution; wandering NOT used for `/workflow`
 - **Dispatch discipline**: sub-agent task prompts follow `SUBAGENT-DISPATCH.md` (mask explicit, minimal input, structured return, state lands in workspace)
 
 ## Sub-agent Scheduling (cross-platform)

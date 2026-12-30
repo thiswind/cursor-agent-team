@@ -29,6 +29,7 @@ DEFAULT_DIRECTORIES = [
     "scratchpad/notes",
     "scratchpad/scripts",
     "scratchpad/analysis",
+    "scratchpad/drafts",
     "scratchpad/temp",
     "notes",
     "templates",
@@ -111,6 +112,7 @@ ai_workspace/
     ├── notes/                    # Discussion notes
     ├── scripts/                  # Temporary scripts
     ├── analysis/                 # Analysis results
+    ├── drafts/                   # Prose drafts
     └── temp/                     # Other temporary files
 ```
 
@@ -463,6 +465,7 @@ Create the sub-directory when you first need it; a fresh checkout does not pre-s
 | Notes | `notes/` | `note_[topic]_YYYYMMDD.md` |
 | Scripts | `scripts/` | `script_*.py` |
 | Analysis | `analysis/` | `analysis_*.md` |
+| Drafts | `drafts/` | prose drafts (writer / discuss masks) |
 | Temp | `temp/` | `temp_*` |
 
 **Last Updated**: 2026-12-01

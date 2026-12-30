@@ -555,7 +555,7 @@ def render_master_skill(commands, master) -> str:
         "[CAT mask] Your role: <mask> "
         "(discuss/crew/prompt_engineer/spec_translator/writer/workflow)\n"
         "[CAT behavior] Read cursor-agent-team/_claude/commands/<mask>.md "
-        "(or _cursor/rules/<mask>.mdc); follow its persona and flow\n"
+        "(or _cursor/rules/<mask>_assistant.mdc); follow its persona and flow\n"
         "[CAT output contract] Write outputs under "
         "cursor-agent-team/ai_workspace/ (notes/scratchpad/plans as "
         "needed); on stage completion run "
