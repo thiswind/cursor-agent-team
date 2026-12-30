@@ -761,6 +761,19 @@ class TestTemplatesPassTheirOwnChecker(unittest.TestCase):
         errs, _ = vm.check_archive("need", "NEED-GATE: PASS\nNEED-GATE: SKIP(x)\nNEED-CONVERGED: 2/2\n")
         self.assertTrue(any("extra gate line" in e for e in errs), errs)
 
+    def test_think_skeleton_block_in_skill_text_passes(self):
+        """v2.6.0 clean-room, round 12: two agents wrote the think verdict and
+        the empty-round line but no CONVERGED line. SKILL.md now carries the
+        skeleton; it must pass the checker as written."""
+        import subprocess, tempfile, sys
+        t = (self.ROOT / "_skills" / "cursor-agent-team-think" / "SKILL.md").read_text(encoding="utf-8")
+        fence = chr(96) * 3
+        block = "THINK-GATE: PASS(为什么值得开会)" + t[t.index(fence + chr(10) + "THINK-GATE: PASS"):].split(fence, 2)[1].rstrip() + chr(10)
+        with tempfile.TemporaryDirectory() as td:
+            p = Path(td) / "2026-12-31-topic.md"; p.write_text(block, encoding="utf-8")
+            r = subprocess.run([sys.executable, "-B", str(self.ROOT / "_scripts" / "verify_mechanism.py"), "think", str(p), "--json"], capture_output=True, text=True)
+            self.assertTrue(json.loads(r.stdout)["valid"], r.stdout)
+
     def test_verify_template_block_is_valid(self):
         import subprocess, tempfile
         with tempfile.TemporaryDirectory() as td:
