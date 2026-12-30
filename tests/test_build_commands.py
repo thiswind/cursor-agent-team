@@ -616,8 +616,34 @@ class TestGateLineAcceptsOneNestedParenthesis(unittest.TestCase):
         sys.path.insert(0, str(self.ROOT / "_scripts"))
         import verify_mechanism as vm
         for bad in ("SEARCH-GATE: PASS（未闭合", "SEARCH-GATE: PASS（a（b（c）d）e）",
-                    "SEARCH-GATE: PASS(a(b)c)"):
+                    "SEARCH-GATE: PASS（a（b（c）d）e）"):
             self.assertIsNone(vm.GATE_RE.match(bad), bad)
+
+    def test_mixed_width_parentheses_and_one_ascii_nest_pass(self):
+        """v2.6.0 clean-room, round 9: SKIP(reason） — opened ASCII, closed
+        full-width — was reported as having no gate line."""
+        import sys
+        sys.path.insert(0, str(self.ROOT / "_scripts"))
+        import verify_mechanism as vm
+        self.assertRegex("NEED-GATE: SKIP(请求已经具体）", vm.GATE_RE)
+        self.assertRegex("NEED-GATE: SKIP（request is concrete)", vm.GATE_RE)
+        self.assertRegex("SEARCH-GATE: PASS(a(b)c)", vm.GATE_RE)
+        self.assertEqual(vm._note(vm.GATE_RE.match("NEED-GATE: SKIP(请求已经具体）")), "请求已经具体")
+
+    def test_empty_round_line_saying_no_new_fix_is_not_a_fix(self):
+        """v2.6.0 clean-room, round 9: the empty-round line itself carried
+        'F1 … 无新修复 → 空轮' and was read as a fix after the empty round."""
+        import sys
+        sys.path.insert(0, str(self.ROOT / "_scripts"))
+        import verify_mechanism as vm
+        head = "VERIFY-GATE: PASS\n# r\n放行结论：可放行\n## 镜头清单\n- a\n### 第 1 轮\n- F1 措辞：修复：改了\n"
+        tail = "## 残余风险\n- x\n"
+        errs, _ = vm.check_archive("verify", head + "第 2 轮：F1 在上一轮处理，本轮无新修复 → 空轮\n" + tail)
+        self.assertEqual(errs, [], errs)
+        errs, _ = vm.check_archive("verify", head + "第 2 轮：全镜头跑满 → 空轮\n第 3 轮：F1 修复后复验 → 空轮\n" + tail)
+        self.assertTrue(any("precedes the last fix" in e for e in errs), errs)
+        errs, _ = vm.check_archive("verify", head + "第 2 轮：全镜头跑满 → 空轮\n- F2 又修了一处\n" + tail)
+        self.assertTrue(any("precedes the last fix" in e for e in errs), errs)
 
 
 class TestTemplatesPassTheirOwnChecker(unittest.TestCase):

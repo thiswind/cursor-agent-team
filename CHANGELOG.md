@@ -53,6 +53,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - **账本骨架**：need 与 read 的执行模板各加一节「先照抄再填」的账本骨架，把机检认的首行（gate 行）和末行（`NEED-CONVERGED: <n>/<m>`、`CONVERGED: R<n>`）原样放进去。起因是实测里子智能体六次首跑没过：三次把 need 的收敛行写成标题或散文，两次在 read 账本里漏了机器收敛行，一次放行报告没有结论词——规则写在机检段落里，落笔的模板里却没有这一行。
 - **verify 模板**：放行结论原来是「可放行 | 附条件放行 | 不放行」三选一的填空式，照抄后机检认不出；改成单独一行 `可放行`，三选一的说明挪到拷贝块外面。SKILL.md 的机检一条写明必须出现这三个词之一。
 - **机检报错给出要写的那一行**：`verify_mechanism.py` 在「没有收敛行」「没有放行结论」「没有空轮」三种情况下直接印出该补的整行；空轮被判在修复之前时，引用被当成修复的那句话。
+- **括号混用**：gate 行的理由括号一端英文、一端中文（`SKIP(…）`）时，机检原来报「没有 gate line」；现在两端各认中英文，一层嵌套也算。
+- **空轮行里的「无新修复」**：放行报告的空轮行写成「F1 在上一轮处理，本轮无新修复 → 空轮」，机检原来把它当成空轮之后的一次修复；现在这样的否定句不算修复，带肯定修复语（「修复后」「又修了」）的仍然算。need / read / search / write 四个技能的机检段落写明账本首行与末行的机器行，read 的 SKILL.md 直接给出要照抄的两行。
 - **机检误报**：账本文件首行是空行时，检查器把自己的 gate 行当成「多出来的一条」；改为从第一个非空行之后扫。
 - **空白的版本页脚**：主路由 skill、workflow 面具、doctor 技能与 `/workflow` 命令的页脚印着空的 `Version` 与 `Updated`，因为它们的历史首行带 `CAT vX` 标注或没有日期，生成器的正则认不出；生成器改为认这种写法，四份产物页脚填实。
 - **`constraints/**`**：指南的 git 策略句和主路由 skill 都把 `ai_workspace/constraints/` 列为状态区，这个目录从未被脚手架建过；两处删去。
@@ -66,7 +68,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Verification
 
-- 全套测试 318 passed、0 skipped（`python3 -m pytest`，在名为 `cursor-agent-team/` 的检出里跑，起点 308）。
+- 全套测试 320 passed、0 skipped（`python3 -m pytest`，在名为 `cursor-agent-team/` 的检出里跑，起点 308）。
 - 漂移门：`build_commands.py --check` 36 个产物一致；`convert_rules_trae_cn.py --check` Trae 规则与 `.mdc` 源一致；`build_workbuddy.py --check` 32 个产物与 `_skills/` 一致。仓库里三份 `cat_doctor.py`、三份 `cat_smoke.py` 逐字节相同。
 - 零上下文实测（发版门槛）：干净目录里 rsync 产品树，四个宿主各用自己的安装器装好，每层派一个不带任何上下文的新子智能体，只给目录路径，读 AGENTS / 路由、逐条走引用路径、列清单、查 frontmatter、跑 `cat_doctor` 与 `cat_smoke`；四层各把六条习惯 need / read / search / think / write / verify 按技能文本真跑一遍，每条以机检首跑 valid 为准。
 - **轮次账**：前 7 轮一共查出上面那些缺陷，任何修复之后整轮重来。第 1 轮四层全败，其中两项是测试环境造成的假象（新建的项目目录一次都没提交，doctor 报「状态层未跟踪」；拷贝产品树时排除了 `ai_workspace/`，把入库的 `inspiration_capital/scripts/` 两个脚本也排除掉了），其余是真缺陷。第 2–7 轮逐轮修到路径走查连续四轮（第 4–7 轮）四层干净、doctor 与 smoke 全部退出码 0；六习惯机检首跑通过 65/72，7 次首跑未过里 1 次是机检缺陷（嵌套括号），6 次是上面「账本骨架」与「verify 模板」两条的起因。之后按「首跑没过即产品缺陷」把这几处改掉，再跑放行轮次：每轮四个宿主层各一个新子智能体，六条习惯在每一层都真跑；逐轮逐层结果记在发版 PR 正文里。

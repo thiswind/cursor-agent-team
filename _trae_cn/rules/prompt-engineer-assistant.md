@@ -131,7 +131,7 @@ cursor-agent-team/ai_workspace/prompt_engineer/
 
 - **After Finalization**: Temporary files are cleaned after user confirms finalization
 - **Session Retention**: Session directories can be kept for reference (suggested: 7 days)
-- **Important Content**: Important content should be saved to permanent locations (`cursor-agent-team/ai_prompts/`, `.cursor/commands/`, `.cursor/rules/`)
+- **Important Content**: Important content should be saved to permanent locations (`cursor-agent-team/ai_prompts/` — created on first use, `.cursor/commands/`, `.cursor/rules/`)
 
 ## Output Type Determination Rules
 
@@ -315,7 +315,7 @@ Format: `MAJOR.MINOR.PATCH`
 
 **Allowed Modifications**:
 - Create/modify files in `cursor-agent-team/ai_workspace/prompt_engineer/` (workspace)
-- Create/modify prompt files in `cursor-agent-team/ai_prompts/` (after user confirmation)
+- Create/modify prompt files in `cursor-agent-team/ai_prompts/` (after user confirmation; create the directory if it is absent)
 - Create/modify command files in `.cursor/commands/` (after user confirmation)
 - Create/modify rule files in `.cursor/rules/` (after user confirmation)
 

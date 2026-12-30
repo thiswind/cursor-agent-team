@@ -123,7 +123,7 @@ description: "Hear the need behind a vague request: anchor the verbatim words, e
 ## 五.a 机检契约（写完需求书必过）
 
 **机检**：`python3 cursor-agent-team/_scripts/verify_mechanism.py need <记录>`——
-- 首行 `NEED-GATE: PASS` 或 `NEED-GATE: SKIP(理由)`
+- 首行 `NEED-GATE: PASS` 或 `NEED-GATE: SKIP(理由)`（括号成对、同一行闭合，中英文括号都认；SKIP 时不写 `NEED-CONVERGED` 行）
 - PASS 时收敛**按缺口不按轮次**，恰好一行：`NEED-CONVERGED: <n>/<m>`（n == m 全部关闭；或 n < m 且带 `(user-closed)`——用户明确说剩下的不问）或 `NEED-BUDGET: <n>/<m>(理由)`。这一行顶格独占一行（行首不加 `#`、`-`、`>` 或缩进——加标题符机检就认不出；也不要只在正文里叙述"缺口已全部关闭"，机检只认这一行）。账本照 [模板第零节的骨架](references/execution-template.md)建：首行 `NEED-GATE: PASS` 和末行 `NEED-CONVERGED: <n>/<m>` 先原样抄进去，收尾只改两个数字。m 在五信号阶段定下后**不得抬高**（抬高分母是作弊，要改就改用 NEED-BUDGET）
 - `原话封存` / `诉求书` 两节在场（缺则 warning）
 - 记录落位：`<项目根>/cursor-agent-team/ai_workspace/scratchpad/needs/<议题>-<YYYYMMDD>.md`
