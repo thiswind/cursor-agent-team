@@ -85,7 +85,7 @@ Same as Crew for non-prose steps.
 3. Remind user: human final review before submission.
 
 ## Note
-The workspace at `cursor-agent-team/ai_workspace/` is shared between Cursor, Trae CN and Claude Code.
+The workspace at `cursor-agent-team/ai_workspace/` is shared between Trae CN, Cursor, Claude Code and WorkBuddy.
 
 ---
 <!-- Generated from commands.yaml by _scripts/build_commands.py — do not edit by hand. Edit commands.yaml and regenerate. -->

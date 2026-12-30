@@ -90,7 +90,7 @@ python cursor-agent-team/ai_workspace/inspiration_capital/scripts/draw_cards.py 
 3. Gleaning check: did a valuable reusable insight emerge? Yes → create a card with `create_card.py`; No → skip silently.
 
 ## Note
-The workspace at `cursor-agent-team/ai_workspace/` is shared between Cursor, Trae CN and Claude Code.
+The workspace at `cursor-agent-team/ai_workspace/` is shared between Trae CN, Cursor, Claude Code and WorkBuddy.
 
 ---
 <!-- Generated from commands.yaml by _scripts/build_commands.py — do not edit by hand. Edit commands.yaml and regenerate. -->

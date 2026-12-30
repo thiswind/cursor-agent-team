@@ -45,9 +45,11 @@ Two governing rules:
 | Platform | Installer | Installs |
 |---|---|---|
 | **Trae CN (primary)** | `install.py` (default) or `install_trae_cn.py` | `.trae/skills/` (17: router + 6 masks + 6 habits + 4 operations) + `.trae/rules/*.md` (cat-router + six masks) + `.trae/commands/*.md` + `AGENTS.md`; traecli-compatible |
-| Cursor (side-target) | `install.py --ide cursor` | `.cursor/commands/*.md` + `.cursor/rules/*.mdc` |
+| Cursor (experimental, not supported for now) | `install.py --ide cursor` | `.cursor/commands/*.md` + `.cursor/rules/*.mdc` |
 | Claude Code (side-target) | `install_claude_code.py` | `.claude/commands/*.md`, `.claude/rules/`, skills → `.claude/skills/` |
-| WorkBuddy (side-target, since v2.6.0) | `install.py --ide workbuddy` (or `install_workbuddy.py`) | `.workbuddy/skills/` (17 skills, generated from `_skills/` into `_workbuddy/skills/` with `agent_created: true` + routing cues); no rules dir or command files |
+| WorkBuddy (experimental, not supported for now; since v2.6.0) | `install.py --ide workbuddy` (or `install_workbuddy.py`) | `.workbuddy/skills/` (17 skills, generated from `_skills/` into `_workbuddy/skills/` with `agent_created: true` + routing cues); no rules dir or command files |
+
+Supported hosts (v2.6.0): **Trae CN and Claude Code**. The Cursor and WorkBuddy adapters are present in the tree as experimental and are not supported for now.
 
 All installers are **idempotent** (re-run safely), never delete
 `ai_workspace/`, and since v0.24.0 warn before overwriting installer-owned
