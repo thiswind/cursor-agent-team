@@ -67,7 +67,7 @@ description: "Run a multi-role, multi-round internal meeting on a decision: prop
 
 ## 六、留痕（写入 CAT，防漂移的关键）
 
-讨论过程与结论写入 CAT：`<项目根>/cursor-agent-team/ai_workspace/`（CAT 是状态唯一信源）。文件模板与落位见 [references/execution-template.md](references/execution-template.md)，要点：
+讨论过程与结论写入 CAT：`<项目根>/cursor-agent-team/ai_workspace/`（CAT 是状态唯一信源）；档案落在 `ai_workspace/scratchpad/thinks/YYYY-MM-DD-议题slug.md`，机检命令传这个文件。文件模板与落位见 [references/execution-template.md](references/execution-template.md)，要点：
 
 - 文件头是**结论区**：结论 + 理由链（每条编号并回链到轮次记录）+ 被否决备选及否决理由 + 存疑项 + 留痕位置。
 - 正文是**轮次档案**：逐轮逐角色发言原文（含被驳倒的）。
@@ -80,7 +80,30 @@ description: "Run a multi-role, multi-round internal meeting on a decision: prop
 
 - 轮次标题 `## R1` `## R2` …，每条发言带角色标签 `**[R2·质询人]**`；**收敛轮之前的每一轮至少两个角色发言**（独白不是会议）。
 - 事实状态标注在场：`[实证·本地]` / `[实证·网证]` / `[记忆]` / `[未核实]`——证据官的核查环要留痕。
-- 收敛行 `CONVERGED: R<n>`（n ≥ 2，可带括号说明）或 `BUDGET: R<n>(裁决理由)`，恰好一行。
+- 收敛行 `CONVERGED: R<n>`（n ≥ 2，可带括号说明）或 `BUDGET: R<n>(裁决理由)`，恰好一行。**这是单独的一行机器标记，写在 `## Verdict` 段之后、档案最后一行**；写了裁决、写了空轮声明，都不等于写了这一行——漏了它机检报「no convergence line」。
+
+档案的骨架（建文件时先照抄，再往里填；完整模板见 [references/execution-template.md](references/execution-template.md)）：
+
+```
+THINK-GATE: PASS(为什么值得开会)
+
+## R1
+**[R1·提案人]** …
+**[R1·质询人]** …
+
+## R2
+**[R2·质询人]** …（回应 R1 的驳难）
+**[R2·裁判]** …（立场是否移动）
+
+## R3
+**[R3·全体]** 全镜头扫一遍，无新论点 → 空轮
+
+## Verdict
+裁决 + 被否决备选
+
+CONVERGED: R3
+```
+
 - **空轮声明**：收敛的那一轮必须是"全体扫一遍、零新论点"的肯定句（如 `[R3·全体] 全镜头扫一遍 → 空轮`，加粗、后面带说明都认；这一行顶格独占一行）；这一轮允许只有一个发言者，之前的轮不允许。"还没空轮" "尚未空轮" 之类的否定句不算。
 - `## Verdict` / `## 结论` 段：裁决 + 被否决备选。
 
