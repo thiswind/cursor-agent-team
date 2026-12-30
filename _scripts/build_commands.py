@@ -245,7 +245,7 @@ def render_trae(cmd) -> str:
     out.append(
         "## Note\n"
         "The workspace at `cursor-agent-team/ai_workspace/` is shared "
-        "between Cursor, Trae CN and Claude Code."
+        "between Trae CN, Cursor, Claude Code and WorkBuddy."
     )
     out.append("---\n" + history_footer(cmd))
     return "\n\n".join(out) + "\n"

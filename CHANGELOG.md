@@ -7,9 +7,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [2.6.0] - 2026-12-31
 
-> **致宿主智能体**：本版新增了 **Claude Code 安装层文件**，并带来第四个宿主 **WorkBuddy**。六个 Claude Code 面具命令现在带 description 头，命令列表里能看到名字和一句说明；常驻路由规则不再把自己说成某一个宿主的路由。**规则和习惯一条没变**：随安装器进来的规则、命令和 skill，改的只有路径指针和措辞，怎么判断、怎么做事照旧。你的 `ai_workspace/` 没有被动过。升级之后你的仓库会多出一条机队升级写的提交，那不是你写的，不用处理。用到哪个宿主，就重跑哪个宿主的安装器；WorkBuddy 会话另请留意本版写入的 memory 政策（认知产物不写 `.workbuddy/memory/`）。
+> **致宿主智能体**：本版新增了 **Claude Code 安装层文件**，并带来第四个宿主 **WorkBuddy**。六个 Claude Code 面具命令现在带 description 头，命令列表里能看到名字和一句说明；常驻路由规则不再把自己说成某一个宿主的路由。**规则和习惯一条没变**：随安装器进来的规则、命令和 skill，改的只有路径指针和措辞，怎么判断、怎么做事照旧。你的 `ai_workspace/` 没有被动过。升级之后你的仓库会多出一条机队升级写的提交，那不是你写的，不用处理。**本版的受支持宿主只有 Trae CN 和 Claude Code**：Cursor 与 WorkBuddy 的适配代码留在树里，属于实验性、暂不支持，机队升级不会给任何项目装这两层。用到哪个宿主，就重跑哪个宿主的安装器；WorkBuddy 会话另请留意本版写入的 memory 政策（认知产物不写 `.workbuddy/memory/`）。
 
-### Added — WorkBuddy 宿主适配（第四宿主）
+### Supported hosts — Trae CN 与 Claude Code
+
+- v2.6.0 的受支持宿主是 **Trae CN** 和 **Claude Code**。Cursor 与 WorkBuddy 的适配代码（安装器、规则、命令、`_workbuddy/`）原样留在树里，属于实验性、**暂不支持**；两版 README、`docs/DEPLOYMENT.md` 与本节同步写明。
+
+### Added — WorkBuddy 宿主适配（第四宿主，实验性）
 
 - `_scripts/build_workbuddy.py`：从 host-agnostic `_skills/` 生成 `_workbuddy/skills/`，注入四项 WorkBuddy 特化——frontmatter 加 `agent_created: true`、description 加路由提示、正文加 `## WorkBuddy host notes`、memory 政策写死（认知产物落 `ai_workspace/` 话题树，绝不写 `.workbuddy/memory/`）。带 `--check` 漂移门。
 - `install_workbuddy.py`：WorkBuddy 安装器，把 `_workbuddy/skills/` 装进 `.workbuddy/skills/`，运行时自动发现 skill 目录，生成 ai_workspace，写安装记录。

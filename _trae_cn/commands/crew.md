@@ -94,7 +94,7 @@ python cursor-agent-team/_scripts/preflight_check.py
 - Report concise results, verification performed, and the JSON result from `update_plan_status.py` when it ran.
 
 ## Note
-The workspace at `cursor-agent-team/ai_workspace/` is shared between Cursor, Trae CN and Claude Code.
+The workspace at `cursor-agent-team/ai_workspace/` is shared between Trae CN, Cursor, Claude Code and WorkBuddy.
 
 ---
 <!-- Generated from commands.yaml by _scripts/build_commands.py — do not edit by hand. Edit commands.yaml and regenerate. -->

@@ -70,7 +70,7 @@ For each sub-agent:
 5. Report: per-subtask summary table + traceability (task ID → PLAN → logs)
 
 ## Note
-The workspace at `cursor-agent-team/ai_workspace/` is shared between Cursor, Trae CN and Claude Code.
+The workspace at `cursor-agent-team/ai_workspace/` is shared between Trae CN, Cursor, Claude Code and WorkBuddy.
 
 ---
 <!-- Generated from commands.yaml by _scripts/build_commands.py — do not edit by hand. Edit commands.yaml and regenerate. -->

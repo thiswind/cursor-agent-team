@@ -143,7 +143,7 @@ On Trae CN, Cursor and Claude Code each mask is also a slash command, for when y
 
 ## 7. Install
 
-You need an environment that runs Python 3, and one of four hosts. The installers use only the Python standard library and install no third-party packages.
+You need an environment that runs Python 3, and one of four hosts. **Supported hosts are Trae CN and Claude Code**; the Cursor and WorkBuddy adapters stay in the tree as experimental and are not supported for now. The installers use only the Python standard library and install no third-party packages.
 
 ```bash
 # 1. Add CAT to your project as a submodule
