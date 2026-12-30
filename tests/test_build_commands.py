@@ -774,6 +774,23 @@ class TestTemplatesPassTheirOwnChecker(unittest.TestCase):
             r = subprocess.run([sys.executable, "-B", str(self.ROOT / "_scripts" / "verify_mechanism.py"), "think", str(p), "--json"], capture_output=True, text=True)
             self.assertTrue(json.loads(r.stdout)["valid"], r.stdout)
 
+    def _skill_skeleton(self, piece):
+        t = (self.ROOT / "_skills" / f"cursor-agent-team-{piece}" / "SKILL.md").read_text(encoding="utf-8")
+        fence = chr(96) * 3
+        gate = {"write": "WRITE-GATE", "search": "SEARCH-GATE", "think": "THINK-GATE"}[piece]
+        return t[t.index(fence + chr(10) + gate):].split(fence, 2)[1].rstrip() + chr(10)
+
+    def test_write_and_search_skeletons_pass(self):
+        """v2.6.0 clean-room, round 14: a write ledger ended with its 对照表 and
+        no CONVERGED line. SKILL.md now carries skeletons for write and search
+        as well; each must pass the checker as written."""
+        import subprocess, tempfile, sys
+        for piece in ("write", "search"):
+            with tempfile.TemporaryDirectory() as td:
+                p = Path(td) / "ledger.md"; p.write_text(self._skill_skeleton(piece), encoding="utf-8")
+                r = subprocess.run([sys.executable, "-B", str(self.ROOT / "_scripts" / "verify_mechanism.py"), piece, str(Path(td)), "--json"], capture_output=True, text=True)
+                self.assertTrue(json.loads(r.stdout)["valid"], f"{piece}: {r.stdout}")
+
     def test_verify_template_block_is_valid(self):
         import subprocess, tempfile
         with tempfile.TemporaryDirectory() as td:
