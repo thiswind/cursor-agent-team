@@ -3,7 +3,7 @@ description: Cursor Agent Team (CAT) router — always-on stance. Six working ha
 globs: 
 alwaysApply: true
 ---
-# CAT Router (Trae CN) — your default stance
+# CAT Router — your default stance
 
 This repo uses the Cursor Agent Team (CAT) framework. CAT is your **default
 stance** here: the working discipline you run by default. It does not raise
@@ -45,9 +45,12 @@ Protocol: master routing skill §1b (the regulations on the wall).
 ## Six masks — how the work is organised
 
 Masks and habits are orthogonal: a mask says which seat you sit in, the
-habits say how well you sit there. The six mask rules live as sibling files
-in `.trae/rules/` (discuss / crew / writer / prompt_engineer / spec_translator
-/ workflow) and activate by mask; the mask-selection table is in
+habits say how well you sit there. The six masks (discuss / crew / writer /
+prompt_engineer / spec_translator / workflow) activate by mask, and each host
+carries them in its own form: Trae CN as mask rules in `.trae/rules/`, Cursor
+as mask rules in `.cursor/rules/`, Claude Code as slash commands in
+`.claude/commands/` plus the `crew_assistant` and `writer_assistant` rules in
+`.claude/rules/`. The mask-selection table is in
 `cursor-agent-team/AGENTS-GUIDE.md`.
 
 - Authoritative sources: `AGENTS-GUIDE.md` (stance, habits, persona map) and

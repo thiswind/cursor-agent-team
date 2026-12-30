@@ -108,6 +108,17 @@ class TestGeneration(unittest.TestCase):
                 self.assertIn("$ARGUMENTS", content)
                 self.assertIn("python3 cursor-agent-team/_scripts/phase_marker.py 0 true", content)
 
+    def test_claude_frontmatter_present(self):
+        """Claude Code shows `description` from the command frontmatter; a
+        command without it is listed under a bare title only."""
+        import yaml
+        for rel, content in self.targets.items():
+            if rel.startswith("_claude/commands/"):
+                self.assertTrue(content.startswith("---\nname: "), f"{rel} missing frontmatter")
+                fm = yaml.safe_load(content.split("---")[1])
+                self.assertEqual(fm["name"], rel.rsplit("/", 1)[1][:-3])
+                self.assertTrue(fm["description"].strip(), f"{rel} empty description")
+
     def test_claude_each_phase_has_end_marker_call(self):
         discuss = self.targets["_claude/commands/discuss.md"]
         for n in range(4):
@@ -386,6 +397,18 @@ class TestRouterStance(unittest.TestCase):
         # Claude Code: plain markdown, no frontmatter (loaded as memory)
         claude = (self.ROOT / self.CARRIERS[2]).read_text(encoding="utf-8")
         self.assertFalse(claude.startswith("---"))
+
+    def test_router_names_no_single_host_as_its_own(self):
+        """One body goes to all three hosts, so it may not call itself the
+        Trae CN router or point at `.trae/rules/` as the only place the
+        masks live — a Claude-Code-only install has no `.trae/`."""
+        for carrier in self.CARRIERS:
+            text = " ".join((self.ROOT / carrier).read_text(encoding="utf-8").split())
+            self.assertNotIn("CAT Router (Trae CN)", text, f"{carrier}: host-specific title")
+            self.assertNotIn("live as sibling files in `.trae/rules/`", text,
+                             f"{carrier}: masks pointer names one host only")
+            for host_dir in (".trae/rules/", ".cursor/rules/", ".claude/commands/"):
+                self.assertIn(host_dir, text, f"{carrier}: masks pointer lacks {host_dir}")
 
     def test_installers_ship_the_router(self):
         cursor = (self.ROOT / "install.py").read_text(encoding="utf-8")

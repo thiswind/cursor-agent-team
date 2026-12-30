@@ -25,6 +25,7 @@ Generated files start with a "do not edit" header. Edit commands.yaml instead.
 """
 
 import argparse
+import json
 import os
 import re
 import sys
@@ -153,7 +154,15 @@ def render_cursor(cmd) -> str:
 
 def render_claude(cmd) -> str:
     n = cmd["phases"]
+    # Claude Code reads `name`/`description` from the frontmatter of
+    # .claude/commands/*.md; without it the command list shows only a bare
+    # title and nothing says when to use the mask. Same text as the TRAE
+    # command description (skill description, else the role summary), as a
+    # double-quoted YAML scalar so colons in the prose cannot break the header.
+    description = (cmd.get("skill") or {}).get("description") or cmd["role_summary"]
+    description = " ".join(description.split())
     out = []
+    out.append(f"---\nname: {cmd['name']}\ndescription: {json.dumps(description, ensure_ascii=False)}\n---")
     out.append(f"# {cmd['title']} Mask")
     out.append(
         f"You are wearing the `/{cmd['name']}` mask inside the current "
