@@ -6,10 +6,12 @@ this script renders them into _trae_cn/rules/*.md with Trae CN rule
 frontmatter (name/description/alwaysApply per docs.trae.cn/ide_rules).
 Body is copied verbatim (minus the .mdc frontmatter block).
 
-The always-on router (ROUTER constant below) is rendered for ALL three hosts
-from one body (v0.33.0): _trae_cn/rules/cat-router.md (Trae frontmatter),
-_cursor/rules/cat-router.mdc (Cursor .mdc, alwaysApply: true),
-_claude/rules/cat-router.md (plain markdown — Claude Code loads it as memory).
+The always-on router (ROUTER constant below) is rendered for the three hosts
+that have a rules directory, from one body (v0.33.0):
+_trae_cn/rules/cat-router.md (Trae frontmatter), _cursor/rules/cat-router.mdc
+(Cursor .mdc, alwaysApply: true), _claude/rules/cat-router.md (plain markdown —
+Claude Code loads it as memory). WorkBuddy has no rules directory (v2.6.0): it
+is routed by the master skill's description, built by build_workbuddy.py.
 
 Usage:
     python3 _scripts/convert_rules_trae_cn.py           # write
@@ -94,15 +96,20 @@ prompt_engineer / spec_translator / workflow) activate by mask, and each host
 carries them in its own form: Trae CN as mask rules in `.trae/rules/`, Cursor
 as mask rules in `.cursor/rules/`, Claude Code as slash commands in
 `.claude/commands/` plus the `crew_assistant` and `writer_assistant` rules in
-`.claude/rules/`. The mask-selection table is in
-`cursor-agent-team/AGENTS-GUIDE.md`.
+`.claude/rules/`, WorkBuddy as mask skills in `.workbuddy/skills/`. The
+mask-selection table is in `cursor-agent-team/AGENTS-GUIDE.md`.
 
 - Authoritative sources: `AGENTS-GUIDE.md` (stance, habits, persona map) and
-  the installed master skill `cursor-agent-team/SKILL.md` in your host's skills
-  directory (`.trae/skills/`, `.cursor/skills/` or `.claude/skills/`); the
-  product tree `cursor-agent-team/_skills/` is the source it is installed from.
+  the master skill, `cursor-agent-team` (its file is `SKILL.md`). Read it in
+  your host's skills directory where the host has one (`.trae/skills/`,
+  `.claude/skills/` or `.workbuddy/skills/`); otherwise read it in the product
+  tree `cursor-agent-team/_skills/`, which is the source every installed copy
+  comes from. Cursor ships no skills directory, so on Cursor the master skill
+  and the six habit skills in the table above are read in
+  `cursor-agent-team/_skills/`.
 - State (single source of truth): `cursor-agent-team/ai_workspace/`
-  (topic tree, plans, notes) — shared across Cursor / Trae CN / Claude Code.
+  (topic tree, plans, notes) — shared across Trae CN / Cursor / Claude Code /
+  WorkBuddy.
 - Ledgers are machine-checked: `python3 cursor-agent-team/_scripts/verify_mechanism.py <piece> <archive>`.
 """
 

@@ -44,7 +44,7 @@ python cursor-agent-team/_scripts/role_identity/prompt_engineer.py
 python cursor-agent-team/_scripts/preflight_check.py
 ```
 **Step 0.3: Scan and Detect**
-- Scan existing files: `cursor-agent-team/ai_prompts/`, `.cursor/commands/`, `.cursor/rules/` (and, when relevant, `cursor-agent-team/_claude/commands/`, `cursor-agent-team/_cursor/commands/`, `cursor-agent-team/_cursor/rules/`)
+- Scan existing files (skipping any that do not exist yet): `cursor-agent-team/ai_prompts/`, `.cursor/commands/`, `.cursor/rules/` (and, when relevant, `cursor-agent-team/_claude/commands/`, `cursor-agent-team/_cursor/commands/`, `cursor-agent-team/_cursor/rules/`)
 - Detect mode (Create / Maintain)
 - Display scan results and detected mode
 

@@ -117,7 +117,7 @@ description: "Draft important text from several writing viewpoints, rewrite over
 **机检**：`python3 cursor-agent-team/_scripts/verify_mechanism.py write <档案>`——
 - 首行 `WRITE-GATE: PASS` 或 `WRITE-GATE: SKIP(理由)`
 - PASS 时：`[轮1·V<i>]` 至少一条 + 至少两个不同轮次（`[轮N·V<i>]`，V 大写序号紧贴）
-- 收敛行恰好一行：`CONVERGED: R<n>`（n ≥ 2）或 `BUDGET: R<n>(理由)`；`CONVERGED: R1` 非法（一轮即停被禁）
+- 收敛行恰好一行：`CONVERGED: R<n>`（n ≥ 2）或 `BUDGET: R<n>(理由)`；`CONVERGED: R1` 非法（一轮即停被禁）；n 不得超过账本里有记录的最后一轮——收敛那一轮也要逐视角落账本行（哪怕是「无改动」），只在散文里写一句「第三轮零增量」机检不认
 - 档案落位：`<项目根>/cursor-agent-team/ai_workspace/scratchpad/writes/<文本名>-<YYYYMMDD>/`（`ledger.md` 增量账本 + 各轮稿件 + 对照表）；机检命令传**目录**即可，检查器自动读 `ledger.md`
 
 ## 六、反模式

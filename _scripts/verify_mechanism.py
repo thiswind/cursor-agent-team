@@ -66,8 +66,12 @@ import sys
 # A parenthetical on a marker line: ASCII (...) or full-width （...）. The skills
 # are written in Chinese and a Chinese-writing agent naturally types full-width
 # parens; the third clean-room run failed THINK on exactly that (v0.33.5).
+# One level of nested parentheses inside a full-width reason is accepted too
+# (v2.6.0 clean-room, round 3): a SEARCH gate line whose reason carried an
+# inner （…） was reported as "no gate line", which sent the author looking for
+# a missing line rather than at its punctuation. Deeper nesting still fails.
 # Capturing, named `note` at each use site so group numbers never shift again.
-_P = r"(?P<note>\([^)\n]*\)|（[^）\n]*）)"
+_P = r"(?P<note>\([^)\n]*\)|（(?:[^）\n]|（[^）\n]*）)*）)"
 
 GATE_RE = re.compile(r"^(WRITE|READ|SEARCH|NEED)-GATE:\s*(PASS|SKIP)\s*" + _P + r"?\s*$")
 ROUND_RE = re.compile(r"\[轮(\d+)·[VK](\d+)")   # V = viewpoint (write/read), K = keyword set (search)

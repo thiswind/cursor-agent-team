@@ -47,7 +47,7 @@ Adopt this mask only if **both** hold:
 
 ## Notes
 
-- Claude Code / Cursor only (no TRAE slash command); the frontier-agent skill works on any host
+- Slash command on Cursor, Claude Code and Trae CN alike (`_cursor/commands/`, `_claude/commands/`, `_trae_cn/commands/`); the frontier-agent skill works on any host
 
 ---
 <!-- Generated from commands.yaml by _scripts/build_commands.py — do not edit by hand. Edit commands.yaml and regenerate. -->

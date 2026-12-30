@@ -1,6 +1,6 @@
 ---
 name: cursor-agent-team-workflow
-description: "Executes PLAN-marked parallel work via cross-platform sub-agents with supervised autonomy, structured returns, and full workspace archiving. Invoke when the working repo has a cursor-agent-team/ checkout and the request matches: User invokes /workflow or /ultra; A PLAN marked Executor: workflow needs execution with parallel fan-out. Frontier agents may adopt this mask unprompted when the request clearly fits (self-assembly). WorkBuddy host: routed by description (no alwaysApply rules); invoke with /cursor-agent-team-workflow. Cognitive artifacts go to CAT ai_workspace/ topic tree, never WorkBuddy .workbuddy/memory/."
+description: "Executes PLAN-marked parallel work via cross-platform sub-agents with supervised autonomy, structured returns, and full workspace archiving. Invoke when the working repo has a cursor-agent-team/ checkout and the request matches: User invokes /workflow; A PLAN marked Executor: workflow needs execution with parallel fan-out. Frontier agents may adopt this mask unprompted when the request clearly fits (self-assembly). WorkBuddy host: routed by description (no alwaysApply rules); invoke with /cursor-agent-team-workflow. Cognitive artifacts go to CAT ai_workspace/ topic tree, never WorkBuddy .workbuddy/memory/."
 agent_created: true
 ---
 # CAT Skill — Cursor Agent Team - Workflow
@@ -11,7 +11,7 @@ agent_created: true
 
 Adopt this mask only if **both** hold:
 1. The project root contains `cursor-agent-team/` (CAT installed as a submodule — this skill's scripts and workspace live there). **If not: do not act on this skill**; tell the user CAT is not installed in this repo and stop.
-2. The request matches this mask: User invokes /workflow or /ultra; A PLAN marked Executor: workflow needs execution with parallel fan-out.
+2. The request matches this mask: User invokes /workflow; A PLAN marked Executor: workflow needs execution with parallel fan-out.
 
 ## 1. Authoritative sources (read before behaving)
 
@@ -63,6 +63,7 @@ Adopt this mask only if **both** hold:
 **Version**:  (Updated: )
 
 **Version History**:
+- v1.2.0 (CAT v2.6.0): the /ultra alias is dropped from the text — no command file of that name is installed on any host, so typing it did nothing
 - v1.1.0 (CAT v2.5.1, 2026-12-08): concurrency limit — issue #13. /workflow said 'parallel batches' and gave no number. Limit of 3 in flight, the rest queued; `CAT_WORKFLOW_MAX_CONCURRENCY` lowers it (resolved by dispatch_header.py), hard cap 3.
 - v1.0.0 (2026-08-29): Initial creation. Cross-platform /workflow executor (RFC #6): scheduler guidance in command body; read-only default; SUBAGENT-DISPATCH.md behavior layer; /ultra alias.
 

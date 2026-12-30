@@ -70,6 +70,7 @@ ai_workspace/
     ├── notes/                    # Discussion notes
     ├── scripts/                  # Temporary scripts
     ├── analysis/                 # Analysis results
+    ├── drafts/                   # Prose drafts
     └── temp/                     # Other temporary files
 ```
 

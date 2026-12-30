@@ -49,7 +49,7 @@ If using a separate persona package (like `sofia-persona`), this file can refere
 
 This project uses an external persona definition.
 
-See: `sofia-persona/persona.yaml` for full definition.
+See: the persona project's `persona.yaml` for the full definition (a separate repository of the project owner; it is not shipped with CAT).
 
 ## Quick Reference for Layers
 

@@ -85,5 +85,5 @@ Default to `crew` for scoped recon; reach for `discuss` only when the subtask in
 
 ## v2 Ideas (not required by this practice)
 
-- `role_identity/dispatch_header.py`: render mask + rules into a task-prompt prefix
-- `_scripts/templates/dispatch_task.md.tmpl` for non-agent human reuse
+- `_scripts/dispatch_header.py`: render mask + rules into a task-prompt prefix (shipped, alongside `verify_dispatch_return.py` — see the `cursor-agent-team-dispatch` skill)
+- `_scripts/templates/dispatch_task.md.tmpl` for non-agent human reuse (not written — an idea only, the file does not exist)

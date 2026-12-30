@@ -79,7 +79,7 @@ Inject three things into the dispatch prompt (template):
 
 ```text
 [CAT mask] Your role: <mask> (discuss/crew/prompt_engineer/spec_translator/writer/workflow)
-[CAT behavior] Read cursor-agent-team/_claude/commands/<mask>.md (or _cursor/rules/<mask>.mdc); follow its persona and flow
+[CAT behavior] Read cursor-agent-team/_claude/commands/<mask>.md (or _cursor/rules/<mask>_assistant.mdc); follow its persona and flow
 [CAT output contract] Write outputs under cursor-agent-team/ai_workspace/ (notes/scratchpad/plans as needed); on stage completion run `python cursor-agent-team/_scripts/phase_marker.py <N> true`; self-verify with verify_response.py before responding; report pointers, not dumps
 ```
 
