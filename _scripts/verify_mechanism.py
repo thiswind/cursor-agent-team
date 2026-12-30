@@ -157,7 +157,12 @@ def check_archive(piece: str, text: str) -> tuple[list, list]:
                       f"'{piece}' (expected {expected}-GATE)")
     # A second gate-shaped line after the first is a self-contradiction
     # (PASS then SKIP). first_gate_line only looks at the first; scan the rest.
-    extra_gates = [ln.strip() for ln in text.splitlines()[1:]
+    # Scan after the first NON-EMPTY line, not after line 0: a file that
+    # starts with a blank line reported its own gate line as an extra one
+    # (v2.6.0, found while checking the ledger skeleton against the checker).
+    lines = text.splitlines()
+    first = next(i for i, ln in enumerate(lines) if ln.strip())
+    extra_gates = [ln.strip() for ln in lines[first + 1:]
                    if GATE_RE.match(ln.strip())]
     if extra_gates:
         errors.append(f"M1: {len(extra_gates)} extra gate line(s) after the "
@@ -201,8 +206,12 @@ def check_archive(piece: str, text: str) -> tuple[list, list]:
             errors.append("M3: both CONVERGED and BUDGET lines present "
                           "(exactly one required)")
         if not conv and not budget:
-            errors.append("M3: no convergence line (expected 'CONVERGED: R<N>' "
-                          "with N>=2 or 'BUDGET: R<N>(reason)')")
+            errors.append("M3: no convergence line. The human "
+                          "round-end paragraph does not count. Add one line of its "
+                          "own, starting at column 0 (no #, -, > or indent), as the "
+                          "last line of ledger.md:  CONVERGED: R<N>  (N = number of "
+                          "the last round you ran, at least 2) — or "
+                          "BUDGET: R<N>(reason) if you stopped early")
         if conv:
             n = int(conv.group(1))
             if n < 2:
@@ -248,8 +257,13 @@ def _check_need(text: str, errors: list, warnings: list) -> tuple[list, list]:
         errors.append("M3: both NEED-CONVERGED and NEED-BUDGET present "
                       "(exactly one required)")
     if not conv and not budget:
-        errors.append("M3: no need convergence line (expected "
-                      "'NEED-CONVERGED: <n>/<m>' or 'NEED-BUDGET: <n>/<m>(reason)')")
+        errors.append("M3: no need convergence line. Saying in prose that the gaps "
+                      "are closed does not count, nor does a heading. Add one line "
+                      "of its own, starting at column 0 (no #, -, > or indent), the "
+                      "last line of the ledger: NEED-CONVERGED: <n>/<m>   for "
+                      "example  NEED-CONVERGED: 3/3   (m = gap count fixed at the "
+                      "five-signal stage) — or NEED-BUDGET: <n>/<m>(reason) if you "
+                      "stopped early")
         return errors, warnings
     mobj = conv or budget
     n, m = int(mobj.group(1)), int(mobj.group(2))
@@ -395,7 +409,10 @@ def _check_verify(text: str, errors: list, warnings: list) -> tuple[list, list]:
                       "silent swallowing of known gaps is forbidden")
     vd = VERDICT_RE.search(text)
     if not vd:
-        errors.append("M3: no release verdict (可放行 / 附条件放行 / 不放行)")
+        errors.append("M3: no release verdict. Add a line of its own containing "
+                      "one of the three words exactly:  放行结论：可放行   (or "
+                      "附条件放行（条件：…） or 不放行（原因：…）); a paraphrase "
+                      "such as 可以发布 does not count")
 
     # empty-round proof after the last fix: any fix-shaped line (names a finding
     # id AND a fix word, or a fix-ledger heading) resets the count; the empty
@@ -419,11 +436,16 @@ def _check_verify(text: str, errors: list, warnings: list) -> tuple[list, list]:
                if not NEGATED_EMPTY_RE.search(mm.group(0))]
     if not empties:
         errors.append("M3: no EMPTY ROUND proof — convergence is only proven by one "
-                      "full zero-finding round, written down")
+                      "full zero-finding round, written down as one line that ends "
+                      "with  → 空轮   for example:  第 3 轮：全镜头跑满，无新发现 → 空轮")
     elif not any(e > last_fix for e in empties):
+        culprit = text[:last_fix].rstrip().splitlines()[-1].strip() if last_fix else ""
         errors.append("M3: the empty-round proof precedes the last fix entry — "
-                      "every fix resets the convergence count; need a fresh empty "
-                      "round AFTER it")
+                      "every fix resets the convergence count; a fresh empty round "
+                      "must come AFTER it. The line read as a fix:  " + culprit[:160]
+                      + "  — move the empty-round line below it, and keep finding "
+                      "ids such as F2 away from fix words after the empty round "
+                      "(retrospective mentions go under the residual-risk heading)")
     return errors, warnings
 
 

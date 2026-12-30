@@ -31,7 +31,7 @@ The two-command self-check table from AGENTS-GUIDE sec.5.2, promoted to one comm
 ---
 <!-- Generated from commands.yaml by _scripts/build_commands.py — do not edit by hand. Edit commands.yaml and regenerate. -->
 
-**Version**:  (Updated: )
+**Version**: v1.2.0 (Updated: 2026-12-08)
 
 **Version History**:
 - v1.2.0 (CAT v2.5.1, 2026-12-08): fifth check, install layer — issue #12, second case. The four checks read the product tree only, so a host could carry v2.x in cursor-agent-team/ and a copy of an older release under .<host>/ and pass. The fifth compares every install record with the product tree file by file; stale is critical.

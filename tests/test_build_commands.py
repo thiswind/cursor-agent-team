@@ -640,6 +640,66 @@ class TestTemplatesPassTheirOwnChecker(unittest.TestCase):
             r = subprocess.run([sys.executable, "-B", str(self.CHECKER), "think", str(p), "--json"], capture_output=True, text=True)
             self.assertTrue(json.loads(r.stdout)["valid"], r.stdout)
 
+    def _skeleton(self, piece, marker):
+        t = (self.ROOT / "_skills" / f"cursor-agent-team-{piece}" / "references" / "execution-template.md").read_text(encoding="utf-8")
+        i = t.index(marker)
+        return t[i:].split("```markdown", 1)[1].split("```", 1)[0]
+
+    def test_need_ledger_skeleton_passes(self):
+        """v2.6.0 clean-room: three first-run misses wrote the NEED-CONVERGED
+        line as a heading or in prose. The template now carries a skeleton; the
+        skeleton itself must pass the checker it is copied for."""
+        import subprocess, tempfile
+        with tempfile.TemporaryDirectory() as td:
+            p = Path(td) / "n.md"; p.write_text(self._skeleton("need", "## 零、账本骨架"), encoding="utf-8")
+            r = subprocess.run([sys.executable, "-B", str(self.CHECKER), "need", str(p), "--json"], capture_output=True, text=True)
+            self.assertTrue(json.loads(r.stdout)["valid"], r.stdout)
+
+    def test_read_ledger_skeleton_passes(self):
+        """v2.6.0 clean-room: two first-run misses left the machine CONVERGED
+        line out of ledger.md."""
+        import subprocess, tempfile
+        with tempfile.TemporaryDirectory() as td:
+            p = Path(td) / "ledger.md"; p.write_text(self._skeleton("read", "## 一·B、ledger.md 骨架"), encoding="utf-8")
+            r = subprocess.run([sys.executable, "-B", str(self.CHECKER), "read", str(Path(td)) if False else str(p), "--json"], capture_output=True, text=True)
+            out = json.loads(r.stdout)
+            self.assertTrue(out["valid"], r.stdout)
+
+    def test_footer_parser_reads_every_history_head_shape(self):
+        """v2.6.0 clean-room: four generated files printed a blank Version
+        footer because their history head carried a 'CAT vX' label or no date."""
+        import sys
+        sys.path.insert(0, str(self.ROOT / "_scripts"))
+        import build_commands as bc
+        self.assertEqual(bc.parse_history_head("v1.2.0 (2026-08-16): x"), ("v1.2.0", "2026-08-16"))
+        self.assertEqual(bc.parse_history_head("v1.3.0 (CAT v2.5.0, 2026-12-08): x"), ("v1.3.0", "2026-12-08"))
+        self.assertEqual(bc.parse_history_head("skill v1.3.0 (CAT v2.5.0, 2026-12-08): x"), ("v1.3.0", "2026-12-08"))
+        self.assertEqual(bc.parse_history_head("no version here"), ("", ""))
+
+    def test_checker_messages_quote_the_line_to_write(self):
+        """A first-run miss is read once, under time pressure: the message must
+        say the exact line to add."""
+        import sys
+        sys.path.insert(0, str(self.ROOT / "_scripts"))
+        import verify_mechanism as vm
+        errs, _ = vm.check_archive("read", "READ-GATE: PASS\n\n[轮1·V1：a] x\n[轮2·V1：b] y\n")
+        self.assertTrue(any("CONVERGED: R<N>" in e and "column 0" in e for e in errs), errs)
+        errs, _ = vm.check_archive("need", "NEED-GATE: PASS\n\n## 原话封存\n## 诉求书\n缺口都关了。\n")
+        self.assertTrue(any("NEED-CONVERGED: <n>/<m>" in e for e in errs), errs)
+        errs, _ = vm.check_archive("verify", "VERIFY-GATE: PASS\n# r\n## 镜头清单\n- a\n## 残余风险\n- x\n")
+        self.assertTrue(any("放行结论：可放行" in e for e in errs), errs)
+
+    def test_gate_line_after_a_leading_blank_line_is_not_extra(self):
+        """v2.6.0: the extra-gate scan started at line 0, so a ledger whose
+        first line was blank was told its own gate line was a duplicate."""
+        import sys
+        sys.path.insert(0, str(self.ROOT / "_scripts"))
+        import verify_mechanism as vm
+        errs, _ = vm.check_archive("need", "\nNEED-GATE: PASS\n\n## 原话封存\n## 诉求书\n\nNEED-CONVERGED: 2/2\n")
+        self.assertEqual(errs, [])
+        errs, _ = vm.check_archive("need", "NEED-GATE: PASS\nNEED-GATE: SKIP(x)\nNEED-CONVERGED: 2/2\n")
+        self.assertTrue(any("extra gate line" in e for e in errs), errs)
+
     def test_verify_template_block_is_valid(self):
         import subprocess, tempfile
         with tempfile.TemporaryDirectory() as td:
