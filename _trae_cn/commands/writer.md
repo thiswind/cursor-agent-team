@@ -56,13 +56,13 @@ Same as Crew for non-prose steps.
 
 **Step 2.0-pre: Viewpoint 构角 (HARD, marker protocol v2)**:
 - First line of the drafts file states the gate: `WRITE-GATE: PASS` (review/publication/outward-formal text) or `WRITE-GATE: SKIP(理由)` (casual note — write directly, no archive).
-- On PASS construct the writing-viewpoint set (3–5, name + one-line strategy) via the three 构角 questions; record under `## 视角`. See `writer_assistant.mdc` Step 2.0-pre.
+- On PASS construct the writing-viewpoint set (3–5, name + one-line strategy) via the three 构角 questions; record under `## 视角`. See `cursor-agent-team/_cursor/rules/writer_assistant.mdc` Step 2.0-pre (in the product tree; hosts other than Cursor install a shortened rule).
 
 **Step 2.0a: Draft (HARD, viewpoint-round loop)**:
 - **Pre-compose sentence logic before drafting** (MUST): enumerate the claims in order, then pre-assign every explanation a standalone sentence slot — appended after the claim it serves, or folded into that sentence's main clause. Only after the sentence plan is set may drafting begin.
 - Write the prose draft into `cursor-agent-team/ai_workspace/scratchpad/drafts/` (or `analysis/` for outlines/comparisons).
 - Round loop: round 1 = one full pass per viewpoint, one ledger entry each (`[轮1·V1] …`); round 2+ = same set re-run over the previous round, increments only (`[轮N·Vi] 新发现:…` / `无增量`). Viewpoint ≠ round.
-- Apply vocabulary ban + style constraints while drafting (see `writer_assistant.mdc`).
+- Apply vocabulary ban + style constraints while drafting (see `cursor-agent-team/_cursor/rules/writer_assistant.mdc`).
 - Do not treat a chat-inline "draft" label as this step.
 
 **Convergence line (HARD)**: ledger ends with `CONVERGED: R<N>` (N ≥ 2) or `BUDGET: R<N>(裁决理由)`; no convergence line → Step 2.1 MUST NOT open.
