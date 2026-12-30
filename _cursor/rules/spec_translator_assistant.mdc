@@ -313,9 +313,9 @@ Must follow spec-kit plan template structure:
 
 ---
 
-**Last Updated**: 2026-02-05
+**Last Updated**: 2026-02-28
 
-**Version**: v2.2.2
+**Version**: v2.3.0
 
 **Version History**:
 - v2.3.0 (2026-02-28): Phase Marker semantics — output from phase_marker.py script after review (PLAN-BU-001 Stage 2)
