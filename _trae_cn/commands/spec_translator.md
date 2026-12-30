@@ -73,7 +73,7 @@ Map plan content as follows:
 2. Do not apply persona, wandering, or gleaning; this is an automatic conversion command
 
 ## Note
-The workspace at `cursor-agent-team/ai_workspace/` is shared between Cursor, Trae CN and Claude Code.
+The workspace at `cursor-agent-team/ai_workspace/` is shared between Trae CN, Cursor, Claude Code and WorkBuddy.
 
 ---
 <!-- Generated from commands.yaml by _scripts/build_commands.py — do not edit by hand. Edit commands.yaml and regenerate. -->
