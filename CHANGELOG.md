@@ -60,6 +60,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - **write 与 search 技能的骨架**：同一族的漏写又在 write 上出现一次（账本以对照表收尾、没有机器收敛行）；need / read / search / write / think 五个技能的 SKILL.md 现在都带首行到末行的账本骨架（verify 的骨架在执行模板的拷贝块里）。
 - **机检误报**：账本文件首行是空行时，检查器把自己的 gate 行当成「多出来的一条」；改为从第一个非空行之后扫。
 - **空白的版本页脚**：主路由 skill、workflow 面具、doctor 技能与 `/workflow` 命令的页脚印着空的 `Version` 与 `Updated`，因为它们的历史首行带 `CAT vX` 标注或没有日期，生成器的正则认不出；生成器改为认这种写法，四份产物页脚填实。
+- **指南 §5.1 的忽略策略**：三张部署形态表里「嵌套 `.gitignore` 写着 `ai_workspace/**`、状态文件要 `add -f`」是 v0.24 之前的旧策略，与同一份指南 §3、盘上的 `.gitignore` 和 `cat_doctor` 的白名单判定相反；两行按 v0.24 白名单改写。
+- **prompt_engineer 规则的输出目录**：命令与规则文件的位置只写了 Cursor 的 `.cursor/commands/`、`.cursor/rules/`，其余三个宿主上照着写会落到不存在的目录；规则开头加一张按宿主的目录表（Cursor / Trae CN / Claude Code / WorkBuddy），正文各处改为「该宿主的目录」。
 - **`constraints/**`**：指南的 git 策略句和主路由 skill 都把 `ai_workspace/constraints/` 列为状态区，这个目录从未被脚手架建过；两处删去。
 - **`install_trae_cn.py`** 收尾提示的共享范围补上 WorkBuddy；`SUBAGENT-DISPATCH.md` 的 v2 ideas 一节写明 `dispatch_header.py` 的实际位置、模板文件并不存在。
 
