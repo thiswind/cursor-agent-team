@@ -165,8 +165,8 @@ files (topic tree via gateway); claim files in notes/ for long tasks
 
 | Shape | What it looks like | Watch out for |
 |---|---|---|
-| **Plain directory** (default) | `cursor-agent-team/` is a normal tracked dir of the host repo | The nested `.gitignore` writes `ai_workspace/**` — state files are silently skipped by plain `git add`. Use `_scripts/commit_workspace.py` or `git add -f` + post-add assertion (see §5.4) |
-| **Git submodule** | `cursor-agent-team` is a gitlink (mode 160000) pinned to an upstream tag | **The state layer lives in the host's tree but the nested ignore means nothing enters the host repo by default; the submodule's own repo never receives host state** — without an explicit `add -f` policy the entire ai_workspace has zero version control (FR-0017). Always commit host-side with `add -f` |
+| **Plain directory** (default) | `cursor-agent-team/` is a normal tracked dir of the host repo | Since the v0.24 whitelist policy the nested `.gitignore` tracks state files by default (`discussion_topics.md`, `plans/**`, the READMEs) and excludes only the volatile zones (`temp/`, `sessions/`, `scratchpad/`, `*.bak`) and private `notes/` — a plain `git add` picks the state layer up. Commit through `_scripts/commit_workspace.py`, which asserts per path that the state files are tracked; use `git add -f` only for a file deliberately kept inside an excluded zone |
+| **Git submodule** | `cursor-agent-team` is a gitlink (mode 160000) pinned to an upstream tag | **The state layer lives in the host's tree; the submodule's own repo never receives host state** (FR-0017). Since v0.24 the nested whitelist `.gitignore` lets the tracked state files enter the host repo with a plain `git add`; commit host-side through `_scripts/commit_workspace.py`, and check with `cat_doctor.py` that the state files are tracked. A host's ROOT `.gitignore` can still exclude them — that overrides the nested file |
 | **Orphan pseudo-submodule** (v0.13 legacy) | A `cursor-agent-team/` dir whose gitlink was never registered in the parent index — an "orphan" that looks installed but is tracked by nobody | Cold-start self-check catches it (below). Remedy: re-install from a clean source, migrate state via the topic-tree backup, then retire the old dir via the host's deletion protocol |
 
 ### 5.2 Cold-start self-check (one command, v0.24.0)
@@ -194,7 +194,7 @@ surviving since January 2026 (FR-0021).
 2. Re-run the cold-start self-check (§5.2) — confirm the shape is intact before touching anything
 3. Update the copy: plain-dir hosts re-run the installer (idempotent, never deletes `ai_workspace/`; v0.24.0+ warns before overwriting locally-edited owned files); submodule hosts `git checkout v0.24.0` in the submodule and bump the pointer
 4. Re-run `python3 _scripts/build_commands.py --check` (if harness artifacts live in the host) and the test suite once
-5. Append a topic-tree round noting the version bump (validator), and commit with `commit_workspace.py` / `add -f`
+5. Append a topic-tree round noting the version bump (validator), and commit with `commit_workspace.py` (state files are tracked by default under the v0.24 whitelist; `add -f` only for a file inside an excluded zone)
 6. If the host's tree predates the FR-0011 template skeleton, backfill missing structure in the same round — don't defer
 
 - `README.md` — human-facing entry

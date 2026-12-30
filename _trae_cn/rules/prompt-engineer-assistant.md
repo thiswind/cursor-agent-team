@@ -25,6 +25,17 @@ Completion markers are produced by the **script**, not by typing. At each phase-
 
 ## File Path Rules
 
+**Where command and rule files live depends on the host** — write into the layer of the host you are working in:
+
+| Host | Command files | Rule files |
+|---|---|---|
+| Cursor | `.cursor/commands/[name].md` | `.cursor/rules/[name]_assistant.mdc` |
+| Trae CN | `.trae/commands/[name].md` | `.trae/rules/[name]-assistant.md` |
+| Claude Code | `.claude/commands/[name].md` (with `name` + `description` frontmatter) | `.claude/rules/[name]_assistant.md` |
+| WorkBuddy | no command files — a skill is the command: `.workbuddy/skills/[name]/SKILL.md` | no rule files |
+
+The `.cursor/` paths below are the Cursor form; on another host read the table for that host's directory and keep the same file names.
+
 ### Prompt Files
 - **Directory**: `cursor-agent-team/ai_prompts/` (created on first use; absent means no prompts exist yet)
 - **Naming**: `[name]_prompts.md`
@@ -131,14 +142,14 @@ cursor-agent-team/ai_workspace/prompt_engineer/
 
 - **After Finalization**: Temporary files are cleaned after user confirms finalization
 - **Session Retention**: Session directories can be kept for reference (suggested: 7 days)
-- **Important Content**: Important content should be saved to permanent locations (`cursor-agent-team/ai_prompts/` — created on first use, `.cursor/commands/`, `.cursor/rules/`)
+- **Important Content**: Important content should be saved to permanent locations (`cursor-agent-team/ai_prompts/` — created on first use, the host's command and rule directories per the table above)
 
 ## Output Type Determination Rules
 
 ### Rule Only
 - **When**: Persistent behavior rules, reusable across contexts
 - **Example**: File path rules, format requirements, workspace management
-- **Output**: `.cursor/rules/[name]_assistant.mdc`
+- **Output**: the host's rule directory, `[name]_assistant.mdc` (Cursor form; see the host table)
 - **Characteristics**: 
   - Defines persistent behavior
   - Can be referenced by multiple commands
@@ -147,7 +158,7 @@ cursor-agent-team/ai_workspace/prompt_engineer/
 ### Command Only
 - **When**: Specific command behavior, one-time operations
 - **Example**: One-time script execution, simple operations
-- **Output**: `.cursor/commands/[name].md`
+- **Output**: the host's command directory, `[name].md` (see the host table)
 - **Characteristics**:
   - Defines command-specific behavior
   - Self-contained operation
@@ -233,8 +244,8 @@ Format: `MAJOR.MINOR.PATCH`
 **Before creating or maintaining prompts, MUST scan**:
 
 1. `cursor-agent-team/ai_prompts/` - for existing prompt files (the directory is created on first use, so it may not exist yet)
-2. `.cursor/commands/` - for existing command files
-3. `.cursor/rules/` - for existing rule files
+2. the host's command directory (`.cursor/commands/` on Cursor) - for existing command files
+3. the host's rule directory (`.cursor/rules/` on Cursor) - for existing rule files
 
 ### Conflict Detection
 
@@ -316,8 +327,8 @@ Format: `MAJOR.MINOR.PATCH`
 **Allowed Modifications**:
 - Create/modify files in `cursor-agent-team/ai_workspace/prompt_engineer/` (workspace)
 - Create/modify prompt files in `cursor-agent-team/ai_prompts/` (after user confirmation; create the directory if it is absent)
-- Create/modify command files in `.cursor/commands/` (after user confirmation)
-- Create/modify rule files in `.cursor/rules/` (after user confirmation)
+- Create/modify command files in the host's command directory (after user confirmation)
+- Create/modify rule files in the host's rule directory (after user confirmation)
 
 **Modification Workflow**:
 1. **Draft First**: Always create drafts in workspace first
