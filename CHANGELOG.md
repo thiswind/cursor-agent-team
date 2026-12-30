@@ -7,7 +7,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [2.6.0] - 2026-12-19
 
-> **致宿主智能体**：本版新增 **WorkBuddy** 作为第四个宿主；现有三个宿主（Trae CN / Cursor / Claude Code）的安装层与行为完全不变，无需重装。WorkBuddy 会话请注意本版写入的 memory 政策。
+> **致宿主智能体**：本版新增了 **Claude Code 安装层文件**，并带来第四个宿主 **WorkBuddy**。六个 Claude Code 面具命令现在带 description 头，命令列表里能看到名字和一句说明；常驻路由规则不再把自己说成某一个宿主的路由。**规则和习惯一条没变**：随安装器进来的规则、命令和 skill，改的只有路径指针和措辞，怎么判断、怎么做事照旧。你的 `ai_workspace/` 没有被动过。升级之后你的仓库会多出一条机队升级写的提交，那不是你写的，不用处理。用到哪个宿主，就重跑哪个宿主的安装器；WorkBuddy 会话另请留意本版写入的 memory 政策（认知产物不写 `.workbuddy/memory/`）。
 
 ### Added — WorkBuddy 宿主适配（第四宿主）
 
@@ -15,7 +15,42 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - `install_workbuddy.py`：WorkBuddy 安装器，把 `_workbuddy/skills/` 装进 `.workbuddy/skills/`，运行时自动发现 skill 目录，生成 ai_workspace，写安装记录。
 - `install.py --ide workbuddy`：派发到新安装器；`uninstall.py --platform workbuddy`：对称卸载。
 - 17 个 WorkBuddy skill：主路由 `cursor-agent-team` + 六面具 + 六习惯（need/read/search/think/write/verify）+ 操作 skill（writes/closing/doctor/dispatch）。
-- 文档：两版 README 的宿主表、安装命令、"装进来什么"表、卸载说明均已加入 WorkBuddy。
+- 文档：两版 README 的宿主表、安装命令、"装进来什么"表、卸载说明均已加入 WorkBuddy；`AGENTS-GUIDE.md` 的 Skills note 与脚本表补上 WorkBuddy（`.workbuddy/skills/`、`build_workbuddy.py`）。
+- WorkBuddy 只装 skill，不装规则和命令文件：面具就是同名的 skill，`/<skill-name>` 直接调用。
+
+### Changed — Claude Code 命令带说明头，路由规则宿主中立
+
+- `_claude/commands/*.md` 六个文件原来没有 frontmatter，Claude Code 列出来只有一个光标题（"Crew Mask"），不说什么时候用。`build_commands.py` 的 `render_claude` 现在输出 `name` + `description`，文字取自 Trae SOLO 命令早已在用的那段说明。
+- 常驻路由（`_trae_cn/rules/cat-router.md`、`_cursor/rules/cat-router.mdc`、`_claude/rules/cat-router.md`，同一正文三种包装）原来自称 "CAT Router (Trae CN)"，并说六个面具规则"在 `.trae/rules/` 里"——只装 Claude Code 的项目里没有 `.trae/`。标题改为宿主中立，面具一段按各宿主实际装的东西来说，四个宿主都点名（Trae CN / Cursor / Claude Code / WorkBuddy）。
+- 路由里"主路由 skill 在哪"一句按盘上实况改写：有 skills 目录的宿主（`.trae/skills/`、`.claude/skills/`、`.workbuddy/skills/`）读装好的那一份；Cursor 不装 skills 目录，主路由 skill 和六习惯都在产品树 `cursor-agent-team/_skills/` 里读。旧文把 `.cursor/skills/` 说成存在，那个目录从来不装。
+- 状态层那一句的共享范围从三个宿主改为四个。
+
+### Fixed — 第四宿主合并前补上的四处缺口（issue #16）
+
+- `install_workbuddy.py` 收尾时调用 `print_other_platform_note`：同一项目里别的宿主装着旧版时，会点名并给出升级命令（以前只有另外三个安装器会提示）。
+- `_install_utils.LAYER_INSTALLERS` 加入 `.workbuddy`：另外三个安装器也会报出落后的 WorkBuddy 层。
+- `cat_doctor.py` 的 `INSTALL_SOURCE_DIRS` 加入 `_workbuddy/skills`：只装 WorkBuddy 的宿主，产品树变了也会得到"该重装"的警告。三份 `cat_doctor.py` 同步。
+- `uninstall.py` 的"未安装"提示改为由 `PLATFORM_LABELS` 生成，不再漏宿主。
+- 四处各带一条回归测试。
+
+### Fixed — 零上下文实测在合并前查出并修掉的
+
+- `cat_doctor.py` 认不出 `.workbuddy` 安装记录；状态层标签、README 版本号、`build_workbuddy.py` 是 WorkBuddy 安装器的前提，这四处已订正。
+- `install.py` 的 docstring、`docs/DEPLOYMENT.md` 平台表补上 WorkBuddy；`.gitignore` 里带尾斜杠的忽略行也能被识别。
+
+### Fixed — 发版闸门（零上下文实测）查出的陈旧指针与说法
+
+每一处都是新开的子智能体只拿目录路径、只读盘上文件走出来的；生成文件一律改源重生成，没有手改。
+
+- **路由与指南**：`AGENTS-GUIDE.md` 的 scratchpad 行列的子目录与脚手架实际建出来的对不上，改为实况（`notes/ analysis/ scripts/ temp/ drafts/` 是脚手架建的，六习惯与面具的子目录首次使用时再建）；脚本表里 `create_card.py` / `draw_cards.py` 挂在"所有脚本都在 `_scripts/` 下"的标题里，实际在 `ai_workspace/inspiration_capital/scripts/`，行里写明完整路径；`closing_protocol.py` 的说明从"五步"改为"六步"（第六步 round audit 自 2026-11-30 起就在跑）；"本机 `conda activate base`"这句机器专属的话删掉；`cat-handoff` §6 注明是没随 CAT 发布的独立 skill，并给出没有它时的做法。
+- **悬空引用**（规则与命令，源头在 `_cursor/rules/*.mdc` 与 `commands.yaml`，重生成三宿主产物）：`discussion_assistant` 指向一份没发布的私有笔记；`writer_assistant` 指向一张不入库的卡片文件；`persona_definition` 指向维护者的 persona 仓库；`prompt_engineer` 把 `ai_prompts/` 当成已存在（实际首次使用才创建）；六个面具规则里不带目录的 `.mdc` 文件名补上目录。
+- **放行报告落位**：crew 与 writer 的面具文本写 `scratchpad/drafts/<id>_release.md`，verify 习惯写 `scratchpad/verify/`，两处打架；统一到 verify 习惯的档案目录。
+- **spec_translator 技能**的说明写着「仅 Claude Code / Cursor，无 Trae 命令」，而 Trae CN 层一直装着这个命令；改为三宿主都有。
+- **`/ultra` 别名**：`/workflow` 的用法、示例、触发条件都写着 `/ultra`，但任何宿主都不装这个命令文件，照着敲没有反应；已从正文去掉。
+- **脚手架**：`generate_ai_workspace.py` 现在建 `scratchpad/drafts/`（面具文本一直往这里写草稿）。
+- **机检**：`verify_mechanism.py` 的标记行括号理由里带一层全角嵌套括号时，原来报"没有 gate line"；现在接受一层嵌套，更深或不闭合仍然拒绝。
+- **write / need 技能各加一句**：write 的收敛轮次必须能在账本里找到记录行；need 的 `NEED-CONVERGED` 行要顶格独占一行。
+- **`install_trae_cn.py`** 收尾提示的共享范围补上 WorkBuddy；`SUBAGENT-DISPATCH.md` 的 v2 ideas 一节写明 `dispatch_header.py` 的实际位置、模板文件并不存在。
 
 ### Design notes
 
@@ -25,8 +60,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Verification
 
-- `build_workbuddy.py --check`：32 个产物与 `_skills/` 一致；17 个 SKILL.md frontmatter 经 PyYAML 解析合法（`agent_created: true` + name + description + 路由 cue）。
-- 零上下文子智能体在干净目录实跑安装器 + 按文档使用（发版门槛，见 PLAN-WB-001）。
+- 全套测试 313 passed、0 skipped（`python3 -m pytest`，在名为 `cursor-agent-team/` 的检出里跑，起点 308）。
+- 漂移门：`build_commands.py --check` 36 个产物一致；`convert_rules_trae_cn.py --check` Trae 规则与 `.mdc` 源一致；`build_workbuddy.py --check` 32 个产物与 `_skills/` 一致。仓库里三份 `cat_doctor.py`、三份 `cat_smoke.py` 逐字节相同。
+- 零上下文实测（发版门槛）：干净目录里 rsync 产品树，四个宿主各用自己的安装器装好，每层派一个不带任何上下文的新子智能体，只给目录路径，读 AGENTS / 路由、逐条走引用路径、列清单、查 frontmatter、跑 `cat_doctor` 与 `cat_smoke`；Claude Code 与 WorkBuddy 两层各把六条习惯 need / read / search / think / write / verify 按技能文本真跑一遍，每条以机检 valid 收口。
+- **轮次账**：共 7 轮，每轮四个宿主层各一个新子智能体，任何修复之后整轮重来，上面"发版闸门查出"一节就是前 6 轮的产出。
+  - 第 1 轮：路径走查四层全败。其中两项是测试环境造成的假象（新建的项目目录一次都没提交，doctor 报"状态层未跟踪"；rsync 排除了 `ai_workspace/`，把入库的 `inspiration_capital/scripts/` 两个脚本也排除掉了，命令文本里的引用于是悬空），其余是真缺陷：路由把 `.cursor/skills/` 说成存在、共享范围只列三个宿主、指南通篇没有 WorkBuddy、三处指向未发布文件的引用。环境两项在第 2 轮前修正（项目先提交、`ai_workspace/` 随产品树一起拷）。
+  - 第 2–7 轮：又查出并修掉 `ai_prompts/`、放行报告落位、`/ultra`、六步收尾、嵌套括号机检、`<mask>.mdc` 占位符、spec_translator 的宿主说明等（见上）。**第 4–7 轮连续四轮，四层的路径走查、frontmatter、`cat_doctor` 与 `cat_smoke` 全部干净。**
+  - 六习惯机检首跑通过 65/72（第 2–7 轮）。7 次首跑未过里 1 次是机检自身的缺陷（嵌套括号，已修）；其余 6 次是子智能体自己把标记行写进散文、漏写收敛行或放行结论——技能文本都已写明要求，机检按设计拦下，改过即 valid。
+  - **到第 7 轮仍未出现"四层全部一次通过"的一轮，按发版规则没有开 PR。**
 
 ## [2.5.16] - 2026-12-16
 
