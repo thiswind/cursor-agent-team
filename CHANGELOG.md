@@ -80,6 +80,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - 全套测试 334 passed、0 skipped（`python3 -m pytest`，在名为 `cursor-agent-team/` 的检出里跑，起点 308）。
 - 漂移门：`build_commands.py --check` 36 个产物一致；`convert_rules_trae_cn.py --check` Trae 规则与 `.mdc` 源一致；`build_workbuddy.py --check` 32 个产物与 `_skills/` 一致。仓库里三份 `cat_doctor.py`、三份 `cat_smoke.py` 逐字节相同。
 - 零上下文实测（发版门槛）：干净目录里 rsync 产品树，四个宿主各用自己的安装器装好，每层派一个不带任何上下文的新子智能体，只给目录路径，读 AGENTS / 路由、逐条走引用路径、列清单、查 frontmatter、跑 `cat_doctor` 与 `cat_smoke`；四层各把六条习惯 need / read / search / think / write / verify 按技能文本真跑一遍，每条以机检首跑 valid 为准。
+- **放行轮次（定稿）**：受支持宿主收定为 Trae CN 与 Claude Code 之后只测这两层，每层六条习惯。第 16–22 轮逐轮修掉首跑未过（think 执行模板缺收敛行、verify 没有内嵌骨架且镜头行只认标题、空轮行及其后的回归复核带发现编号），第 23、24 轮在定稿提交 `4496d89` 上连续两轮两层全部一次过（24/24），事后 24 份账本重过机检全部 valid。第 8–15 轮在更早的提交上按四层跑过，只作参考，不计入放行。
 - **轮次账**：前 7 轮一共查出上面那些缺陷，任何修复之后整轮重来。第 1 轮四层全败，其中两项是测试环境造成的假象（新建的项目目录一次都没提交，doctor 报「状态层未跟踪」；拷贝产品树时排除了 `ai_workspace/`，把入库的 `inspiration_capital/scripts/` 两个脚本也排除掉了），其余是真缺陷。第 2–7 轮逐轮修到路径走查连续四轮（第 4–7 轮）四层干净、doctor 与 smoke 全部退出码 0；六习惯机检首跑通过 65/72，7 次首跑未过里 1 次是机检缺陷（嵌套括号），6 次是上面「账本骨架」与「verify 模板」两条的起因。之后按「首跑没过即产品缺陷」把这几处改掉，再跑放行轮次：每轮四个宿主层各一个新子智能体，六条习惯在每一层都真跑；逐轮逐层结果记在发版 PR 正文里。
 
 ## [2.5.16] - 2026-12-16
