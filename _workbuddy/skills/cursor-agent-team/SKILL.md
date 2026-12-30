@@ -49,7 +49,7 @@ This is the owner's side of the delegation posture: the owner decides *which jud
 
 1. `cursor-agent-team/AGENTS-GUIDE.md` — stance, habits, persona map, scripts reference, ai_workspace usage, session handoff pattern
 2. `cursor-agent-team/SUBAGENT-DISPATCH.md` — if you will dispatch mid-tier sub-agents
-3. Project-root `HANDOFF.md` — current state snapshot (if present)
+3. `cursor-agent-team/ai_workspace/notes/` — handoff snapshots (the project-root `HANDOFF.md` is retired: state lives in the topic tree + notes; a legacy HANDOFF.md, if found, is migrated per the `cat-handoff` skill)
 4. `cursor-agent-team/ai_workspace/discussion_topics.md` — timeline
 5. `git log --oneline -10` — trust the disk, not memory
 

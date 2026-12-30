@@ -61,7 +61,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - **空轮行里的「无新修复」**：放行报告的空轮行写成「F1 在上一轮处理，本轮无新修复 → 空轮」，机检原来把它当成空轮之后的一次修复；现在这样的否定句不算修复，带肯定修复语（「修复后」「又修了」）的仍然算。need / read / search / write 四个技能的机检段落写明账本首行与末行的机器行，read 的 SKILL.md 直接给出要照抄的两行。
 - **空轮行与结论行**：空轮声明带 Markdown 加粗、或「→ 空轮」后面跟一句说明时，机检原来认不出这一行（正则锚在行尾）；现在行内出现非否定的「→ 空轮」即算，否定说法（尚未 / 未 / 不成立 / pending）在前面或后面都不算。放行报告的结论行回顾上一轮修过什么（「唯一发现 F1 已修」）不再被当成空轮之后的一次修复，带「修复：」这种动作形的仍然算。机检的档案参数漏写 `.md` 时自动补上。
 - **think 技能的骨架**：两个子智能体在同一轮里写了裁决段与空轮声明、却没写机器收敛行 `CONVERGED: R<n>`；think 的 SKILL.md 原来只有文字要求、没有骨架（read / need 已有）。现在 SKILL.md 直接给出首行到末行的骨架、写明收敛行是 `## Verdict` 之后单独的一行，并补上档案落位路径；机检的 think 报错同样印出该补的那一行。执行模板的拷贝块也改为以 `CONVERGED: R3` 收尾（原来这一行夹在 Verdict 标题和裁决正文之间，容易漏抄）。
-- **write 与 search 技能的骨架**：同一族的漏写又在 write 上出现一次（账本以对照表收尾、没有机器收敛行）；六个技能的 SKILL.md 现在都带首行到末行的账本骨架（verify 原来只有执行模板里的拷贝块，第 18 轮 Trae CN 层首跑把镜头清单写成一行「镜头：…」、没有清单标题，没过；现在 SKILL.md 里直接有骨架）。机检对镜头清单的认定同时放宽：认 `镜头清单` 标题，也认以「镜头」或 `Lens` 开头的单行清单；没有清单仍然不过。第 20 轮 Claude Code 层的 verify 首跑又没过一次：回归复核上一轮的 F1/F2 被写进空轮行本身，机检把这一行当成一次修复。现在技能与模板写明空轮行不带发现编号、不写上一轮修过什么；机检也不再把空轮行当成修复条目（这一行上明写修复动作的仍然算）。同轮走查顺手改掉两处指路：`writer` 命令引用 `writer_assistant.mdc` 时带上产品树目录，Claude Code 宿主上也能解析；AGENTS-GUIDE 写明 `install.py` 的默认目标是 Trae CN、转交给 `install_trae_cn.py`。
+- **write 与 search 技能的骨架**：同一族的漏写又在 write 上出现一次（账本以对照表收尾、没有机器收敛行）；六个技能的 SKILL.md 现在都带首行到末行的账本骨架（verify 原来只有执行模板里的拷贝块，第 18 轮 Trae CN 层首跑把镜头清单写成一行「镜头：…」、没有清单标题，没过；现在 SKILL.md 里直接有骨架）。机检对镜头清单的认定同时放宽：认 `镜头清单` 标题，也认以「镜头」或 `Lens` 开头的单行清单；没有清单仍然不过。第 20 轮 Claude Code 层的 verify 首跑又没过一次：回归复核上一轮的 F1/F2 被写进空轮行本身，机检把这一行当成一次修复。现在技能与模板写明空轮行不带发现编号、不写上一轮修过什么；机检也不再把空轮行当成修复条目（这一行上明写修复动作的仍然算）。第 22 轮同一层又没过一次：技能骨架里空轮行后面留了一个括号说明位，子智能体照着这个位置写了带 F 编号的回归复核行。骨架里这个位置已删掉，改成骨架下面的一句话：空轮行之后不再写发现编号，也不写上一轮修过什么；执行模板同句。同轮走查顺手改掉两处指路：`writer` 命令引用 `writer_assistant.mdc` 时带上产品树目录，Claude Code 宿主上也能解析；AGENTS-GUIDE 写明 `install.py` 的默认目标是 Trae CN、转交给 `install_trae_cn.py`。
 - **机检误报**：账本文件首行是空行时，检查器把自己的 gate 行当成「多出来的一条」；改为从第一个非空行之后扫。
 - **空白的版本页脚**：主路由 skill、workflow 面具、doctor 技能与 `/workflow` 命令的页脚印着空的 `Version` 与 `Updated`，因为它们的历史首行带 `CAT vX` 标注或没有日期，生成器的正则认不出；生成器改为认这种写法，四份产物页脚填实。
 - **指南 §5.1 的忽略策略**：三张部署形态表里「嵌套 `.gitignore` 写着 `ai_workspace/**`、状态文件要 `add -f`」是 v0.24 之前的旧策略，与同一份指南 §3、盘上的 `.gitignore` 和 `cat_doctor` 的白名单判定相反；两行按 v0.24 白名单改写。
@@ -77,7 +77,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Verification
 
-- 全套测试 332 passed、0 skipped（`python3 -m pytest`，在名为 `cursor-agent-team/` 的检出里跑，起点 308）。
+- 全套测试 334 passed、0 skipped（`python3 -m pytest`，在名为 `cursor-agent-team/` 的检出里跑，起点 308）。
 - 漂移门：`build_commands.py --check` 36 个产物一致；`convert_rules_trae_cn.py --check` Trae 规则与 `.mdc` 源一致；`build_workbuddy.py --check` 32 个产物与 `_skills/` 一致。仓库里三份 `cat_doctor.py`、三份 `cat_smoke.py` 逐字节相同。
 - 零上下文实测（发版门槛）：干净目录里 rsync 产品树，四个宿主各用自己的安装器装好，每层派一个不带任何上下文的新子智能体，只给目录路径，读 AGENTS / 路由、逐条走引用路径、列清单、查 frontmatter、跑 `cat_doctor` 与 `cat_smoke`；四层各把六条习惯 need / read / search / think / write / verify 按技能文本真跑一遍，每条以机检首跑 valid 为准。
 - **轮次账**：前 7 轮一共查出上面那些缺陷，任何修复之后整轮重来。第 1 轮四层全败，其中两项是测试环境造成的假象（新建的项目目录一次都没提交，doctor 报「状态层未跟踪」；拷贝产品树时排除了 `ai_workspace/`，把入库的 `inspiration_capital/scripts/` 两个脚本也排除掉了），其余是真缺陷。第 2–7 轮逐轮修到路径走查连续四轮（第 4–7 轮）四层干净、doctor 与 smoke 全部退出码 0；六习惯机检首跑通过 65/72，7 次首跑未过里 1 次是机检缺陷（嵌套括号），6 次是上面「账本骨架」与「verify 模板」两条的起因。之后按「首跑没过即产品缺陷」把这几处改掉，再跑放行轮次：每轮四个宿主层各一个新子智能体，六条习惯在每一层都真跑；逐轮逐层结果记在发版 PR 正文里。

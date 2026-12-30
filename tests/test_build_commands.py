@@ -841,6 +841,27 @@ class TestTemplatesPassTheirOwnChecker(unittest.TestCase):
             self.assertNotRegex(t, r"(?<![/\w])writer_assistant\.mdc", str(f))
             self.assertIn("cursor-agent-team/_cursor/rules/writer_assistant.mdc", str(t))
 
+    def test_verify_skeleton_has_nothing_after_the_empty_round_but_risk_and_verdict(self):
+        """v2.6.0 clean-room, round 22: a parenthetical slot I had put inside the
+        skeleton after the empty-round line invited "回归复核 F1/F3 修复 …",
+        which the checker reads as a fix after the empty round."""
+        t = (self.ROOT / "_skills" / "cursor-agent-team-verify" / "SKILL.md").read_text(encoding="utf-8")
+        fence = chr(96) * 3
+        block = t[t.index(fence + chr(10) + "VERIFY-GATE: PASS"):].split(fence, 2)[1]
+        after = block[block.index("→ 空轮" + chr(10)) + len("→ 空轮" + chr(10)):].strip().splitlines()
+        self.assertEqual([l.strip() for l in after if l.strip()],
+                         ["## 残余风险", "- R-1 …", "放行结论：可放行"])
+
+    def test_master_skill_cold_start_matches_guide_on_handoff(self):
+        """v2.6.0 clean-room, round 22: the master skill still listed the
+        project-root HANDOFF.md as a reading-order item; the guide retired it."""
+        t = (self.ROOT / "_skills" / "cursor-agent-team" / "SKILL.md").read_text(encoding="utf-8")
+        i = t.index("## 2. Cold-start reading order")
+        i = t.index("3. ", i)
+        line3 = t[i:t.index(chr(10), i)]
+        self.assertIn("HANDOFF.md` is retired", line3)
+        self.assertNotIn("current state snapshot", t)
+
     def test_verify_skeleton_in_skill_text_passes(self):
         """v2.6.0 clean-room, round 18: verify was the one habit without an
         inline skeleton. The skeleton in SKILL.md must pass the checker."""
