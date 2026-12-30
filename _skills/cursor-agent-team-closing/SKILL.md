@@ -28,8 +28,8 @@ Six steps become one command (the first five were prompt paragraphs; the sixth, 
 ---
 <!-- Generated from commands.yaml by _scripts/build_commands.py — do not edit by hand. Edit commands.yaml and regenerate. -->
 
-**Version**:  (Updated: )
+**Version**: v1.1.0 (Updated: 2026-12-31)
 
 **Version History**:
-- v1.1.0 (CAT v2.6.0): step count corrected to six — the round audit has run as step 6/6 since 2026-11-30 while this text said five
+- v1.1.0 (CAT v2.6.0, 2026-12-31): step count corrected to six — the round audit has run as step 6/6 since 2026-11-30 while this text said five
 - v1.0.0 (2026-09-08): five-step orchestrator

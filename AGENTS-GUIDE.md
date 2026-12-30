@@ -108,7 +108,7 @@ The workspace is CAT's core architectural bet: agent cognition externalized to d
 
 - **notes vs plans split**: notes = technical facts that happened; plans = schemes not yet executed. Same event can produce both, in different voices.
 - **Topic tree edits**: always `validate_topic_tree.py update --stdin`; `--old` for preservation checks should come from `git show HEAD:<path>`, never /dev/null.
-- **Git policy (v0.24.0 whitelist)**: state files ARE tracked by default (`discussion_topics.md`, `plans/**`, `constraints/**`, `README.md`...); volatile zones (`temp/`, `sessions/`, `scratchpad/`, `*.bak`) and private `notes/` are excluded in the nested `.gitignore`. A host's ROOT `.gitignore` overrides this nested file. `commit_workspace.py` still asserts per-path tracked status after `add`.
+- **Git policy (v0.24.0 whitelist)**: state files ARE tracked by default (`discussion_topics.md`, `plans/**`, `README.md`...); volatile zones (`temp/`, `sessions/`, `scratchpad/`, `*.bak`) and private `notes/` are excluded in the nested `.gitignore`. A host's ROOT `.gitignore` overrides this nested file. `commit_workspace.py` still asserts per-path tracked status after `add`.
 
 ### Known pitfalls (machine-verified)
 

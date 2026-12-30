@@ -32,7 +32,7 @@ The habits are **loaded by default** (installed as `cursor-agent-team-need/read/
 
 Ledgers end in a line `verify_mechanism.py <piece> <archive>` can check. The gate line is how you make the skip a *decision* rather than a drift.
 
-What the toolbox gives you on top of the habits: cross-session memory (`ai_workspace/`: topic tree, deep notes, plans, constraints), six masks to organise the work, machine-checked verification scripts, and a lookup path into project history (`discussion_topics.md` × `git log`).
+What the toolbox gives you on top of the habits: cross-session memory (`ai_workspace/`: topic tree, deep notes, plans, plans), six masks to organise the work, machine-checked verification scripts, and a lookup path into project history (`discussion_topics.md` × `git log`).
 
 ## 1b. The regulations on the wall (six gates, in writing, on the owner's word)
 
@@ -93,7 +93,7 @@ Humans keep the `/crew`, `/discuss`, ... slash commands — every mask is still 
 ---
 <!-- Generated from commands.yaml by _scripts/build_commands.py — do not edit by hand. Edit commands.yaml and regenerate. -->
 
-**Version**:  (Updated: )
+**Version**: v1.3.0 (Updated: 2026-12-08)
 
 **Version History**:
 - skill v1.3.0 (CAT v2.5.0, 2026-12-08): The regulations on the wall (§1b). Section 1 leaves the gate judgement to the model, including whether to mention a gate at all. That is right for most turns and has one cost: a trained professional still forgets a rule mid-task, and an unmentioned gate cannot be told from an unweighed one. §1b puts the regulations back on the wall, not around the wrists — no slash command, the trigger is the owner's word (走完整关口 / show the gates / doubting the previous turn): six gate lines in writing first, each PASS or SKIP(reason) with a reason that points at this request, then run every PASSed habit. Six SKIPs stay legitimate; what is forbidden is the silent skip, never the skip.

@@ -61,7 +61,13 @@ def to_python(text: str) -> str:
 
 def parse_history_head(line: str):
     """Parse 'v1.2.0 (2026-08-16): description' into (version, date)."""
-    m = re.match(r"^(v[\d.]+) \((\d{4}-\d{2}-\d{2})\):", line)
+    # "v1.2.0 (2026-08-16): ..." or "v1.3.0 (CAT v2.5.0, 2026-12-08): ...";
+    # a head without a date (the v2.6.0 convention at first) yields a blank
+    # footer line, which the clean-room walk reported four times.
+    m = re.match(r"^(?:skill )?v([\d.]+) \((?:CAT v[\d.]+(?:, (\d{4}-\d{2}-\d{2}))?|(\d{4}-\d{2}-\d{2}))\):", line)
+    if not m:
+        return ("", "")
+    return (f"v{m.group(1)}", m.group(2) or m.group(3) or "")
     return (m.group(1), m.group(2)) if m else ("", "")
 
 
@@ -467,7 +473,7 @@ def render_master_skill(commands, master) -> str:
     out.append(
         "What the toolbox gives you on top of the habits: cross-session "
         "memory (`ai_workspace/`: topic tree, deep notes, plans, "
-        "constraints), six masks to organise the work, machine-checked "
+        "plans), six masks to organise the work, machine-checked "
         "verification scripts, and a lookup path into project history "
         "(`discussion_topics.md` × `git log`)."
     )
