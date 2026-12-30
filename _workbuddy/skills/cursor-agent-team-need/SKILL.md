@@ -124,7 +124,7 @@ agent_created: true
 
 **机检**：`python3 cursor-agent-team/_scripts/verify_mechanism.py need <记录>`——
 - 首行 `NEED-GATE: PASS` 或 `NEED-GATE: SKIP(理由)`
-- PASS 时收敛**按缺口不按轮次**，恰好一行：`NEED-CONVERGED: <n>/<m>`（n == m 全部关闭；或 n < m 且带 `(user-closed)`——用户明确说剩下的不问）或 `NEED-BUDGET: <n>/<m>(理由)`。m 在五信号阶段定下后**不得抬高**（抬高分母是作弊，要改就改用 NEED-BUDGET）
+- PASS 时收敛**按缺口不按轮次**，恰好一行：`NEED-CONVERGED: <n>/<m>`（n == m 全部关闭；或 n < m 且带 `(user-closed)`——用户明确说剩下的不问）或 `NEED-BUDGET: <n>/<m>(理由)`。这一行顶格独占一行（行首不加 `#`、`-`、`>` 或缩进——加标题符机检就认不出）。m 在五信号阶段定下后**不得抬高**（抬高分母是作弊，要改就改用 NEED-BUDGET）
 - `原话封存` / `诉求书` 两节在场（缺则 warning）
 - 记录落位：`<项目根>/cursor-agent-team/ai_workspace/scratchpad/needs/<议题>-<YYYYMMDD>.md`
 

@@ -10,7 +10,7 @@ alwaysApply: false
 
 ## Cross-Cutting Concerns
 
-Shared aspects (see individual `.mdc` files for details):
+Shared aspects (see the individual rule files in `cursor-agent-team/_cursor/rules/` for details):
 - **History**: `history_context_handler.mdc` applied when reading conversation history
 - **Note**: spec_translator does NOT use Persona, Wandering, or Gleaning (automatic conversion)
 

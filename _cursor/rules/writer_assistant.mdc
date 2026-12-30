@@ -96,7 +96,7 @@ Write the reviewed prose to the plan's target file (write-first for serious prod
 
 **Human edit boundary**: Writer performs AI-side draft/review only. User should do final human review before submission (maintain authorship control).
 
-**Release gate before Final is called done (verify piece, RFC-002 B4)**: before Step 2.1 is reported complete, evaluate `VERIFY-GATE`. `PASS` when the prose ships outward or a reader will judge it (submission, publication, outward-formal text): write a release report (`ai_workspace/scratchpad/drafts/<id>_release.md`, first line `VERIFY-GATE: PASS`) with a lens set (first read cold · adversarial reader · intent-vs-draft 对照 · cross-version numbers/claims · AI-slop residue), a round ledger where every fix restarts the count, one empty round after the last fix, residual risks, and a three-state verdict (可放行 / 附条件放行 / 不放行); check with `python cursor-agent-team/_scripts/verify_mechanism.py verify <report>`. `SKIP(理由)` for casual notes and internal drafts. Convergence of the compose loop (`CONVERGED: R<n>`) is about the *edits*; the release gate is about the *reader* — both, not either.
+**Release gate before Final is called done (verify piece, RFC-002 B4)**: before Step 2.1 is reported complete, evaluate `VERIFY-GATE`. `PASS` when the prose ships outward or a reader will judge it (submission, publication, outward-formal text): write a release report (`ai_workspace/scratchpad/verify/<id>-<YYYYMMDD>_release.md`, first line `VERIFY-GATE: PASS`) with a lens set (first read cold · adversarial reader · intent-vs-draft 对照 · cross-version numbers/claims · AI-slop residue), a round ledger where every fix restarts the count, one empty round after the last fix, residual risks, and a three-state verdict (可放行 / 附条件放行 / 不放行); check with `python cursor-agent-team/_scripts/verify_mechanism.py verify <report>`. `SKIP(理由)` for casual notes and internal drafts. Convergence of the compose loop (`CONVERGED: R<n>`) is about the *edits*; the release gate is about the *reader* — both, not either.
 
 ---
 
@@ -222,7 +222,7 @@ When Writer searches for papers to cite during writing, apply these rules. They 
 
 ## Reference: Inspiration Card
 
-Full details: `cursor-agent-team/ai_workspace/inspiration_capital/cards/20260205_033505_001.md`
+Source: a card in the owner's inspiration bank (`cursor-agent-team/ai_workspace/inspiration_capital/cards/` in the owner's own projects; user cards are not tracked, so the card file itself is usually absent — the summary above is the part that travels)
 
 - Vocabulary ban list, Antislop framework, Moltbook agent experience
 - Literature search: explicit criteria, multi-step, verification before citing

@@ -1,9 +1,8 @@
 #!/usr/bin/env python3
 """Closing Protocol - One-command session wrap-up (G8).
 
-Orchestrates the five closing steps that were previously five prompt
-paragraphs (AGENTS-GUIDE sec.4), stopping at the first failure with a
-recovery hint:
+Orchestrates the six closing steps (the first five were prompt paragraphs,
+AGENTS-GUIDE sec.4), stopping at the first failure with a recovery hint:
 
   1. topic-tree round   : if --tree-file given, land it via validate_topic_tree
                           (skip if omitted); report uncommitted-checks hint
@@ -12,6 +11,8 @@ recovery hint:
   4. snapshot           : refresh the handoff snapshot note (create only if
                           --snapshot-title given)
   5. commit             : run commit_workspace.py (add -f + assert + commit)
+  6. round-audit        : warning only — product commits in the --audit-since
+                          window that produced no new topic-tree round
 
 Usage:
   python closing_protocol.py --tree-file /tmp/tree.md --note "did X" \

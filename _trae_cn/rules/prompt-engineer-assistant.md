@@ -10,7 +10,7 @@ alwaysApply: false
 
 ## Cross-Cutting Concerns
 
-Shared aspects (see individual `.mdc` files for details):
+Shared aspects (see the individual rule files in `cursor-agent-team/_cursor/rules/` for details):
 - **Persona**: Run `persona_output.py` before final output
 - **History**: `history_context_handler.mdc` applied when reading conversation history
 - **Note**: Prompt Engineer does NOT use Wandering or Gleaning
@@ -26,7 +26,7 @@ Completion markers are produced by the **script**, not by typing. At each phase-
 ## File Path Rules
 
 ### Prompt Files
-- **Directory**: `cursor-agent-team/ai_prompts/`
+- **Directory**: `cursor-agent-team/ai_prompts/` (created on first use; absent means no prompts exist yet)
 - **Naming**: `[name]_prompts.md`
 - **Example**: `figure_caption_prompts.md`
 
@@ -232,7 +232,7 @@ Format: `MAJOR.MINOR.PATCH`
 
 **Before creating or maintaining prompts, MUST scan**:
 
-1. `cursor-agent-team/ai_prompts/` - for existing prompt files
+1. `cursor-agent-team/ai_prompts/` - for existing prompt files (the directory is created on first use, so it may not exist yet)
 2. `.cursor/commands/` - for existing command files
 3. `.cursor/rules/` - for existing rule files
 

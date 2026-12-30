@@ -6,7 +6,7 @@
 
 - `/workflow PLAN-WF-001` — Execute a specific plan with parallel sub-agents
 - `/workflow` — Auto-identify latest pending workflow-marked plan
-- `/ultra` — Alias of `/workflow`
+- There is no alias command: `/workflow` is the only invocation (no `/ultra` command file is installed on any host)
 
 **Key Principle**: Plan-driven parallel execution. Without an explicit `Executor: workflow` mark in the PLAN, recommend `/crew`. Subtasks are read-only by default; heavy writes route to `/crew`. Behavior layer follows SUBAGENT-DISPATCH.md.
 
@@ -113,7 +113,7 @@ For each sub-agent:
 /workflow
 Execute the audit plan for all open docs.
 
-/ultra PLAN-WF-001
+/workflow PLAN-WF-001
 ```
 
 ---
@@ -123,5 +123,6 @@ Execute the audit plan for all open docs.
 **Version**:  (Updated: )
 
 **Version History**:
+- v1.2.0 (CAT v2.6.0): the /ultra alias is dropped from the text — no command file of that name is installed on any host, so typing it did nothing
 - v1.1.0 (CAT v2.5.1, 2026-12-08): concurrency limit — issue #13. /workflow said 'parallel batches' and gave no number. Limit of 3 in flight, the rest queued; `CAT_WORKFLOW_MAX_CONCURRENCY` lowers it (resolved by dispatch_header.py), hard cap 3.
 - v1.0.0 (2026-08-29): Initial creation. Cross-platform /workflow executor (RFC #6): scheduler guidance in command body; read-only default; SUBAGENT-DISPATCH.md behavior layer; /ultra alias.

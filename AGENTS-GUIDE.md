@@ -8,7 +8,7 @@
 >
 > **Official support note**: reading persona files directly and following their behavioral mode — without slash-command injection — is an officially supported usage path (since v0.20.0).
 >
-> **Skills note** (v0.32.0 / v0.33.0): if your host surfaces skills (`.claude/skills/`, `.trae/skills/`, or equivalent), CAT ships as `SKILL.md` packages — the `cursor-agent-team` master router, six masks, and **six habits** (`need` `read` `search` `think` `write` `verify`). The habits are **loaded by default**: nobody has to say "use multipass" or "use needfinding". Evaluate each gate yourself; **SKIP is the normal verdict** — each skill's first paragraph carries its threshold. The Trae CN layer (`install.py`, the default) carries four more, the operation skills (`writes` `closing` `doctor` `dispatch`); the Claude Code installer ships the router, the masks and the habits without them.
+> **Skills note** (v0.32.0 / v0.33.0): if your host surfaces skills (`.claude/skills/`, `.trae/skills/`, `.workbuddy/skills/`, or equivalent), CAT ships as `SKILL.md` packages — the `cursor-agent-team` master router, six masks, and **six habits** (`need` `read` `search` `think` `write` `verify`). The habits are **loaded by default**: nobody has to say "use multipass" or "use needfinding". Evaluate each gate yourself; **SKIP is the normal verdict** — each skill's first paragraph carries its threshold. The Trae CN layer (`install.py`, the default) carries four more, the operation skills (`writes` `closing` `doctor` `dispatch`); the Claude Code installer ships the router, the masks and the habits without them; the WorkBuddy installer (v2.6.0) ships all 17 as skills under `.workbuddy/skills/` — it has no rules or command files, so a mask is the skill of the same name.
 
 ## 0. The six habits (loaded by default — what fires when)
 
@@ -56,7 +56,7 @@ Six masks, each = one generated command file + one persistent rules file. Masks 
 
 ## 2. Scripts Reference
 
-All scripts live under `cursor-agent-team/_scripts/` (stdlib-only unless noted; run with the host's Python ≥3.10; `conda activate base` on this machine).
+All scripts live under `cursor-agent-team/_scripts/` (stdlib-only unless noted; run with the host's Python ≥3.10).
 
 ### Generation & verification spine
 
@@ -65,6 +65,7 @@ All scripts live under `cursor-agent-team/_scripts/` (stdlib-only unless noted; 
 | `build_commands.py` | Regenerate all platform command artifacts from `commands.yaml` (single source) | `python3 _scripts/build_commands.py`; `--check` (CI drift gate) | Writes `_cursor/ _claude/ _trae_cn/` artifacts; `--check` read-only. **Needs PyYAML** |
 | `verify_response.py` | Verify a saved response contains all phase markers, in order, unique | `--phases N --file response.md` / `--stdin` / `--json` | Read-only; imports `build_marker` from `phase_marker.py` |
 | `phase_marker.py` | Emit canonical `[Phase N DONE]` line | `python3 phase_marker.py <N> true` | Read-only stdout |
+| `build_workbuddy.py` (v2.6.0) | Regenerate `_workbuddy/skills/` from the host-agnostic `_skills/` (17 skills) | `python3 _scripts/build_workbuddy.py`; `--check` (CI drift gate) | Writes `_workbuddy/` artifacts; `--check` read-only. **Needs PyYAML** |
 
 ### Workspace state guardians
 
@@ -84,7 +85,7 @@ All scripts live under `cursor-agent-team/_scripts/` (stdlib-only unless noted; 
 | `persona_output.py` | Persona styling at output stage | (prompt format) / `--check` / `--json` | Read-only; PyYAML optional (degrades gracefully) |
 | `role_identity/*.py` | Role declaration lines | `python3 role_identity/crew.py` | Read-only stdout |
 | `tts_speak.py` | macOS `say` wrapper | `tts_speak.py "text"` / `--check` | Audio; writes capability cache |
-| `inspiration_capital`: `create_card.py` / `draw_cards.py` | Scatter-card bank | `create_card.py --source X --trigger Y`; `draw_cards.py --count 3` | create writes card file; draw read-only |
+| `ai_workspace/inspiration_capital/scripts/`: `create_card.py` / `draw_cards.py` (the one set that lives outside `_scripts/`) | Scatter-card bank | `python3 ai_workspace/inspiration_capital/scripts/create_card.py --source X --trigger Y`; `.../draw_cards.py --count 3` | create writes card file; draw read-only |
 
 ## 3. ai_workspace Usage
 
@@ -96,7 +97,7 @@ The workspace is CAT's core architectural bet: agent cognition externalized to d
 |------------------------------|------------|------------|
 | `discussion_topics.md` | Timeline SSOT (topic tree) | Append-only; changes only via `validate_topic_tree.py`; R1: topic IDs never deleted |
 | `plans/` (`PLAN-*.md` + INDEX.md) | Unexecuted schemes, ledger-style | Append-only; status via `update_plan_status.py` |
-| `scratchpad/` | Pre-speech thinking (drafts/analysis/scripts/figures/temp/research subdirs) | Disposable; process never leaks into chat |
+| `scratchpad/` | Pre-speech thinking (`notes/` `analysis/` `scripts/` `temp/` `drafts/` subdirs are scaffolded; the six habits add `needs/` `reads/` `searches/` `thinks/` `writes/` `verify/` and the masks may add `figures/` `research/` — created on first use) | Disposable; process never leaks into chat |
 | `notes/` | Deep notes `note_*.md` | The top-level `notes/` is legacy; canonical notes live in `scratchpad/notes/` — prefer the scratchpad location |
 | `inspiration_capital/cards/` | Scatter-card creativity bank | Flat, no categories, append-only |
 | `sessions dirs` (`crew/` `prompt_engineer/` `spec_translator/`) | Per-mask session snapshots | Ephemeral; 7-day retention |
@@ -124,11 +125,11 @@ Cross-session state survives via disk, not memory. The handoff contract has two 
 
 ### State SSOT (v2, since 2026-08-31 — the project-root HANDOFF.md is retired)
 
-State lives in `cursor-agent-team/ai_workspace/`: topic tree (timeline) + `notes/` (deep snapshots) + `plans/`. Project-root `AGENTS.md` is routing only, zero state. Legacy HANDOFF.md files, if found, are migrated per the cat-handoff §6 procedure.
+State lives in `cursor-agent-team/ai_workspace/`: topic tree (timeline) + `notes/` (deep snapshots) + `plans/`. Project-root `AGENTS.md` is routing only, zero state. Legacy HANDOFF.md files, if found, are migrated per the `cat-handoff` skill's §6 procedure (a separate skill that is not shipped with CAT; without it, copy the file's still-valid content into a note under `ai_workspace/scratchpad/notes/` and leave the file in place).
 
 ### Closing protocol (end of every significant session)
 
-One command (v0.24.0) — `closing_protocol.py` orchestrates the five steps,
+One command (v0.24.0) — `closing_protocol.py` orchestrates the six steps,
 skipping absent arguments and stopping at the first failure with a recovery
 hint:
 
@@ -139,9 +140,10 @@ python3 _scripts/closing_protocol.py \
     --note "did X" \                      # 3 closing note (via cat_write gateway)
     --snapshot-title "Y wrap-up" \        # 4 handoff snapshot note (create-only)
     --commit-msg "chore: session close"    # 5 commit_workspace.py
+                                           # 6 round audit (--audit-since, warning only)
 ```
 
-The five steps behind it: topic tree append (via validator) → verify → deep
+The six steps behind it: topic tree append (via validator) → verify → deep
 notes if new stack/pitfall → handoff snapshot (a dated note; the project-root
 HANDOFF.md file itself is legacy since the 2026-08-31 all-hosts migration —
 state SSOT is the topic tree + notes/) → commit (the sync point).

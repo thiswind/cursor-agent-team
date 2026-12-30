@@ -27,6 +27,7 @@ Create the sub-directory when you first need it; a fresh checkout does not pre-s
 | Notes | `notes/` | `note_[topic]_YYYYMMDD.md` |
 | Scripts | `scripts/` | `script_*.py` |
 | Analysis | `analysis/` | `analysis_*.md` |
+| Drafts | `drafts/` | prose drafts (writer / discuss masks) |
 | Temp | `temp/` | `temp_*` |
 
 **Last Updated**: 2026-12-01

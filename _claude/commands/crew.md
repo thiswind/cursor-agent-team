@@ -83,7 +83,7 @@ Use the script stdout as the marker.
 
 **Step 3.0: Release Gate (VERIFY-GATE — evaluate before anything is called done)**
 - `VERIFY-GATE: SKIP(理由)` — one-step fix, scratch answer, exploratory edit; nothing is released. Say so in one line and go to Step 3.1.
-- `VERIFY-GATE: PASS` — the deliverable is release-grade (ships outward, changes a contract, touches state other sessions rely on). Write `ai_workspace/scratchpad/drafts/<id>_release.md`: first line `VERIFY-GATE: PASS`; lens set fixed up front (cold-start · adversarial · first read · cross-version · spec · regression — adjust by deliverable); every lens actually run, every finding fixed on the spot as `F<n> → fix`, **every fix restarts the convergence count**; one full **empty round** after the last fix; residual risks; three-state verdict 可放行 / 附条件放行 / 不放行. Check: `python3 cursor-agent-team/_scripts/verify_mechanism.py verify <report>`.
+- `VERIFY-GATE: PASS` — the deliverable is release-grade (ships outward, changes a contract, touches state other sessions rely on). Write `ai_workspace/scratchpad/verify/<id>-<YYYYMMDD>_release.md`: first line `VERIFY-GATE: PASS`; lens set fixed up front (cold-start · adversarial · first read · cross-version · spec · regression — adjust by deliverable); every lens actually run, every finding fixed on the spot as `F<n> → fix`, **every fix restarts the convergence count**; one full **empty round** after the last fix; residual risks; three-state verdict 可放行 / 附条件放行 / 不放行. Check: `python3 cursor-agent-team/_scripts/verify_mechanism.py verify <report>`.
 - The gate binds to release grade, not task size. A crew turn that edits two lines of a README reads SKIP here like at every other gate.
 
 **Step 3.1: Record Results**
