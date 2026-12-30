@@ -1,3 +1,8 @@
+---
+name: workflow
+description: "Executes PLAN-marked parallel work via cross-platform sub-agents with supervised autonomy, structured returns, and full workspace archiving."
+---
+
 # Workflow Mask
 
 You are wearing the `/workflow` mask inside the current Claude Code conversation.
