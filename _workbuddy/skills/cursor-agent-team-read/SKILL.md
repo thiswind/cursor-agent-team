@@ -85,7 +85,14 @@ agent_created: true
 
 视角清单 + 增量账本写入 CAT：`<项目根>/cursor-agent-team/ai_workspace/scratchpad/reads/<文档名>-<YYYYMMDD>/`（`viewpoints.md` + `ledger.md`）——与 think 的 `scratchpad/thinks/` 同构。非 CAT 项目写到 `<项目根>/docs/reads/`，在交付物里注明留痕位置。
 
-**机检**（读完必过）：`python3 cursor-agent-team/_scripts/verify_mechanism.py read <该目录>`——①`ledger.md` 首行 `READ-GATE: PASS`（或 `SKIP(理由)`）；②`[轮1·V<i>]` 至少一条 + 至少两个不同轮次；③收敛行恰好一行 `CONVERGED: R<n>`（n ≥ 2）或 `BUDGET: R<n>(理由)`——§四的"轮末收敛判定"块是给人读的，机检不读它，必须另写这一行（`ledger.md` 照 [模板一·B 的骨架](references/execution-template.md)建：首行 `READ-GATE: PASS`、末行 `CONVERGED: R<n>` 先原样抄进去，收尾只把 n 改成实际跑到的最后一轮）；④`对照` 标题/`对照表` 在场。
+**机检**（读完必过）：`python3 cursor-agent-team/_scripts/verify_mechanism.py read <该目录>`——①`ledger.md` 首行 `READ-GATE: PASS`（或 `SKIP(理由)`）；②`[轮1·V<i>]` 至少一条 + 至少两个不同轮次；③收敛行恰好一行 `CONVERGED: R<n>`（n ≥ 2）或 `BUDGET: R<n>(理由)`——§四的"轮末收敛判定"块是给人读的，机检不读它，必须另写这一行——`ledger.md` 的首行与末行就是这两条机器行，建文件时先照抄下面四行再往中间填，收尾只把 `R2` 改成实际跑到的最后一轮：
+
+```
+READ-GATE: PASS
+（各轮的 [轮N·V<i>] 条目与对照表写在这里）
+CONVERGED: R2
+```
+（完整骨架见 [模板一·B](references/execution-template.md)）；④`对照` 标题/`对照表` 在场。
 
 ## 七、何时用 / 不用
 
