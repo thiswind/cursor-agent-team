@@ -235,7 +235,8 @@ def project_root_for(install_info_path):
 
 # installer entrypoint for each host directory an install record can live in
 LAYER_INSTALLERS = {".trae": "install_trae_cn.py", ".cursor": "install.py --ide cursor",
-                    ".claude": "install_claude_code.py"}
+                    ".claude": "install_claude_code.py",
+                    ".workbuddy": "install.py --ide workbuddy"}   # v2.6.0
 
 
 def other_platform_layers(project_root, version, this_host_dir):
