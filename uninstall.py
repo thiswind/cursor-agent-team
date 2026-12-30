@@ -154,8 +154,8 @@ def main() -> int:
             return 1
         else:
             u.colored_print(
-                "Framework not installed on any platform "
-                "(cursor / claude_code / trae_cn).", "yellow")
+                "Framework not installed on any platform ("
+                + " / ".join(PLATFORM_LABELS[p] for p in PLATFORM_LABELS) + ").", "yellow")
             print("Nothing to uninstall.")
             return 0
 

@@ -122,6 +122,11 @@ def main():
     u.colored_print("Installation information recorded", "green")
     print()
 
+    # Same closing note as the other three installers (issue #16): each
+    # installer rewrites only its own layer, so name the other hosts' layers
+    # on this project that are still behind.
+    u.print_other_platform_note(project_root, version, ".workbuddy", SUBMODULE_NAME)
+
     print("Step 5: Checking git tracking hints...")
     u.warn_if_ignored(project_root, SUBMODULE_NAME)
     print()
