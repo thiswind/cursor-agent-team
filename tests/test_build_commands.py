@@ -630,6 +630,41 @@ class TestGateLineAcceptsOneNestedParenthesis(unittest.TestCase):
         self.assertRegex("SEARCH-GATE: PASS(a(b)c)", vm.GATE_RE)
         self.assertEqual(vm._note(vm.GATE_RE.match("NEED-GATE: SKIP(请求已经具体）")), "请求已经具体")
 
+    def test_empty_round_line_tolerates_bold_and_trailing_prose(self):
+        """v2.6.0 clean-room, round 10: '**[R3·全体] 全镜头扫一遍 → 空轮**：重扫…'
+        was rejected as having no empty-round line (line-end anchored regex)."""
+        import sys
+        sys.path.insert(0, str(self.ROOT / "_scripts"))
+        import verify_mechanism as vm
+        line = "**[R3·全体] 全镜头扫一遍 → 空轮**：重扫原子性、依赖、用户反馈三点，无新论点。"
+        self.assertTrue(any(not vm.NEGATED_EMPTY_RE.search(m.group(0)) for m in vm.EMPTY_ROUND_RE.finditer(line)))
+        for neg in ("第 3 轮 尚未空轮，继续", "第 3 轮 空轮不成立", "empty round pending",
+                    "we need an empty round before release", "第 3 轮 未空轮"):
+            self.assertFalse(any(not vm.NEGATED_EMPTY_RE.search(m.group(0))
+                                 for m in vm.EMPTY_ROUND_RE.finditer(neg)), neg)
+
+    def test_verdict_line_looking_back_at_a_fix_is_not_a_fix(self):
+        """v2.6.0 clean-room, round 10: the conclusion line named the earlier
+        fix ('…唯一发现 F1 已修') and voided the empty round before it."""
+        import sys
+        sys.path.insert(0, str(self.ROOT / "_scripts"))
+        import verify_mechanism as vm
+        report = ("VERIFY-GATE: PASS\n# r\n## 镜头清单\n- a\n### 第 1 轮\n- F1 措辞：修复：改了\n"
+                  "### 第 2 轮\n- 全镜头跑满 → 空轮\n放行结论：可放行。唯一发现 F1 已修复并经空轮回归。\n## 残余风险\n- x\n")
+        errs, _ = vm.check_archive("verify", report)
+        self.assertEqual(errs, [], errs)
+        bad = report.replace("放行结论：可放行。唯一发现 F1 已修复并经空轮回归。", "放行结论：可放行。F2 修复：再改一处")
+        errs, _ = vm.check_archive("verify", bad)
+        self.assertTrue(any("precedes the last fix" in e for e in errs), errs)
+
+    def test_archive_path_without_extension_resolves(self):
+        import tempfile, subprocess, sys
+        with tempfile.TemporaryDirectory() as td:
+            p = Path(td) / "2026-12-31-topic.md"
+            p.write_text("THINK-GATE: SKIP(理由)\n", encoding="utf-8")
+            r = subprocess.run([sys.executable, "-B", str(self.ROOT / "_scripts" / "verify_mechanism.py"), "think", str(p)[:-3], "--json"], capture_output=True, text=True)
+            self.assertTrue(json.loads(r.stdout)["valid"], r.stdout)
+
     def test_empty_round_line_saying_no_new_fix_is_not_a_fix(self):
         """v2.6.0 clean-room, round 9: the empty-round line itself carried
         'F1 … 无新修复 → 空轮' and was read as a fix after the empty round."""

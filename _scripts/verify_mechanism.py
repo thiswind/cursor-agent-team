@@ -97,13 +97,19 @@ EMPTY_ROUND_RE = re.compile(
     r"|[^\n]*?空轮成立"
     r"|[^\n]*?(?:EMPTY[ -]ROUND|empty round)\s*(?:[—:–-]\s*[^\n]*)?"
     r"|[^\n]*?(?:was|is)\s+(?:an?\s+)?empty round\b[^\n]*)"
-    r"(?:\s*[（(][^\n）)]*[）)])?\s*[。.]?\s*$",
+    # The declaration may carry markdown emphasis and a trailing explanation
+    # (v2.6.0 clean-room): anything after 空轮 on the line is prose, as long as
+    # the line is not a negation.
+    r"[^\n]*",
     re.I | re.M)
 NEGATED_EMPTY_RE = re.compile(
-    r"(?:尚未|还没|未|不是|非|not yet|never|isn't|wasn't|no\s+(?:new\s+)?)\s*(?:an?\s+)?(?:为)?\s*"
+    r"(?:尚未|还没|未|不是|非|不成立|不算|待|not yet|never|isn't|wasn't|pending|"
+    r"we\s+need|need\s+(?:an?\s+)?|no\s+(?:new\s+)?)\s*(?:an?\s+)?(?:为)?\s*"
     r"(?:空轮|empty[ -]round)"
     r"|空轮\s*(?:不成立|未成立|未达|失败)"
-    r"|(?:need|needs|require|await|pending|before)\s+(?:an?\s+)?empty[ -]round",
+    r"|(?:need|needs|require|await|pending|before)\s+(?:an?\s+)?empty[ -]round"
+    # ... and a negation that follows the declaration on the same line
+    r"|(?:空轮|empty[ -]round)[^\n]*?(?:pending|不成立|不算)",
     re.I)
 VERDICT_RE = re.compile(r"(可放行|附条件放行|不放行|RELEASE|CONDITIONAL RELEASE|DO NOT RELEASE)", re.I)
 RESIDUAL_RE = re.compile(r"(残余风险|Residual|residual risk)", re.I)
@@ -116,10 +122,15 @@ FIX_RE_ALT = re.compile(r"^[^\n]*(?:修复台账|\*\*Fix|修法[:：]|\| *修)[^
 # say there was no new fix ("F1 已在上一轮处理，无新修复 → 空轮") is not a fix
 # entry (v2.6.0 clean-room). An affirmative fix phrase on that line still counts.
 NO_NEW_FIX_RE = re.compile(r"(无新修复|无新增修复|零新修复|没有(?:新)?修复|no new fixes?|no new fix)", re.I)
+RETRO_FIX_RE = re.compile(r"(已修|已修复|已处理|修好|修完|已改|was fixed|is fixed|fixed above)")
 AFFIRM_FIX_RE = re.compile(r"(修复[:：]|修复后|已修|修了|修好|修完|回退|\bfix(?:ed)?\b)", re.I)
 
 
 def _is_fix_line(line: str) -> bool:
+    # The verdict line ("可放行：… 唯一发现 F1 已修 …") looks back at earlier
+    # rounds; only a fix-action shape on it counts (v2.6.0 clean-room).
+    if VERDICT_RE.search(line) and RETRO_FIX_RE.search(line):
+        return False
     if not NO_NEW_FIX_RE.search(line):
         return True
     return bool(AFFIRM_FIX_RE.search(line))
@@ -485,6 +496,11 @@ def read_piece_text(path: str) -> tuple[str, str]:
             raise SystemExit(f"error: no ledger.md or gate-bearing .md in {path}")
         with open(ledger, encoding="utf-8") as fh:
             return "ledger.md", fh.read()
+    # A path given without its extension ("…/2026-12-31-topic" for
+    # "…/2026-12-31-topic.md") resolves to the file instead of failing
+    # (v2.6.0 clean-room: the think skill writes "<档案>" as the argument).
+    if not os.path.isfile(path) and os.path.isfile(path + ".md"):
+        path = path + ".md"
     with open(path, encoding="utf-8") as fh:
         return os.path.basename(path), fh.read()
 
