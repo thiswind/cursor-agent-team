@@ -365,7 +365,7 @@ def _check_think(text: str, errors: list, warnings: list) -> tuple[list, list]:
     if conv and budget:
         errors.append("M3: both CONVERGED and BUDGET lines present (exactly one required)")
     if not conv and not budget:
-        errors.append("M3: no convergence line (expected 'CONVERGED: R<n>' with n>=2 "
+        errors.append("M3: no convergence line. A verdict section and an empty-round line do not count. Add one line of its own, starting at column 0, as the last line of the archive:  CONVERGED: R<n>  (n = the empty round, at least 2)  or  BUDGET: R<n>(reason)  (expected 'CONVERGED: R<n>' with n>=2 "
                       "or 'BUDGET: R<n>(ruling reason)')")
     if conv:
         n = int(conv.group(1))
