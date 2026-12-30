@@ -810,6 +810,33 @@ class TestTemplatesPassTheirOwnChecker(unittest.TestCase):
         self.assertEqual(read_block.rstrip().splitlines()[-1], "CONVERGED: R2")
         self.assertEqual(self._template_block("need").rstrip().splitlines()[-1], "NEED-CONVERGED: 3/3")
 
+    def test_verify_skeleton_in_skill_text_passes(self):
+        """v2.6.0 clean-room, round 18: verify was the one habit without an
+        inline skeleton. The skeleton in SKILL.md must pass the checker."""
+        import subprocess, tempfile, sys
+        t = (self.ROOT / "_skills" / "cursor-agent-team-verify" / "SKILL.md").read_text(encoding="utf-8")
+        fence = chr(96) * 3
+        block = t[t.index(fence + chr(10) + "VERIFY-GATE: PASS"):].split(fence, 2)[1].rstrip() + chr(10)
+        self.assertEqual(block.rstrip().splitlines()[-1], "放行结论：可放行")
+        with tempfile.TemporaryDirectory() as td:
+            p = Path(td) / "r.md"; p.write_text(block, encoding="utf-8")
+            r = subprocess.run([sys.executable, "-B", str(self.ROOT / "_scripts" / "verify_mechanism.py"), "verify", str(p), "--json"], capture_output=True, text=True)
+            self.assertTrue(json.loads(r.stdout)["valid"], r.stdout)
+
+    def test_verify_lens_list_accepted_as_heading_or_prose_line(self):
+        """v2.6.0 clean-room, round 18: a real lens list written as one prose
+        line starting with 镜头 was rejected. Accept it; no list still fails."""
+        import sys
+        sys.path.insert(0, str(self.ROOT / "_scripts"))
+        import verify_mechanism as vm
+        base = "VERIFY-GATE: PASS\n# r\n%s\n### 第 1 轮\n- x\n第 2 轮：全镜头跑满，无新发现 → 空轮\n## 残余风险\n- a\n放行结论：可放行\n"
+        for lenses in ("镜头：冷启动全旅程 / 恶意对抗 / 首读走查", "- 镜头：a、b、c", "Lenses: first read, adversarial",
+                       "## 镜头清单（第 0 步构角）\n- a"):
+            errs, _ = vm.check_archive("verify", base % lenses)
+            self.assertEqual(errs, [], (lenses, errs))
+        errs, _ = vm.check_archive("verify", base % "本轮按几个角度各查了一遍。")
+        self.assertTrue(any("no lens list" in e for e in errs), errs)
+
     def test_verify_template_block_is_valid(self):
         import subprocess, tempfile
         with tempfile.TemporaryDirectory() as td:

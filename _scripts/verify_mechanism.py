@@ -113,7 +113,10 @@ NEGATED_EMPTY_RE = re.compile(
     re.I)
 VERDICT_RE = re.compile(r"(可放行|附条件放行|不放行|RELEASE|CONDITIONAL RELEASE|DO NOT RELEASE)", re.I)
 RESIDUAL_RE = re.compile(r"(残余风险|Residual|residual risk)", re.I)
-LENSES_RE = re.compile(r"(镜头清单|lens list|Lens set|镜头集|镜头（构角）|镜头集（构角）)", re.I)
+# ... or as one prose line that starts with 镜头 / Lens (v2.6.0 clean-room:
+# a real lens list written as "镜头：A / B / C" was rejected for its shape).
+LENSES_RE = re.compile(r"(镜头清单|lens list|Lens set|镜头集|镜头（构角）|镜头集（构角）)"
+                       r"|^[^\w\n]*(?:镜头|lens(?:es)?)\s*[:：]", re.I | re.M)
 # A fix entry: a table row or bullet that names a finding AND says it was fixed.
 # Deliberately broad; the empty-round line itself never matches (it carries no F-id).
 FIX_RE = re.compile(r"^[^\n]*\bF[-_]?\d+\b[^\n]*(?:修|fix|reverted|回退|→)", re.I | re.M)

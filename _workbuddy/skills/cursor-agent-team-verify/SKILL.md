@@ -91,6 +91,33 @@ read 榨信息（输入侧）、search 查文献（证据侧）、think 拿决�
 
 留痕进 CAT `ai_workspace`：放行报告写入 `<项目根>/cursor-agent-team/ai_workspace/scratchpad/verify/<产物名>-<YYYYMMDD>.md`（与 read 的 `scratchpad/reads/`、think 的 `scratchpad/thinks/` 同构）。非 CAT 项目写 `<项目根>/docs/verify/`，报告内注明留痕位置。写完必过机检：`python3 cursor-agent-team/_scripts/verify_mechanism.py verify <报告>`——首行 `VERIFY-GATE: PASS`；报告里必须有 `可放行` / `附条件放行` / `不放行` 三个词之一作为结论（写成别的说法、或只在标题里带过，机检都报「没有放行结论」）；空轮行单独一行、整行以 `→ 空轮` 结尾（例：`第 3 轮：全镜头跑满，无新发现 → 空轮`；这一行里不要带发现编号 F<n>，上一轮修过什么写在上一轮的账本里）且在最后一次修复之后（空轮后任何 `F<n>`+修 的句子都会把收敛计数清零；放行结论那一行与残余风险区里回顾上一轮修过什么不算，例如「放行结论：可放行，唯一发现 F1 已修」）。执行模板、机检认的空轮行字面形状与实测范例见 [references/execution-template.md](references/execution-template.md)。
 
+放行报告的骨架（建文件时先照抄，再往里填；完整模板见 [references/execution-template.md](references/execution-template.md)）：
+
+```
+VERIFY-GATE: PASS
+
+# <产物> 放行报告
+
+## 镜头清单（第 0 步构角）
+- 镜头 1：…
+- 镜头 2：…
+
+### 第 1 轮
+- [镜头 1] 查了什么 → 怎么查 → 发现：无新发现 / 发现并当场修复
+- 轮末判定：有修复 → 进下一轮；无修复 → 进空轮
+
+### 第 2 轮（空轮）
+- 全镜头跑满，无新发现 → 空轮
+
+## 残余风险
+- R-1 …
+
+放行结论：可放行
+```
+
+首行是门槛行，`## 镜头清单` 这个标题原样保留（机检认的是「镜头清单」这几个字，写成「镜头：…」也认），空轮行单独一行、以 `→ 空轮` 结尾，最后一行是放行结论三个词之一。
+
+
 ## 八、反模式
 
 - ❌ 单轮即放行（最大忌：一轮只算开始）
