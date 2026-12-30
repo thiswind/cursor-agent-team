@@ -354,10 +354,12 @@ def check_install(host_root: Path, cat_root: Path):
             "detail": "; ".join(r["detail"] for r in per_record)}
 
 
-# what the three installers copy out of the product tree
+# what the four installers copy out of the product tree. _workbuddy/skills is
+# generated from _skills/ and is what the WorkBuddy installer copies (v2.6.0).
 INSTALL_SOURCE_DIRS = ("_skills", "_cursor/rules", "_cursor/commands",
                        "_claude/rules", "_claude/commands",
-                       "_trae_cn/rules", "_trae_cn/commands")
+                       "_trae_cn/rules", "_trae_cn/commands",
+                       "_workbuddy/skills")
 
 
 def src_files(cat_root: Path):

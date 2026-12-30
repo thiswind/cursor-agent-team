@@ -647,6 +647,28 @@ class TestDoctorInstallLayer(TmpBase):
         self.assertEqual(r["status"], "ok", r["detail"])
         self.assertIsNone(r["warning"])
 
+    def test_newer_workbuddy_product_file_warns_on_a_workbuddy_only_host(self):
+        """v2.6.0: INSTALL_SOURCE_DIRS lists what the installers copy, so a
+        WorkBuddy-only host gets the "product tree changed" warning too. The
+        generated _workbuddy/skills/ tree was not listed and the warning
+        could never fire there."""
+        import cat_doctor
+        base = time.mktime(time.strptime("2026-12-08 12:00:00", "%Y-%m-%d %H:%M:%S"))
+        host, cat, sources = self._host(tree_mtime=base - 86400)
+        rel = "_workbuddy/skills/cursor-agent-team-crew/SKILL.md"
+        (cat / rel).parent.mkdir(parents=True)
+        (cat / rel).write_text("workbuddy crew skill\n", encoding="utf-8")
+        os.utime(cat / rel, (base - 86400, base - 86400))
+        files = {".workbuddy/skills/cursor-agent-team-crew/SKILL.md": "workbuddy crew skill\n"}
+        self._record(host, ".workbuddy", "2.6.0", files, installed_at="2026-12-08 12:00:00")
+        r = cat_doctor.check_install(host, cat)
+        self.assertEqual(r["status"], "ok", r["detail"])
+        self.assertIsNone(r["warning"])                      # nothing newer yet
+        os.utime(cat / rel, (base + 1.0, base + 1.0))        # the next second
+        r = cat_doctor.check_install(host, cat)
+        self.assertEqual(r["status"], "ok")
+        self.assertIn("product tree changed after the last install", r["warning"])
+
     def test_product_file_from_the_next_second_still_warns(self):
         import cat_doctor
         base = time.mktime(time.strptime("2026-12-08 12:00:00", "%Y-%m-%d %H:%M:%S"))
@@ -825,6 +847,53 @@ class TestOtherPlatformLayersNote(TmpBase):
         got = u.other_platform_layers(str(host), "v2.5.1", ".trae")   # the new install:
         self.assertEqual(got, [(".cursor", "v0.33.2")])     # the installer has just
         # rewritten it, so its (pre-install) record must never be reported
+
+    def test_workbuddy_layer_is_listed_by_the_other_installers(self):
+        """v2.6.0: LAYER_INSTALLERS maps every host directory that can hold an
+        install record to its installer. Without the .workbuddy entry the
+        note could not print the update command for a behind WorkBuddy layer
+        and `other_platform_layers` passed over it."""
+        import _install_utils as u
+        import contextlib, io
+        self.assertIn(".workbuddy", u.LAYER_INSTALLERS)
+        host = self.dir / "host"
+        self._record(host, ".workbuddy", "v2.5.16")          # behind the new install
+        self.assertEqual(u.other_platform_layers(str(host), "v2.6.0", ".trae"),
+                         [(".workbuddy", "v2.5.16")])
+        buf = io.StringIO()
+        with contextlib.redirect_stdout(buf):
+            u.print_other_platform_note(str(host), "v2.6.0", ".trae", "cursor-agent-team")
+        self.assertIn("are behind v2.6.0", buf.getvalue())
+        self.assertIn(".workbuddy/  installed v2.5.16", buf.getvalue())
+        self.assertIn("update: python cursor-agent-team/install.py --ide workbuddy",
+                      buf.getvalue())
+        # the WorkBuddy installer's own (pre-install) record is never reported
+        self.assertEqual(u.other_platform_layers(str(host), "v2.6.0", ".workbuddy"), [])
+
+    def test_workbuddy_installer_reports_an_older_trae_layer(self):
+        """v2.6.0: the WorkBuddy installer ends with the same note as the
+        other three (issue #16). It used to skip it, so a host that upgraded
+        the product tree and installed WorkBuddy heard nothing about its
+        Trae CN layer staying behind."""
+        host = self.dir / "host"
+        (host / ".git").mkdir(parents=True)
+        cat = host / "cursor-agent-team"
+        (cat / "_scripts").mkdir(parents=True)
+        shutil.copy(SCRIPTS / "_install_utils.py", cat / "_scripts" / "_install_utils.py")
+        for name in ("install.py", "install_workbuddy.py"):
+            shutil.copy(SCRIPTS.parent / name, cat / name)
+        (cat / "VERSION").write_text("2.6.0\n", encoding="utf-8")
+        (cat / "_workbuddy/skills/cursor-agent-team").mkdir(parents=True)
+        (cat / "_workbuddy/skills/cursor-agent-team/SKILL.md").write_text("---\nname: x\n---\n",
+                                                                          encoding="utf-8")
+        self._record(host, ".trae", "v2.5.16")
+        p = subprocess.run([sys.executable, str(cat / "install.py"), "--ide", "workbuddy", "--yes"],
+                           capture_output=True, text=True)
+        self.assertEqual(p.returncode, 0, p.stdout + p.stderr)
+        self.assertIn("are behind v2.6.0", p.stdout)
+        self.assertIn(".trae/  installed v2.5.16", p.stdout)
+        self.assertIn("update: python", p.stdout)
+        self.assertIn("install_trae_cn.py", p.stdout)
 
     def test_version_without_v_prefix_and_newer_layers(self):
         import _install_utils as u
