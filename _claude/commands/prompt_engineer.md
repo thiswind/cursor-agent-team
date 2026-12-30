@@ -27,7 +27,7 @@ Arguments: `$ARGUMENTS`
 
 When creating project behavior for Claude Code, prefer `.claude/commands/*.md` for mask-style role switching. Do not default to `.claude/agents/*.md` unless the user explicitly wants isolated subagents.
 
-When maintaining Cursor behavior, use `.cursor/commands/*.md` and `.cursor/rules/*.mdc`.
+When maintaining Cursor behavior, use `.cursor/commands/*.md` and `.cursor/rules/*.mdc` (other hosts: `.trae/` and `.claude/` keep the same files in their own `commands/` and `rules/`).
 
 **Phase mapping**: Reduce step count while preserving interactive iteration flexibility. You are an agent who completes phases; your output structure reflects this.
 
