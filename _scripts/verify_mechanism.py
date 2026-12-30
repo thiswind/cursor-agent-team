@@ -459,10 +459,22 @@ def _check_verify(text: str, errors: list, warnings: list) -> tuple[list, list]:
     for rm in RESIDUAL_RE.finditer(text):
         line_start = text.rfind("\n", 0, rm.start()) + 1
         excluded.append((line_start, _section_end(rm.end())))
+    def _on_empty_round_line(start: int) -> bool:
+        end = text.find("\n", start)
+        line = text[text.rfind("\n", 0, start) + 1:end if end != -1 else len(text)]
+        if not any(not NEGATED_EMPTY_RE.search(em.group(0))
+                   for em in EMPTY_ROUND_RE.finditer(line)):
+            return False
+        # The empty-round line may name the findings it re-checked ("回归 F1/F2
+        # … 零修复 → 空轮", v2.6.0 clean-room round 20) — that is not a fix entry.
+        # An affirmative fix action on it ("F1 修复后复验 → 空轮") still is.
+        return not AFFIRM_FIX_RE.search(line)
+
     fix_positions = [mm.end() for rx in (FIX_RE, FIX_RE_ALT)
                      for mm in rx.finditer(text)
                      if not any(a <= mm.start() < b for a, b in excluded)
-                    and _is_fix_line(mm.group(0))]
+                     and not _on_empty_round_line(mm.start())
+                     and _is_fix_line(mm.group(0))]
     last_fix = max(fix_positions) if fix_positions else 0
     empties = [mm.start() for mm in EMPTY_ROUND_RE.finditer(text)
                if not NEGATED_EMPTY_RE.search(mm.group(0))]
@@ -476,8 +488,8 @@ def _check_verify(text: str, errors: list, warnings: list) -> tuple[list, list]:
                       "every fix resets the convergence count; a fresh empty round "
                       "must come AFTER it. The line read as a fix:  " + culprit[:160]
                       + "  — move the empty-round line below it, and keep finding "
-                      "ids such as F2 away from fix words after the empty round "
-                      "(retrospective mentions go under the residual-risk heading)")
+                      "ids such as F2 away from fix words on lines after the empty "
+                      "round line (regression look-back goes under 残余风险)")
     return errors, warnings
 
 

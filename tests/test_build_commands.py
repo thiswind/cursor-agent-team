@@ -810,6 +810,37 @@ class TestTemplatesPassTheirOwnChecker(unittest.TestCase):
         self.assertEqual(read_block.rstrip().splitlines()[-1], "CONVERGED: R2")
         self.assertEqual(self._template_block("need").rstrip().splitlines()[-1], "NEED-CONVERGED: 3/3")
 
+    def test_verify_empty_round_line_naming_findings_is_not_a_fix_entry(self):
+        """v2.6.0 clean-room, round 20: the agent folded the regression
+        look-back into the empty-round line itself. That line is not a fix."""
+        import sys
+        sys.path.insert(0, str(self.ROOT / "_scripts"))
+        import verify_mechanism as vm
+        nl = chr(10)
+        head = "VERIFY-GATE: PASS\n# r\n## 镜头清单\n- a\n### 第 1 轮\n- 发现 F1 → 修：改了\n### 第 2 轮（空轮）\n"
+        tail = "## 残余风险\n- R-1\n放行结论：可放行\n"
+        merged = ("- 全镜头重跑 + 回归 F1/F2：F1 句已替换、无残留；F2 数字一致；"
+                  "其余镜头扫描无新发现、零修复 → 空轮")
+        self.assertEqual(vm.check_archive("verify", head + merged + nl + tail)[0], [])
+        # a real fix entry on its own line AFTER an empty round still resets the count
+        late = merged + nl + "- 发现 F3 → 修：又改了一处" + nl
+        errs, _ = vm.check_archive("verify", head + late + tail)
+        self.assertTrue(any("precedes the last fix entry" in e for e in errs), errs)
+
+    def test_verify_texts_forbid_finding_ids_on_the_empty_round_line(self):
+        """The rule is said where the agent writes: SKILL.md and the template."""
+        skill = self.ROOT / "_skills" / "cursor-agent-team-verify" / "SKILL.md"
+        for p in (skill, skill.parent / "references" / "execution-template.md"):
+            t = p.read_text(encoding="utf-8")
+            self.assertRegex(t, r"空轮行[^\n]*F<n>", str(p))
+
+    def test_writer_command_names_rule_directory(self):
+        for d in ("_claude", "_cursor", "_trae_cn"):
+            f = next((self.ROOT / d / "commands").glob("writer*"))
+            t = f.read_text(encoding="utf-8")
+            self.assertNotRegex(t, r"(?<![/\w])writer_assistant\.mdc", str(f))
+            self.assertIn("cursor-agent-team/_cursor/rules/writer_assistant.mdc", str(t))
+
     def test_verify_skeleton_in_skill_text_passes(self):
         """v2.6.0 clean-room, round 18: verify was the one habit without an
         inline skeleton. The skeleton in SKILL.md must pass the checker."""
