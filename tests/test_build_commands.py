@@ -791,6 +791,25 @@ class TestTemplatesPassTheirOwnChecker(unittest.TestCase):
                 r = subprocess.run([sys.executable, "-B", str(self.ROOT / "_scripts" / "verify_mechanism.py"), piece, str(Path(td)), "--json"], capture_output=True, text=True)
                 self.assertTrue(json.loads(r.stdout)["valid"], f"{piece}: {r.stdout}")
 
+    def _template_block(self, piece):
+        t = (self.ROOT / "_skills" / f"cursor-agent-team-{piece}" / "references" / "execution-template.md").read_text(encoding="utf-8")
+        return t.split("```markdown", 1)[1].split("```", 1)[0]
+
+    def test_think_template_block_ends_with_the_convergence_line(self):
+        """v2.6.0 clean-room, round 17: the think skeleton in SKILL.md was read
+        and not copied. The template the agent copies to start the archive must
+        itself end with the machine convergence line, as read and need do."""
+        block = self._template_block("think")
+        self.assertEqual(block.rstrip().splitlines()[-1], "CONVERGED: R3")
+        self.assertIn("## Verdict", block)
+
+    def test_read_and_need_template_blocks_end_with_the_convergence_line(self):
+        read = (self.ROOT / "_skills" / "cursor-agent-team-read" / "references" / "execution-template.md").read_text(encoding="utf-8")
+        i = read.index("## 一·B、ledger.md 骨架")
+        read_block = read[i:].split("```markdown", 1)[1].split("```", 1)[0]
+        self.assertEqual(read_block.rstrip().splitlines()[-1], "CONVERGED: R2")
+        self.assertEqual(self._template_block("need").rstrip().splitlines()[-1], "NEED-CONVERGED: 3/3")
+
     def test_verify_template_block_is_valid(self):
         import subprocess, tempfile
         with tempfile.TemporaryDirectory() as td:
