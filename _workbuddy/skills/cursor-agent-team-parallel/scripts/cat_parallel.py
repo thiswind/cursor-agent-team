@@ -833,7 +833,7 @@ def _start_locked(ctx: Ctx, name: str, base: str, args) -> int:
         "branch directory and the shared board")
     say(f"  笔记和草稿写到 {CAT_DIR}/ai_workspace/branches/{bid}/ 下；照技能里的路径写到 notes/、scratchpad/ 的，"
         "merge / sync / status 会把没提交的新文件挪进分叉目录",
-        f"write memory under {CAT_DIR}/ai_workspace/branches/{bid}/; new files written to the shared "
+        f"write notes, drafts and ledgers under {CAT_DIR}/ai_workspace/branches/{bid}/ (agent memories, cat_memory.py, go to the shared ai_workspace/memory/); new files written to the shared "
         "notes/ or scratchpad/ are moved there by merge / sync / status")
     if copied:
         say(f"  已拷入被忽略的文件：{', '.join(copied)}", "ignored files copied into the worktree")

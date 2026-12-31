@@ -77,9 +77,9 @@ Use the script stdout as the marker.
 
 1. Save the three generated spec-kit documents under `cursor-agent-team/ai_workspace/`
 2. Avoid file conflicts with version suffixes like `-v2` when needed
-3. Update `cursor-agent-team/ai_workspace/discussion_topics.md` through:
+3. Update `cursor-agent-team/ai_workspace/discussion_topics.md` through the write gateway (the validator runs inside it):
    ```bash
-   python3 cursor-agent-team/_scripts/validate_topic_tree.py update --stdin
+   python3 cursor-agent-team/_scripts/cat_write.py topic-round <file holding the whole new tree>
    ```
 
 End with:

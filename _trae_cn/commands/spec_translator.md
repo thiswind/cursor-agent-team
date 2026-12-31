@@ -62,9 +62,9 @@ Map plan content as follows:
 
 1. Save the three generated spec-kit documents under `cursor-agent-team/ai_workspace/`
 2. Avoid file conflicts with version suffixes like `-v2` when needed
-3. Update `cursor-agent-team/ai_workspace/discussion_topics.md` through:
+3. Update `cursor-agent-team/ai_workspace/discussion_topics.md` through the write gateway (the validator runs inside it):
    ```bash
-   python cursor-agent-team/_scripts/validate_topic_tree.py update --stdin
+   python cursor-agent-team/_scripts/cat_write.py topic-round <file holding the whole new tree>
    ```
 
 ## Phase 4: Output

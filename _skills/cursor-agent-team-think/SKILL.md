@@ -71,7 +71,7 @@ description: "Run a multi-role, multi-round internal meeting on a decision: prop
 
 - 文件头是**结论区**：结论 + 理由链（每条编号并回链到轮次记录）+ 被否决备选及否决理由 + 存疑项 + 留痕位置。
 - 正文是**轮次档案**：逐轮逐角色发言原文（含被驳倒的）。
-- 重要议题收敛后按 CAT 纪要把结论沉淀进 `ai_workspace/notes/`（或话题树），文件互链。
+- 重要议题收敛后按 CAT 纪要把结论沉淀进 `ai_workspace/scratchpad/notes/`（或话题树），文件互链。
 - 非 CAT 项目降级：写 `<项目根>/docs/` 或用户指定处，结论区注明留痕位置。
 
 之后任何人（含未来会话）问"为什么得出这个结论"，读结论区即可回溯，不漂移。

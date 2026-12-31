@@ -51,9 +51,9 @@ Use the script stdout as the marker.
 1. Read `cursor-agent-team/ai_workspace/discussion_topics.md`
 2. Identify whether this is a new topic or a continuation
 3. If ambiguous, ask the user to choose between 2-3 possible topics
-4. Update the topic tree only through:
+4. Update the topic tree only through the write gateway (the validator runs inside it):
    ```bash
-   python3 cursor-agent-team/_scripts/validate_topic_tree.py update --stdin
+   python3 cursor-agent-team/_scripts/cat_write.py topic-round <file holding the whole new tree>
    ```
 5. Minimal action rule: only read project files when the user mentions them or they are needed to answer. "Where are we?" → topic tree only.
 
