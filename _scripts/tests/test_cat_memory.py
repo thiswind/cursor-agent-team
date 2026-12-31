@@ -18,6 +18,7 @@ Layout of the file:
   - the drill: two linked worktrees
 """
 import json
+import re
 import shutil
 import subprocess
 import sys
@@ -584,7 +585,9 @@ def test_closing_commits_a_ruling_written_during_the_round(HOST):
     rc, out = closing(HOST, "--memory-skipped", "nothing else this round")
     assert rc == 0
     files = git(HOST, "show", "--format=", "--name-only", "HEAD").stdout.split()
-    assert files == ["cursor-agent-team/ai_workspace/memory/rulings/20260101-190100-on-the-spot.md"]
+    # the memory, and the closing log with its gate line (notes are tracked state)
+    assert files == ["cursor-agent-team/ai_workspace/memory/rulings/20260101-190100-on-the-spot.md",
+                     "cursor-agent-team/ai_workspace/notes/closing-log.md"]
 
 
 def test_doctor_memory_line(HOST):
@@ -718,7 +721,7 @@ def test_memory_skill_is_installed_on_both_supported_hosts(HOST):
     assert mem_file(HOST, "M-20260101-210000").is_file()
     trae = len(list((HOST / ".trae" / "skills").glob("cursor-agent-team*/SKILL.md")))
     claude = len(list((HOST / ".claude" / "skills").glob("cursor-agent-team*/SKILL.md")))
-    assert (trae, claude) == (18, 14)
+    assert (trae, claude) == (19, 15)
 
 
 # ---------------------------------------------------------------- the drill ---
@@ -955,3 +958,133 @@ def test_memory_and_index_land_together(HOST):
     mine = [o for o in ops if o.get("op") == "memory"]
     assert len(mine) == 1 and mine[0]["outcome"] == "ok" and mine[0]["label"] == "new"
     assert "M-20260101-190600" in index_text(HOST)
+
+
+# ------------------------------------------------------- parallel mode (v2.7.0) ---
+# memory/ inside a worktree opened by cat_parallel.py start.
+
+def _parallel():
+    import importlib.util
+    spec = importlib.util.spec_from_file_location("test_cat_parallel", SCRIPTS / "tests" / "test_cat_parallel.py")
+    mod = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(mod)
+    return mod
+
+
+@pytest.fixture(scope="module")
+def PARALLEL_HOST(HOST_BASE, tmp_path_factory):
+    """A host as test_cat_parallel builds it, with one main-line memory to supersede."""
+    tp = _parallel()
+    tmp = tmp_path_factory.mktemp("cat-memory-parallel")
+    host = Path(shutil.copytree(HOST_BASE, tmp / "host"))       # already a committed repository
+    cat = host / "cursor-agent-team"
+    for d in (".trae", ".claude"):
+        if not (host / d).exists():
+            r = subprocess.run([sys.executable, str(cat / ("install_trae_cn.py" if d == ".trae" else "install_claude_code.py"))],
+                               cwd=host, capture_output=True, text=True)
+    new(host, "Deploy by hand", mtype="ruling", at="20260101-220000", source="conversation 2026-01-01")
+    git(host, "add", "-A")
+    git(host, "commit", "-qm", "seed")
+    return host, tp
+
+
+def test_memory_in_a_branch_worktree_is_neither_adopted_nor_refused(PARALLEL_HOST):
+    """A branch creates a memory at the shared path and supersedes a main-line
+    memory: nothing moves it into branches/<Pn>/, merge carries it, and the
+    other checkout's index is rebuilt."""
+    host, tp = PARALLEL_HOST
+    before = set(git(host, "ls-files", "cursor-agent-team/ai_workspace").stdout.splitlines())
+    wa, out = tp.open_branch(host, "mem-alpha")
+    m = re.search(r"branch (P[0-9]+) ", out)
+    bid = m.group(1)
+    new(wa, "Written in a branch", at="20260102-000001", body="By the branch session.")
+    rc, out, err = mem(wa, "supersede", OLD, "--type", "ruling", "--title", "Deploy by the installer",
+                       "--source", "worktree", "--at", "20260102-000010", "--body", "By installer.")
+    assert rc == 0 and out.splitlines()[0] == "M-20260102-000010", err
+    assert OLD not in index_text(wa) and "M-20260102-000010" in index_text(wa)
+    git(wa, "add", "-A")
+    git(wa, "commit", "-qm", "branch memory")
+    rc, out = tp.par(wa, "merge", cwd=wa)
+    assert rc == 0, out
+    assert "memory index rebuilt" in out and out.count("memory index rebuilt") == 2   # branch and main checkout
+    files = set(git(host, "ls-files", "cursor-agent-team/ai_workspace/memory").stdout.splitlines())
+    assert any(f.endswith("20260102-000001-written-in-a-branch.md") for f in files)      # not moved away
+    assert not (host / "cursor-agent-team" / "ai_workspace" / "branches" / bid / "memory").exists()
+    assert "M-20260102-000010" in index_text(host) and OLD not in index_text(host)      # main's index is current
+    assert "status: superseded" in mem_file(host, OLD).read_text(encoding="utf-8")
+    # a second branch syncs and sees both the new memory and the supersede
+    wb, _o = tp.open_branch(host, "mem-beta")
+    rc, out = tp.par(wb, "sync", cwd=wb)
+    assert rc == 0, out
+    assert "M-20260102-000010" in index_text(wb) and OLD not in index_text(wb)
+    assert mem(wb, "audit")[0] == 0
+    assert files - before and all(f.startswith("cursor-agent-team/ai_workspace/memory/") for f in files - before)
+
+
+def test_closing_in_a_branch_worktree_writes_the_branch_record_and_merges(PARALLEL_HOST):
+    """notes/ is tracked and shared: inside a branch the closing note, the gate
+    line and the snapshot go under branches/<Pn>/notes/, committed with the
+    round, and merge accepts them."""
+    host, tp = PARALLEL_HOST
+    rc, out = closing(host, "--note", "main closed once", "--memory-skipped", "nothing this round")
+    assert rc == 0, out                                   # the main line now HAS a closing log
+    assert (host / "cursor-agent-team" / "ai_workspace" / "notes" / "closing-log.md").is_file()
+    wc, out = tp.open_branch(host, "mem-closing")
+    bid = re.search(r"branch (P[0-9]+) ", out).group(1)
+    rc, out = closing(wc, "--note", "branch closed", "--memory-skipped", "nothing to add in this branch")
+    assert rc == 0, out
+    own = wc / "cursor-agent-team" / "ai_workspace" / "branches" / bid / "notes" / "closing-log.md"
+    text = own.read_text(encoding="utf-8")
+    assert "branch closed" in text and "MEMORY-GATE: SKIP(nothing to add in this branch)" in text
+    main_log = wc / "cursor-agent-team" / "ai_workspace" / "notes" / "closing-log.md"
+    assert main_log.read_text(encoding="utf-8") == (host / "cursor-agent-team" / "ai_workspace" / "notes" / "closing-log.md").read_text(encoding="utf-8")
+    rc, out = tp.par(wc, "merge", cwd=wc)                  # the closing committed its own files
+    assert rc == 0, out                                   # not refused as a shared-zone change
+    assert (host / "cursor-agent-team" / "ai_workspace" / "branches" / bid / "notes" / "closing-log.md").is_file()
+    assert git(host, "status", "--porcelain").stdout.strip() == ""   # everything went with the round
+
+
+def test_drill_inside_cat_parallel_worktrees(PARALLEL_HOST):
+    """The two-worktree drill, in worktrees opened by cat_parallel.py start:
+    two branches each write memories and supersede the same main-line memory."""
+    host, tp = PARALLEL_HOST
+    target = new(host, "Superseded twice", mtype="fact", at="20260101-230000")
+    git(host, "add", "-A")
+    git(host, "commit", "-qm", "seed a memory both branches will supersede")
+    wa, _o = tp.open_branch(host, "drill-a")
+    wb, _o = tp.open_branch(host, "drill-b")
+    for i, w in enumerate((wa, wb), 1):
+        rc, out, err = mem(w, "supersede", target, "--type", "fact", "--title", f"Deploy way {i}",
+                           "--source", "drill", "--at", f"20260103-00000{i}", "--body", f"Way {i}.")
+        assert rc == 0, err
+        assert mem(w, "new", "--type", "lesson", "--title", f"Drill lesson {i}", "--source", "drill",
+                   "--at", f"20260103-00010{i}")[0] == 0
+        git(w, "add", "-A")
+        git(w, "commit", "-qm", f"drill {i}")
+    rc, out = tp.par(wa, "merge", cwd=wa)
+    assert rc == 0 and "memory index rebuilt" in out, out
+    rc, out = tp.par(wb, "sync", cwd=wb)
+    assert rc == 1 and "conflict" in out.lower(), out          # git stops the double supersede
+    assert "a memory is conflicted" in out and "memory index rebuilt" in out
+    conflicted = mem_file(wb, target).read_text(encoding="utf-8")
+    assert "<<<<<<<" in conflicted and ">>>>>>>" in conflicted
+    # neither "current" version hides the other, and the contested memory is not listed as current
+    root = index_text(wb)
+    assert "M-20260103-000001" in root and "M-20260103-000002" in root and target not in root
+    assert "1 memory file could not be read" in root
+    assert mem(wb, "audit")[0] == 1
+    # a person reconciles: the base's successor stands
+    p = mem_file(wb, target)
+    p.write_text(git(wb, "show", f"main:{p.relative_to(wb).as_posix()}").stdout, encoding="utf-8")
+    loser = mem_file(wb, "M-20260103-000002")
+    t = loser.read_text(encoding="utf-8").replace(f"supersedes: {target}\n", "").replace(
+        "status: active", f"status: superseded\nsuperseded_by: M-20260103-000001")
+    loser.write_text(t, encoding="utf-8")
+    git(wb, "add", "-A")
+    git(wb, "commit", "-qm", "reconcile: keep the base's way, retire ours")
+    rc, out = tp.par(wb, "merge", cwd=wb)
+    assert rc == 0, out
+    assert mem(host, "audit")[0] == 0
+    facts = [l for l in index_text(host).splitlines() if "Deploy way" in l or "Superseded twice" in l]
+    assert facts == [l for l in facts if "M-20260103-000001" in l] and len(facts) == 1
+    assert "M-20260103-000001" in index_text(wb) and "M-20260103-000002" not in index_text(wb)

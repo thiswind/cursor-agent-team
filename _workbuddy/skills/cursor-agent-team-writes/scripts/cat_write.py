@@ -15,6 +15,9 @@ Design (owner ruling 2026-09-07 + dual-model consult 2026-09-08):
 
 Operations (whitelist — unregistered targets are REJECTED):
   notes --append   FILE MSG    append one line to ai_workspace/notes/FILE
+                   [--branch Pn]  ... to ai_workspace/branches/Pn/notes/FILE instead:
+                                  inside a parallel branch worktree the closing
+                                  record is the branch's own (v2.7.0 / 3.0.0)
   topic-round      FILE        replace the topic tree with FILE's content
                               (validates via validate_topic_tree first)
   plan-status      PLAN-ID ST  set/clear plan checkboxes by marker id
@@ -181,7 +184,15 @@ def op_notes_append(args) -> dict:
     if not args.msg or not args.msg.strip():
         return {"ok": False, "errors": ["--append MSG must be non-empty"]}
 
-    target = WORKSPACE / "notes" / rel
+    branch = getattr(args, "branch", None)
+    if branch:
+        if not re.fullmatch(r"P[1-9][0-9]*", branch):
+            return {"ok": False, "errors": [f"--branch must be a branch number such as P2 (got {branch!r})"]}
+        # a parallel session's closing record is the branch's own and travels by merge
+        folder, shown = WORKSPACE / "branches" / branch / "notes", f"branches/{branch}/notes/{rel}"
+    else:
+        folder, shown = WORKSPACE / "notes", f"notes/{rel}"
+    target = folder / rel
     target.parent.mkdir(parents=True, exist_ok=True)
 
     stamp = datetime.now().strftime("%Y-%m-%d %H:%M")
@@ -194,10 +205,10 @@ def op_notes_append(args) -> dict:
         new = old + line
         atomic_replace(target, new)
         journal_append({
-            "op": "notes-append", "target": f"notes/{rel}",
+            "op": "notes-append", "target": shown,
             "wait_s": round(waited, 3), "md5_after": _md5(new),
         })
-    return {"ok": True, "message": f"appended to notes/{rel}", "line": line.strip()}
+    return {"ok": True, "message": f"appended to {shown}", "line": line.strip()}
 
 
 # ---------------------------------------------------------------------------
@@ -809,6 +820,7 @@ def main() -> int:
     sp = sub.add_parser("notes", help="append a line to ai_workspace/notes/FILE")
     sp.add_argument("--append", dest="msg", required=True, metavar="MSG")
     sp.add_argument("file", metavar="FILE")
+    sp.add_argument("--branch", help="a parallel branch number (P2): write branches/<Pn>/notes/FILE")
 
     sp = sub.add_parser("topic-round", help="replace topic tree (validated)")
     sp.add_argument("file", metavar="FILE")

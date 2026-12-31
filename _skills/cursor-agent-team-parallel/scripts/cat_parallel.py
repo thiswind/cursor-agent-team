@@ -77,6 +77,11 @@ TOPIC_BRANCH_RE = re.compile(r"^cat/(P[1-9][0-9]*)-(.+)$")
 FIXED_ZONES = ("notes", "crew/sessions", "prompt_engineer/sessions", "spec_translator/sessions")
 SCRATCHPAD = "scratchpad"
 MEMORY_ZONES = (f"{SCRATCHPAD}/*", *FIXED_ZONES)
+# ai_workspace/memory/ (agent memory, 3.0.0) is NOT one of these zones and
+# must not become one: one memory per file with a timestamp id, written by a
+# branch at the shared path, adopted by nothing, refused by nothing, carried
+# by merge like any other file it adds or supersedes there.
+AGENT_MEMORY = "memory"
 # install layers a host usually ignores; a new worktree would have no CAT
 INSTALL_LAYERS = (".claude", ".trae", ".cursor", ".workbuddy")
 # git older than this cannot be checked here; refuse rather than guess
@@ -324,6 +329,23 @@ def start_lock(host: Path):
             except OSError:
                 pass
     return _ctx()
+
+
+def rebuild_memory_index(cat: Path, where: str) -> int:
+    """The memory index is a cache of one checkout (3.0.0): a merge or a sync
+    brings memory files in from another branch, and a conflict leaves a
+    memory's header unreadable. Rebuild it here, through the gateway. A cache
+    never fails a merge: a failure is reported and left to cold start."""
+    try:
+        # the module may come from another checkout (it is cached by name): the
+        # product is passed explicitly, and the copy that owns it does the work
+        n = product_module(cat, "cat_memory").rebuild_index(product=cat)
+    except Exception as e:
+        say(f"记忆索引没有重建（{e}）：冷启动时 cat_memory.py index 会重建",
+            f"memory index not rebuilt ({e}); cold start rebuilds it")
+        return 0
+    say(f"记忆索引已重建（{where}，{n} 个文件）", f"memory index rebuilt ({where}, {n} files)")
+    return n
 
 
 def local_ignore(host: Path, pattern: str) -> None:
@@ -898,6 +920,11 @@ def report_conflict(ctx: Ctx, what_zh: str) -> None:
         print(f"  冲突 conflicted: {f}")
     say("  解决后 git add <文件> 并 git commit，再运行一次；放弃则 git merge --abort",
         "resolve, git add + git commit, run again; to give up: git merge --abort")
+    if any(f"/ai_workspace/memory/" in f for f in files):
+        # a conflicted memory cannot be read: the index must stop listing it as current
+        rebuild_memory_index(ctx.cat, ctx.bid)
+        say("  记忆上有冲突：留一个取代者，另一条标为已取代并删掉它的 supersedes 行，再跑 cat_memory.py audit",
+            "a memory is conflicted: keep one successor, retire the other without its supersedes line, then run cat_memory.py audit")
 
 
 def report_validation(ctx: Ctx) -> bool:
@@ -948,6 +975,9 @@ def cmd_merge(args) -> int:
     say(f"基分支 {ctx.base} 已推进到分叉 {ctx.bid} 的提交"
         + ("（先合入了基分支的新提交）" if state == "merged" else "（快进）"),
         f"base {ctx.base} now points at {ctx.bid}" + (" (base merged in first)" if state == "merged" else " (fast-forward)"))
+    # the base's memory changed: its checkout's index is a cache and does not travel by git
+    rebuild_memory_index(ctx.cat, ctx.bid)
+    rebuild_memory_index(main / ctx.cat.name, ctx.base)
     lagging = []
     for row in read_registry(ctx.ws):
         if row["status"] == ACTIVE and row["id"] != ctx.bid and branch_exists(ctx.host, row["branch"]):
@@ -980,6 +1010,7 @@ def cmd_sync(args) -> int:
         "already up to date" if state == "clean" else f"base {ctx.base} merged into {ctx.bid}")
     if state == "merged":
         print_summary_changes(ctx, before)
+    rebuild_memory_index(ctx.cat, ctx.bid)         # the base's memories arrived, or this
     show_unread(ctx)
     return 0
 

@@ -80,6 +80,7 @@ python3 cursor-agent-team/_scripts/cat_parallel.py close                  # 工�
 - **技能与安装层**：`commands.yaml` 新增操作技能 `memory`（六条原则、什么时候记、命令），生成 `_skills/cursor-agent-team-memory/`；Trae CN（`.trae/skills/`，19 个技能）与 Claude Code（`.claude/skills/`，15 个）两个受支持宿主的安装器都装它。WorkBuddy 产物照常由 `build_workbuddy.py` 生成。
 - **脚手架**：`ai_workspace_config.json` 多出 `memory/` 及四个子目录、五份 README；`ai_workspace/README.md` 多一节「Memory」。
 - **指南**：`AGENTS-GUIDE.md` 新增 §6「Agent memory」：六条原则、什么时候记、七个命令、索引是缓存、明确不做的。
+- **与并行会话（v2.7.0）的衔接**：分叉工作树是普通的 git worktree，会话照常在 `memory/` 下建记忆、取代主线记忆；`memory/` 是共用区，分叉写的东西不会被「收编」进 `branches/<Pn>/`，也不会被 `merge` 拒绝。`cat_parallel.py` 在 `merge` 成功后（分叉工作树与主检出两处）、`sync` 成功后、以及报出记忆上的冲突时，各重建一次记忆索引；`audit` 认得分叉登记表和分叉话题文件里的话题号（`P2`、`P2.1`）。`notes/` 入库之后，分叉里的收尾记录（含记忆关口那一行）改写到 `branches/<Pn>/notes/`：写入门的 `notes --append` 多了 `--branch Pn`，否则每次分叉收尾都会改到主线文件、被 `merge` 拒绝。演练：在 `cat_parallel.py start` 开出的两个分叉里各自取代同一条主线记忆，第二个分叉 `sync` 时停下、索引页头报「1 条读不出」、人工合好后 `merge` 通过、主线索引只剩一条现行。
 - **评审后订正**（合并前）：`promote` 填正文按来源、类型、标题三者定位骨架，多于一条候选就拒绝；冲突标记只查文件头，正文里引用 diff 的记忆不再被当成冲突文件；一个编号落在两个文件上时 `show`、`supersede`、`--memory` 点名两个文件并拒绝；`--slug` 限 64 字符并给出报错；文件名保留标题里的汉字。
 
 ### Changed

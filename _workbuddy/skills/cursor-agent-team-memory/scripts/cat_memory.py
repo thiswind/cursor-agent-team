@@ -371,7 +371,8 @@ def _need(mem_id: str) -> Memory:
 def known_topics(workspace: Path = None) -> set:
     """Topic ids that exist: in the topic tree and in the archives. Uses the
     validator's own extractor, so the id grammar has one definition.
-    HOOK(parallel-sessions): once a branch id grammar lands, accept it here."""
+    Branch ids (P2, P2.1) come from the branch registry and the branch
+    topic files (parallel sessions, v2.7.0)."""
     ws = workspace or WORKSPACE
     sys.path.insert(0, str(SCRIPTS))
     try:
@@ -390,6 +391,27 @@ def known_topics(workspace: Path = None) -> set:
                 ids |= set(extract_topic_ids(p.read_text(encoding="utf-8")))
             except (OSError, UnicodeDecodeError):
                 continue
+    # parallel branches: the registry names them (P2, P3 ...), and a branch
+    # topic file holds the branch's own sub-topics (P2.1)
+    ids |= _branch_ids(ws)
+    return ids
+
+
+def _branch_ids(ws: Path) -> set:
+    ids = set()
+    reg = ws / "branches" / "INDEX.md"
+    if reg.is_file():
+        try:
+            sys.path.insert(0, str(SCRIPTS))
+            import cat_parallel
+            ids |= {row["id"] for row in cat_parallel.read_registry(ws)}
+        except Exception:
+            ids |= set(re.findall(r"^\|\s*(P[1-9][0-9]*)\s*\|", reg.read_text(encoding="utf-8"), re.M))
+    for topic in sorted((ws / "branches").glob("*/topic.md")):
+        try:                                   # the same extractor, in its branch mode
+            ids |= set(extract_topic_ids(topic.read_text(encoding="utf-8"), branch=True))
+        except (OSError, UnicodeDecodeError, TypeError):
+            continue
     return ids
 
 
@@ -563,14 +585,24 @@ def build_index_files(workspace: Path = None, pending: dict = None) -> dict:
     return files
 
 
-def rebuild_index() -> int:
+def rebuild_index(product=None) -> int:
     """Regenerate and land the whole index through the gateway (one
     transaction, under its lock). Call after any change to memory/ files
     that did not come through this script.
-    HOOK(parallel-sessions): call this after cat_parallel merge / sync, and
-    when a conflict is reported, so the index never lists a memory whose
-    header is now unreadable as current."""
-    return gateway_write("index", [], [])["index_files"]
+    cat_parallel.py calls it after merge (both checkouts), after sync, and
+    when it reports a conflict, so the index never lists a memory whose
+    header is now unreadable as current. `product` is another checkout's
+    cursor-agent-team/ (the main checkout, when called from a branch
+    worktree): that copy's own script is run there, because this module's
+    workspace is fixed to the checkout it was imported from."""
+    if product is not None and Path(product).resolve() != PRODUCT:
+        r = subprocess.run([PY, str(Path(product) / "_scripts" / "cat_memory.py"), "index"],
+                           cwd=str(product), capture_output=True, text=True, timeout=120)
+        m = re.search(r"index rebuilt: (\d+) file", r.stdout)
+        if r.returncode != 0 or not m:
+            raise MemoryError(f"index of {product} was not rebuilt: {(r.stderr or r.stdout).strip()[:200]}")
+        return int(m.group(1))
+    return len(gateway_write("index", [], [])["index"])
 
 
 # ---------------------------------------------------------------------------

@@ -40,6 +40,8 @@ overflow. The header counts the memories it could not read.
   decisions, lessons, facts. Write it and pass `--memory <id>`, or pass
   `--memory-skipped "REASON"`. Skipping is normal and is written down
   as skipped; nothing is extracted from a conversation automatically.
+  The gate is decided before any step runs; inside a parallel branch
+  worktree the record goes under `branches/<Pn>/notes/`.
 - **From a draft or a note** — the scratchpad is working memory:
   searchable, not loaded. A draft or note becomes a memory only by an
   explicit `promote`.
@@ -55,9 +57,11 @@ file, a version or a state is verified before it is relied on.
 Sessions in different worktrees write straight into `memory/`; one file
 per memory keeps that clean. Two worktrees that supersede the same
 memory both change that memory's status line: git stops the merge, a
-person reconciles it, and `audit` names what is left unpaired. Rebuild
-the index after a merge or sync, and whenever a conflict is reported,
-so the index stops listing a memory whose header is now unreadable.
+person reconciles it, and `audit` names what is left unpaired.
+`cat_parallel.py` rebuilds the index after merge and sync, and when it
+reports a conflict, so the index stops listing a memory whose header is
+now unreadable. Inside a branch worktree the closing protocol writes its
+record under `branches/<Pn>/notes/`; `memory/` itself is shared ground.
 
 ## The scripts (single source of truth)
 
