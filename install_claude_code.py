@@ -47,6 +47,9 @@ SKILL_DIRS = [
     ("_skills/cursor-agent-team-think", ".claude/skills/cursor-agent-team-think"),
     ("_skills/cursor-agent-team-write", ".claude/skills/cursor-agent-team-write"),
     ("_skills/cursor-agent-team-verify", ".claude/skills/cursor-agent-team-verify"),
+    # parallel sessions (v2.7.0): the one operation skill the Claude Code
+    # layer carries, because both layers support worktree branches
+    ("_skills/cursor-agent-team-parallel", ".claude/skills/cursor-agent-team-parallel"),
 ]
 
 
@@ -97,6 +100,17 @@ def main():
         print("  (Install continues; you may need to run generate_ai_workspace.py manually.)")
     else:
         u.colored_print("Step 2b: Skipped (no ai_workspace_config.json)", "yellow")
+    print()
+
+    # Step 2b2: v2.7.0 — ai_workspace is agent memory (notes/, scratchpad/ tracked).
+    # The rules live in the nested .gitignore, which the installer does not own:
+    # a pristine older file is brought up to the policy, an edited one is kept
+    # and named. The note counts memory files not tracked yet; nothing is
+    # committed by itself.
+    print("Step 2b2: State layer policy (v2.7.0: agent memory is tracked)...")
+    status, detail = u.state_layer_policy(submodule_dir)
+    print(f"  {detail}")
+    u.print_memory_note(project_root, submodule_dir)
     print()
 
     print("Step 3: Copying Claude Code commands and rules...")

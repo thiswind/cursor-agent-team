@@ -15,38 +15,60 @@
 Detect yours: `python3 cursor-agent-team/_scripts/cat_doctor.py` (first
 line of output is the form).
 
-## 2. State-layer tracking policy (v0.24.0 whitelist)
+## 2. State-layer tracking policy (v2.7.0: agent memory is tracked)
 
-The nested `cursor-agent-team/.gitignore` uses a **whitelist policy**:
-state files ARE tracked by default; volatile and private zones are
-excluded:
+`ai_workspace/` is a form of agent memory. The conversation log is long,
+unstructured, without emphasis and low in value; notes and drafts are the
+distilled, high-value part. A session is therefore expected to save what
+matters to disk, and the repository carries it to the next session. The
+nested `cursor-agent-team/.gitignore` tracks that memory by default and
+excludes only runtime artefacts:
 
 | Zone | Tracked? | Why |
 |---|---|---|
 | `discussion_topics.md`, `plans/**`, `constraints/**`, workspace `README.md` | ✅ yes | The cross-session memory — this IS the point of CAT |
-| `notes/` | ❌ excluded by default | May quote private material (FR-0015); private-repo hosts may delete that one line to opt in |
-| `temp/`, `sessions/`, `scratchpad/`, `*.bak`, `*.log` | ❌ excluded | Volatile / regenerable |
-| `inspiration_capital/cards/**` | ❌ excluded | User-generated content |
+| `notes/` | ✅ yes (since v2.7.0; excluded before) | Agent memory. The earlier reason for excluding it — notes may quote private material (FR-0015) — is withdrawn: the owner ruled that notes belong in the repository. A host mirrored to a public remote excludes them on purpose (§5) |
+| `scratchpad/**` — habit ledgers, drafts, session notes | ✅ yes (since v2.7.0; excluded before) | Agent memory: the six habits' ledgers are what `verify_mechanism.py` reads, drafts are composed text |
+| `crew/sessions/**`, `prompt_engineer/sessions/**`, `spec_translator/sessions/**` | ✅ yes | Session records |
+| `branches/**`, `board/**` | ✅ yes | Parallel sessions (§8): each branch's memory and the shared board move by merge |
+| `temp/`, `scratchpad/temp/`, `sessions/`, `*.bak`, `*.log`, `__pycache__/`, `.pytest_cache/` | ❌ excluded | Runtime artefacts: gateway lock, write journal, response temp files, caches |
+| `inspiration_capital/cards/**` | ❌ excluded | User content, not agent memory |
 
-Two governing rules:
-1. **The host's ROOT `.gitignore` overrides this nested file** — hosts can
-   tighten or loosen per-host without touching the product.
-2. Breaking-change note (v0.23.0 → v0.24.0): legacy installs shipped
-   `ai_workspace/**` (ignore-everything). After upgrading, previously
-   ignored state files become addable — run `cat_doctor.py`; if it reports
-   `policy=legacy-ignore-all`, replace the nested `.gitignore` with the
-   v0.24.0 one (the installer does this on re-run), then `git add` the
-   state layer and commit with `_scripts/commit_workspace.py` (it asserts
-   every intended path actually entered the index).
+Three governing rules:
+1. **The nested file is the authority.** A host's ROOT `.gitignore` cannot
+   un-ignore what the nested file excludes (the earlier text here said the
+   opposite; measured, it does not hold). To change a zone, edit the nested
+   file — it carries a commented line for every memory zone a host may want
+   untracked. Un-commenting stops new files from being addable; files
+   already committed need `git rm --cached -r <zone>` once.
+2. **Tracked is not committed.** Nothing under `ai_workspace/` enters a
+   commit by itself: no installer, closing step or script runs a `git add`
+   that sweeps `notes/` or `scratchpad/`. A session commits its memory with
+   its work, through `_scripts/commit_workspace.py` with explicit paths (it
+   asserts every path actually entered the index).
+3. **On upgrade, existing memory becomes addable.** A host that predates
+   v2.7.0 has notes and drafts on disk that were never tracked. Every
+   installer and `cat_doctor.py` print how many; the host agent decides
+   which to commit. The nested `.gitignore` itself is not owned by any
+   installer: an unedited v2.6.0 file is brought up to the new policy in
+   place (its three memory rules commented out, the `temp/` rules added),
+   a file with local edits is left alone and the installer names the lines
+   to comment out. In the git submodule form the file comes with the tag.
+
+Breaking-change history: v0.23.0 shipped `ai_workspace/**`
+(ignore-everything); v0.24.0 made state files tracked; v2.7.0 made notes
+and the scratchpad tracked. If `cat_doctor.py` still reports
+`policy=legacy-ignore-all` or `policy=whitelist-v0.24`, replace the nested
+`.gitignore` with the shipped one.
 
 ## 3. Installers per platform
 
 | Platform | Installer | Installs |
 |---|---|---|
-| **Trae CN (primary)** | `install.py` (default) or `install_trae_cn.py` | `.trae/skills/` (17: router + 6 masks + 6 habits + 4 operations) + `.trae/rules/*.md` (cat-router + six masks) + `.trae/commands/*.md` + `AGENTS.md`; traecli-compatible |
+| **Trae CN (primary)** | `install.py` (default) or `install_trae_cn.py` | `.trae/skills/` (18: router + 6 masks + 6 habits + 5 operations, `parallel` since v2.7.0) + `.trae/rules/*.md` (cat-router + six masks) + `.trae/commands/*.md` + `AGENTS.md`; traecli-compatible |
 | Cursor (experimental, not supported for now) | `install.py --ide cursor` | `.cursor/commands/*.md` + `.cursor/rules/*.mdc` |
-| Claude Code (side-target) | `install_claude_code.py` | `.claude/commands/*.md`, `.claude/rules/`, skills → `.claude/skills/` |
-| WorkBuddy (experimental, not supported for now; since v2.6.0) | `install.py --ide workbuddy` (or `install_workbuddy.py`) | `.workbuddy/skills/` (17 skills, generated from `_skills/` into `_workbuddy/skills/` with `agent_created: true` + routing cues); no rules dir or command files |
+| Claude Code (side-target) | `install_claude_code.py` | `.claude/commands/*.md`, `.claude/rules/`, skills → `.claude/skills/` (14: router + 6 masks + 6 habits + `parallel`, since v2.7.0) |
+| WorkBuddy (experimental, not supported for now; since v2.6.0) | `install.py --ide workbuddy` (or `install_workbuddy.py`) | `.workbuddy/skills/` (18 skills, generated from `_skills/` into `_workbuddy/skills/` with `agent_created: true` + routing cues); no rules dir or command files |
 
 Supported hosts (v2.6.0): **Trae CN and Claude Code**. The Cursor and WorkBuddy adapters are present in the tree as experimental and are not supported for now.
 
@@ -57,6 +79,10 @@ record). Each one rewrites **only its own platform's layer**: on a host that
 uses several platforms, run the installer once per platform after an
 upgrade. Since v2.5.2 (issue #16) each installer ends by naming any other
 layer on the host that is still behind, with the command that updates it.
+Since v2.7.0 each installer also has a state-layer step (§2, rule 3): it
+brings an unedited older nested `.gitignore` up to the agent-memory policy,
+keeps an edited one and names the lines, and prints how many note and
+scratchpad files on disk are not tracked yet. It commits nothing.
 
 The skills under `_skills/` are **statically distributed** — hosts on
 skill-aware harnesses (Claude Code / Trae CN / traecli / others) can register
@@ -79,6 +105,13 @@ critical items — treat those as blockers. The doctor recognises two shapes;
 a directory that is neither is reported as `form=unknown` with the concrete
 mismatch stated, and is critical.
 
+Two lines are information, not checks (v2.7.0). The `ignore` line ends with
+how many note and scratchpad files on disk are not tracked yet, and carries
+a `[WARN]` when the nested `.gitignore` still excludes agent memory because
+it predates v2.7.0. The `parallel` line says whether this checkout is a
+branch worktree of the parallel mode, and in the main checkout how many
+branch worktrees are open. The doctor runs inside a linked worktree.
+
 ## 5. Field-proven host practices
 
 Harvested from the host-agent community ledger (2026-09):
@@ -97,7 +130,9 @@ Harvested from the host-agent community ledger (2026-09):
   remotes exclude ① `ai_workspace/` (state), ② `notes/` (private
   quotes), ③ local tooling — via an explicit exclude list + graded scan
   (exact-path → basename → content keyword) + a reverse 404 check. Run
-  after every mirror sync.
+  after every mirror sync. Since v2.7.0 notes and drafts are tracked and so
+  sit in the repository a mirror would copy; this exclusion is what keeps
+  them out of the public copy.
 - **Submodule state visibility** (FR-0017): in submodule shape the state
   layer's ONLY version control is host-side commits; the upstream repo
   never sees host state. Budget review attention accordingly.
@@ -114,9 +149,13 @@ Harvested from the host-agent community ledger (2026-09):
    `install_claude_code.py`): each rewrites only its own layer, so one run
    leaves the other platforms' skills and rules at the old version. The
    installer's closing note lists any layer still behind.
-4. If the ignore policy is `legacy-ignore-all`: adopt the v0.24.0
-   whitelist (installer re-run replaces the nested `.gitignore`), then
-   `git add` the state layer + `commit_workspace.py`
+4. Read the installer's state-layer note (v2.7.0): how many note and
+   scratchpad files are on disk but not tracked yet, and whether the nested
+   `.gitignore` still excludes agent memory. If it does and the file has
+   local edits, comment out the lines the installer names. Then decide
+   which of the untracked memory to commit and `git add` those paths —
+   nothing is committed by itself. If the policy is `legacy-ignore-all`,
+   replace the nested `.gitignore` with the shipped one first
 5. Re-run `build_commands.py --check` (if harness artifacts live in the
    host) and the test suite once
 6. Append a topic-tree round noting the bump (via `cat_write.py
@@ -138,7 +177,61 @@ Rules of thumb:
 - Response temp files are **session-scoped** (`$CAT_SESSION_ID` or `$$`),
   never one shared `response_last.md`
 
-## 8. Uninstall
+## 8. Parallel sessions (optional, v2.7.0)
+
+One worktree per parallel session, each on its own branch topic file,
+coordinated through a shared board that travels by merge. The rules for a
+session are in `AGENTS-GUIDE.md` §6 and the `cursor-agent-team-parallel`
+skill; this section is about what the mode does to a repository.
+
+**Requirements.** The plain-directory shape only: `cat_parallel.py start`
+refuses the git submodule form (git does not recommend several checkouts of
+a repository with submodules, and the state layer cannot be committed in
+the submodule's repository anyway). A host that has other submodules gets a
+warning: they are empty in a new worktree.
+
+**What `start` does**, in order, from the main checkout:
+
+1. Allocates the next branch number (`P2`, `P3`; the main line is `P1`),
+   writes the registry `ai_workspace/branches/INDEX.md` and the branch's
+   first `topic.md`, and commits both on the base branch — so numbers are
+   serial and never collide.
+2. Creates branch `cat/<Pn>-<name>` and its worktree at
+   `.cat/worktrees/<Pn>-<name>/`, and adds `/.cat/` to `.git/info/exclude`
+   of the clone (local: the host's own `.gitignore` is not touched).
+3. Copies what git ignores but the worktree needs: the install layers
+   (`.claude/`, `.trae/`, …) when the host does not track them, and the
+   paths listed in `ai_workspace/parallel/include.txt` (host-maintained,
+   empty by default).
+4. Turns on `extensions.worktreeConfig` in the host's `.git/config` and
+   sets a sparse-checkout on the new worktree that leaves the shared memory
+   zones (`ai_workspace/notes/`, `ai_workspace/scratchpad/*/`, the session
+   directories) out of it. At each of those paths it puts a link into
+   `ai_workspace/branches/<Pn>/`, and gives the worktree its own
+   `core.excludesFile` so the links are invisible to `git status` and
+   `git add -A`. Result: the path every skill names resolves to the branch
+   directory, and the main checkout's files are never written from a branch.
+   Where this cannot be built, `start` says so and the session writes under
+   `branches/<Pn>/` by path; `merge` refuses anything at a shared location.
+
+**What `merge` does**: refuses on uncommitted changes; merges the base into
+the branch inside its worktree (a conflict is left there for the session to
+resolve); validates the result — the branch topic file with the same
+validator plus the prefix rule, the format of every board message, and that
+the branch changed nothing outside `branches/<Pn>/` and `board/` (not the
+main topic tree, not the registry, not another branch's directory); then
+fast-forwards the base in the main checkout. The base moves only on success.
+
+**What `close` does**: refuses while the worktree has an uncommitted file,
+an unmerged commit or no `summary.md`; marks the branch closed in the
+registry (committed on the base), removes the worktree and, when nothing is
+unmerged, the branch. The branch directory stays in history.
+
+The repository keeps `extensions.worktreeConfig` after the last branch is
+closed; it is harmless and removing it is not required. Git older than 2.20
+cannot read a repository with it set.
+
+## 9. Uninstall
 
 `uninstall.py` removes installed command/rule files and the install
 record; `ai_workspace/` is never touched.

@@ -390,6 +390,104 @@ def update_gitignore(project_root, pattern):
     colored_print(f"  ✓ Added '{pattern}' to .gitignore", "green")
 
 
+# md5 of every pristine nested .gitignore this installer knows how to bring
+# up to the v2.7.0 policy in place (an edited file is never overwritten).
+# (the six layouts the file had from v0.24.0, when notes became excluded,
+# to v2.6.0; older files are the ignore-everything policy and are named, not
+# rewritten — their layout differs too much to transform safely)
+NESTED_GITIGNORE_PRISTINE_MD5 = {
+    "52658b88fbb479b058fab3ef0aa65a5f": "v2.5.13-v2.6.0",
+    "6bd14f6c445816b49da7ae6bc7d7ef30": "v0.35.0-2026-12-08",
+    "e8ba38b9ecfb43e01bb5c0e1100505ff": "2026-12-01",
+    "42d97c71f5f32d22d50eed8d222e27c8": "2026-10-27",
+    "d1a73d93702377928056ef48a6b4f7cf": "v0.25.0",
+    "86696fc9f1ca98198caab904bc5cb01d": "v0.24.0",
+}
+MEMORY_MARKER = "agent memory, tracked"
+OLD_MEMORY_RULES = ("ai_workspace/scratchpad/*", "!ai_workspace/scratchpad/README.md", "ai_workspace/notes/")
+NEW_RUNTIME_RULES = ("ai_workspace/scratchpad/temp/", "ai_workspace/branches/*/scratchpad/temp/")
+MEMORY_ZONES = ("notes", "scratchpad")
+
+
+def state_layer_policy(submodule_dir):
+    """v2.7.0: ai_workspace is agent memory — notes/ and the whole
+    scratchpad/ are tracked by default. The rules live in the nested
+    cursor-agent-team/.gitignore, which no installer owns. So:
+
+      - already on the v2.7.0 policy   nothing to say
+      - a pristine older file (md5)    brought up to the new policy in place:
+                                       the memory rules are commented out and
+                                       the runtime rules for temp/ are added
+      - a file with local edits        kept as it is; a warning names the
+                                       lines to remove (never overwritten)
+
+    Returns (status, detail). Every installer prints it after the workspace
+    step, next to the count of memory files not tracked yet.
+    """
+    path = os.path.join(submodule_dir, ".gitignore")
+    if os.path.isfile(os.path.join(submodule_dir, ".git")):
+        return "skipped", "nested .gitignore: git submodule form, the file comes with the tag"
+    if not os.path.isfile(path):
+        return "skipped", "nested .gitignore: not present"
+    with open(path, "rb") as fh:
+        raw = fh.read()
+    text = raw.decode("utf-8")
+    active = [l.strip() for l in text.splitlines() if l.strip() and not l.lstrip().startswith("#")]
+    excludes_memory = "ai_workspace/notes/" in active or \
+        "ai_workspace/scratchpad/*" in active
+    if MEMORY_MARKER in text and not excludes_memory:
+        return "current", "nested .gitignore: v2.7.0 policy (agent memory tracked)"
+    version = NESTED_GITIGNORE_PRISTINE_MD5.get(hashlib.md5(raw).hexdigest())
+    if excludes_memory and version:
+        out = []
+        for line in text.splitlines():
+            if line.strip() in OLD_MEMORY_RULES:
+                out.append("# v2.7.0: agent memory is tracked — uncomment a line to keep that zone untracked")
+                out.append("# " + line)
+            else:
+                out.append(line)
+        out += ["", "# runtime artefacts of parallel sessions (v2.7.0)"] + list(NEW_RUNTIME_RULES)
+        with open(path, "w", encoding="utf-8") as fh:
+            fh.write("\n".join(out) + "\n")
+        colored_print(f"  \u2713 Nested .gitignore ({version}, unedited) brought up to the v2.7.0 policy: "
+                      "notes/ and scratchpad/ are tracked", "green")
+        return "updated", f"nested .gitignore: pristine {version} brought up to the v2.7.0 policy"
+    if excludes_memory:
+        colored_print("  Warning: the nested cursor-agent-team/.gitignore still excludes agent memory "
+                      "(notes/ or scratchpad/). Since v2.7.0 they are tracked. It has local edits, so it "
+                      "was not touched; to adopt the policy, comment out these lines:", "yellow")
+        for line in active:
+            if line in OLD_MEMORY_RULES:
+                colored_print(f"      {line}", "yellow")
+        return "edited", "nested .gitignore: has local edits and still excludes notes/ or scratchpad/"
+    return "custom", "nested .gitignore: custom, does not exclude agent memory"
+
+
+def print_memory_note(project_root, submodule_dir, cat_dir_name="cursor-agent-team"):
+    """One line for the host agent: notes and drafts on disk that git does
+    not track yet. They became addable in v2.7.0; whether they are committed
+    is the host agent's decision (CAT adds no path on its own)."""
+    n = 0
+    if os.path.isdir(os.path.join(project_root, ".git")):
+        for zone in MEMORY_ZONES:
+            zone_root = os.path.join(submodule_dir, "ai_workspace", zone)
+            if not os.path.isdir(zone_root):
+                continue
+            on_disk = 0
+            for base, dirs, files in os.walk(zone_root):
+                dirs[:] = [d for d in dirs if d != "temp"]
+                on_disk += len(files)
+            listed = subprocess.run(
+                ["git", "ls-files", "--", f"{cat_dir_name}/ai_workspace/{zone}"],
+                cwd=project_root, capture_output=True, text=True)
+            n += max(0, on_disk - len([l for l in listed.stdout.splitlines() if l.strip()]))
+    colored_print("State layer note (v2.7.0): notes/ and scratchpad/ are agent memory and are "
+                  "tracked by default; nothing is committed by itself.", "green")
+    colored_print(f"  {n} note/scratchpad file(s) on disk are not tracked yet \u2014 commit the ones "
+                  "that should travel (commit_workspace.py takes explicit paths).", "yellow")
+    return n
+
+
 def warn_if_ignored(project_root, pattern):
     """Warn if the host .gitignore hides the submodule path."""
     gi_path = os.path.join(project_root, ".gitignore")

@@ -8,7 +8,7 @@
 >
 > **Official support note**: reading persona files directly and following their behavioral mode — without slash-command injection — is an officially supported usage path (since v0.20.0).
 >
-> **Skills note** (v0.32.0 / v0.33.0): if your host surfaces skills (`.claude/skills/`, `.trae/skills/`, `.workbuddy/skills/`, or equivalent), CAT ships as `SKILL.md` packages — the `cursor-agent-team` master router, six masks, and **six habits** (`need` `read` `search` `think` `write` `verify`). The habits are **loaded by default**: nobody has to say "use multipass" or "use needfinding". Evaluate each gate yourself; **SKIP is the normal verdict** — each skill's first paragraph carries its threshold. The Trae CN layer (`install.py`, whose default is Trae CN and dispatches to `install_trae_cn.py`) carries four more, the operation skills (`writes` `closing` `doctor` `dispatch`); the Claude Code installer ships the router, the masks and the habits without them; the WorkBuddy installer (v2.6.0) ships all 17 as skills under `.workbuddy/skills/` — it has no rules or command files, so a mask is the skill of the same name.
+> **Skills note** (v0.32.0 / v0.33.0): if your host surfaces skills (`.claude/skills/`, `.trae/skills/`, `.workbuddy/skills/`, or equivalent), CAT ships as `SKILL.md` packages — the `cursor-agent-team` master router, six masks, and **six habits** (`need` `read` `search` `think` `write` `verify`). The habits are **loaded by default**: nobody has to say "use multipass" or "use needfinding". Evaluate each gate yourself; **SKIP is the normal verdict** — each skill's first paragraph carries its threshold. The Trae CN layer (`install.py`, whose default is Trae CN and dispatches to `install_trae_cn.py`) carries five more, the operation skills (`writes` `closing` `doctor` `dispatch` `parallel`); the Claude Code installer ships the router, the masks, the habits and `parallel` (v2.7.0 — both layers carry it) without the other four; the WorkBuddy installer (v2.6.0) ships all 18 as skills under `.workbuddy/skills/` — it has no rules or command files, so a mask is the skill of the same name.
 
 ## 0. The six habits (loaded by default — what fires when)
 
@@ -65,7 +65,7 @@ All scripts live under `cursor-agent-team/_scripts/` (stdlib-only unless noted; 
 | `build_commands.py` | Regenerate all platform command artifacts from `commands.yaml` (single source) | `python3 _scripts/build_commands.py`; `--check` (CI drift gate) | Writes `_cursor/ _claude/ _trae_cn/` artifacts; `--check` read-only. **Needs PyYAML** |
 | `verify_response.py` | Verify a saved response contains all phase markers, in order, unique | `--phases N --file response.md` / `--stdin` / `--json` | Read-only; imports `build_marker` from `phase_marker.py` |
 | `phase_marker.py` | Emit canonical `[Phase N DONE]` line | `python3 phase_marker.py <N> true` | Read-only stdout |
-| `build_workbuddy.py` (v2.6.0) | Regenerate `_workbuddy/skills/` from the host-agnostic `_skills/` (17 skills) | `python3 _scripts/build_workbuddy.py`; `--check` (CI drift gate) | Writes `_workbuddy/` artifacts; `--check` read-only. **Needs PyYAML** |
+| `build_workbuddy.py` (v2.6.0) | Regenerate `_workbuddy/skills/` from the host-agnostic `_skills/` (18 skills) | `python3 _scripts/build_workbuddy.py`; `--check` (CI drift gate) | Writes `_workbuddy/` artifacts; `--check` read-only. **Needs PyYAML** |
 
 ### Workspace state guardians
 
@@ -76,6 +76,8 @@ All scripts live under `cursor-agent-team/_scripts/` (stdlib-only unless noted; 
 | `generate_ai_workspace.py` | Install-time workspace scaffolding | (no flags) / `--force` (dangerous) | Writes `ai_workspace/` — non-destructive by default (READMEs/templates refreshed, user history preserved) |
 | `cleanup_ai_workspace.py` | Safe deletion inside workspace | `--pattern x --older-than 7` + `--dry-run` | Deletes (protected list enforced); **logs to `temp/cleanup.log` even in dry-run** |
 | `cleanup_topic_tree_temp.py` | Whitelist cleanup of validation temps | (no flags) / `--dry-run` | Deletes whitelisted temp files only |
+| `cat_write.py` | The single write gateway (notes, topic round, plan status, branch topic file, board message) | `cat_write.py notes --append f.md "msg"`; `topic-round FILE`; `branch-topic FILE --branch P2`; `board-post` / `board-reply` | flock-serialized, validated, atomic, journaled under `temp/` |
+| `cat_parallel.py` (v2.7.0) | Parallel sessions: one worktree per session | `start --name <n>`; `status`; `merge`; `sync`; `board post\|reply\|unread`; `close` | `start` commits the registry and adds a worktree under `.cat/worktrees/`; `merge` fast-forwards the base only after validation |
 
 ### Boot & persona
 
@@ -97,8 +99,10 @@ The workspace is CAT's core architectural bet: agent cognition externalized to d
 |------------------------------|------------|------------|
 | `discussion_topics.md` | Timeline SSOT (topic tree) | Append-only; changes only via `validate_topic_tree.py`; R1: topic IDs never deleted |
 | `plans/` (`PLAN-*.md` + INDEX.md) | Unexecuted schemes, ledger-style | Append-only; status via `update_plan_status.py` |
-| `scratchpad/` | Pre-speech thinking (`notes/` `analysis/` `scripts/` `temp/` `drafts/` subdirs are scaffolded; the six habits add `needs/` `reads/` `searches/` `thinks/` `writes/` `verify/` and the masks may add `figures/` `research/` — created on first use) | Disposable; process never leaks into chat |
-| `notes/` | Deep notes `note_*.md` | The top-level `notes/` is legacy; canonical notes live in `scratchpad/notes/` — prefer the scratchpad location |
+| `scratchpad/` | Working memory: ledgers, drafts, session notes (`notes/` `analysis/` `scripts/` `temp/` `drafts/` subdirs are scaffolded; the six habits add `needs/` `reads/` `searches/` `thinks/` `writes/` `verify/` and the masks may add `figures/` `research/` — created on first use) | Tracked and committed with the work (v2.7.0); `scratchpad/temp/` is the one part left out. Process never leaks into chat |
+| `notes/` | Deep notes `note_*.md`, closing log, handoff snapshots | Tracked (v2.7.0). The top-level `notes/` is legacy; canonical notes live in `scratchpad/notes/` — prefer the scratchpad location |
+| `branches/<Pn>/` | One directory per parallel session: `topic.md` (same format and validator as the main tree, IDs prefixed `P2.`), its `notes/` and `scratchpad/`, `summary.md`; `branches/INDEX.md` is the registry | Written by that branch only; `INDEX.md` only by `cat_parallel.py` (§6) |
+| `board/` | Shared message board of parallel sessions: one file per message, a reply is a file that refs another | Only through `cat_write.py board-post` / `board-reply`; it moves by merge, it is not instant |
 | `inspiration_capital/cards/` | Scatter-card creativity bank | Flat, no categories, append-only |
 | `sessions dirs` (`crew/` `prompt_engineer/` `spec_translator/`) | Per-mask session snapshots | Ephemeral; 7-day retention |
 | `topic_archives/` | Retired topics (auto-archived by validator) | Write-once |
@@ -108,7 +112,9 @@ The workspace is CAT's core architectural bet: agent cognition externalized to d
 
 - **notes vs plans split**: notes = technical facts that happened; plans = schemes not yet executed. Same event can produce both, in different voices.
 - **Topic tree edits**: always `validate_topic_tree.py update --stdin`; `--old` for preservation checks should come from `git show HEAD:<path>`, never /dev/null.
-- **Git policy (v0.24.0 whitelist)**: state files ARE tracked by default (`discussion_topics.md`, `plans/**`, `README.md`...); volatile zones (`temp/`, `sessions/`, `scratchpad/`, `*.bak`) and private `notes/` are excluded in the nested `.gitignore`. A host's ROOT `.gitignore` overrides this nested file. `commit_workspace.py` still asserts per-path tracked status after `add`.
+- **Agent memory is committed (v2.7.0)**: `ai_workspace/` is a form of agent memory. The conversation log is long, unstructured and low in value; notes and drafts are the distilled part. A session is expected to save what matters to disk here instead of keeping it in the conversation, and the repository carries it to the next session. So notes, the whole `scratchpad/` (ledgers and drafts), `plans/`, the session records, `branches/**` and `board/` are tracked by default; only runtime artefacts stay out (`temp/`, `scratchpad/temp/`, `*.bak`, `*.log`, caches) and the user's scatter cards. The rules are in the nested `.gitignore`, with a commented line for each zone a host may want untracked.
+- **Tracked is not committed**: nothing under `ai_workspace/` is added to a commit by CAT on its own. A session commits its memory with its work; `commit_workspace.py` takes explicit paths and asserts per path that the file is tracked. On a host that predates v2.7.0 the notes and drafts already on disk become addable after the upgrade — `cat_doctor.py` and every installer count them, and the host agent decides which to commit.
+- **The nested `.gitignore` is the authority**: a host's ROOT `.gitignore` cannot un-ignore what the nested file excludes, and it cannot override it; to change a zone, edit the nested file (the commented lines show how).
 
 ### Known pitfalls (machine-verified)
 
@@ -125,7 +131,7 @@ Cross-session state survives via disk, not memory. The handoff contract has two 
 
 ### State SSOT (v2, since 2026-08-31 — the project-root HANDOFF.md is retired)
 
-State lives in `cursor-agent-team/ai_workspace/`: topic tree (timeline) + `notes/` (deep snapshots) + `plans/`. Project-root `AGENTS.md` is routing only, zero state. Legacy HANDOFF.md files, if found, are migrated per the `cat-handoff` skill's §6 procedure (a separate skill that is not shipped with CAT; without it, copy the file's still-valid content into a note under `ai_workspace/scratchpad/notes/` and leave the file in place).
+State lives in `cursor-agent-team/ai_workspace/`: topic tree (timeline) + `notes/` (deep snapshots) + `plans/`, and since v2.7.0 the branch registry `branches/INDEX.md` and the board `board/` when parallel sessions are in use. Project-root `AGENTS.md` is routing only, zero state. Legacy HANDOFF.md files, if found, are migrated per the `cat-handoff` skill's §6 procedure (a separate skill that is not shipped with CAT; without it, copy the file's still-valid content into a note under `ai_workspace/scratchpad/notes/` and leave the file in place).
 
 ### Closing protocol (end of every significant session)
 
@@ -153,9 +159,16 @@ topic-tree rounds, plan checkbox flips, INDEX rebuilds — all via
 `cat_write.py` (flock-serialized, validated, atomic, journaled). Do not
 Write/Edit state files directly.
 
-**Parallel sessions**: `git log` before acting; append-only edits on shared
-files (topic tree via gateway); claim files in notes/ for long tasks
-(`new_scaffold.py new-session`); commit = sync point.
+**Parallel sessions** fall in two kinds. Sessions that share the main
+checkout: `git log` before acting; append-only edits on shared files (topic
+tree via gateway); claim files in notes/ for long tasks (`new_scaffold.py
+new-session`); commit = sync point. Sessions that each get a worktree of
+their own (§6): write your own branch directory and the board, `merge` at
+the end of a step, `sync` before the next one.
+
+**In a branch worktree, the closing step has one more question**: are there
+commits that the base does not have yet? `cat_parallel.py close` refuses
+while there are (§6).
 
 ## 5. Deployment Topologies & Cold-Start Self-Check
 
@@ -165,7 +178,7 @@ files (topic tree via gateway); claim files in notes/ for long tasks
 
 | Shape | What it looks like | Watch out for |
 |---|---|---|
-| **Plain directory** (default) | `cursor-agent-team/` is a normal tracked dir of the host repo | Since the v0.24 whitelist policy the nested `.gitignore` tracks state files by default (`discussion_topics.md`, `plans/**`, the READMEs) and excludes only the volatile zones (`temp/`, `sessions/`, `scratchpad/`, `*.bak`) and private `notes/` — a plain `git add` picks the state layer up. Commit through `_scripts/commit_workspace.py`, which asserts per path that the state files are tracked; use `git add -f` only for a file deliberately kept inside an excluded zone |
+| **Plain directory** (default) | `cursor-agent-team/` is a normal tracked dir of the host repo | Since v2.7.0 the nested `.gitignore` tracks the agent memory by default (`discussion_topics.md`, `plans/**`, `notes/`, `scratchpad/`, the session records, the READMEs) and excludes only the runtime zones (`temp/`, `sessions/`, `scratchpad/temp/`, `*.bak`, `*.log`) and the scatter cards — a plain `git add` picks the state layer up. Commit through `_scripts/commit_workspace.py`, which asserts per path that the state files are tracked; use `git add -f` only for a file deliberately kept inside an excluded zone. Parallel sessions (§6) need this shape |
 | **Git submodule** | `cursor-agent-team` is a gitlink (mode 160000) pinned to an upstream tag | **The state layer lives in the host's tree; the submodule's own repo never receives host state** (FR-0017). Since v0.24 the nested whitelist `.gitignore` lets the tracked state files enter the host repo with a plain `git add`; commit host-side through `_scripts/commit_workspace.py`, and check with `cat_doctor.py` that the state files are tracked. A host's ROOT `.gitignore` can still exclude them — that overrides the nested file |
 
 ### 5.2 Cold-start self-check (one command, v0.24.0)
@@ -177,6 +190,10 @@ python3 cursor-agent-team/_scripts/cat_doctor.py
 Runs all five checks (form / version / ignore policy / layout / install
 layer) and prints
 one verdict; `--fleet ROOT...` audits several hosts, `--json` for scripts.
+Two lines are information, not checks: the ignore line ends with how many
+note and scratchpad files on disk are not tracked yet (they are memory
+since v2.7.0; nothing is committed by itself), and the `parallel` line says
+whether this is a branch worktree (§6) and how many are open.
 It subsumes the manual two-command check this section used to teach (VERSION
 + `git ls-files`). `cat_doctor.py` recognises two shapes, plain directory
 and git submodule. A `cursor-agent-team/` directory that is neither — a nested
@@ -188,7 +205,7 @@ mismatch stated, and is a critical item.
 
 - **Root-level `notes/` counterexample, corrected** (FR-0012, direction fixed in v0.24.0 per DESIGN-DEPLOYDOC-003 §2.1): the ledger host deliberately kept a root-level `notes/` as a **positive pattern** — a git-tracked scratch layer adjacent to (not inside) the submodule, immune to submodule pointer resets, caught by no nested .gitignore. The earlier v0.23.0 text mis-filed it as an anti-pattern. If you adopt it: root `notes/` is host-owned state, NOT the CAT state layer — CAT notes still live under `ai_workspace/notes/`; never let cleanup scripts touch the root one, and teach cold-start readers both paths.
 - **Desktop routing AGENTS.md for multi-project desks** (FR-0013): when one AGENTS.md routes several CAT hosts (e.g. a Desktop-level router), keep the router thin — one cold-start pointer per host project, zero state in the router itself; each host keeps its own tree. Three weeks field-tested.
-- **Public mirror exclusion triple** (FR-0015): when the host repo is mirrored to a public remote, exclude ① `ai_workspace/` (state), ② `notes/` (may quote private material), ③ `_scripts/` local tooling — via an explicit mirror exclude list + a graded scan (exact-path match, then basename match, then content keyword) + a reverse check that the mirror 404s for those paths. Field-proven; run the triple after every mirror sync.
+- **Public mirror exclusion triple** (FR-0015): when the host repo is mirrored to a public remote, exclude ① `ai_workspace/` (state and agent memory), ② `notes/` (may quote private material), ③ `_scripts/` local tooling — via an explicit mirror exclude list + a graded scan (exact-path match, then basename match, then content keyword) + a reverse check that the mirror 404s for those paths. Field-proven; run the triple after every mirror sync. Since v2.7.0 notes and drafts are tracked, so they are in the repository the mirror would copy: the exclusion is what keeps them out.
 
 ### 5.4 Upgrade SOP (v0.23.0+)
 
@@ -199,6 +216,64 @@ mismatch stated, and is a critical item.
 5. Append a topic-tree round noting the version bump (validator), and commit with `commit_workspace.py` (state files are tracked by default under the v0.24 whitelist; `add -f` only for a file inside an excluded zone)
 6. If the host's tree predates the FR-0011 template skeleton, backfill missing structure in the same round — don't defer
 
+## 6. Parallel Sessions (optional, v2.7.0)
+
+Parallel is an **optional mode**. One session keeps working in the main
+checkout and nothing changes for it. When work is to be split, the main
+session gives each parallel session a git worktree of its own:
+
+```bash
+python3 cursor-agent-team/_scripts/cat_parallel.py start --name <name>   # main checkout
+# inside the new worktree (.cat/worktrees/<Pn>-<name>/):
+python3 cursor-agent-team/_scripts/cat_parallel.py sync                  # before a step
+python3 cursor-agent-team/_scripts/cat_parallel.py merge                 # after a step
+python3 cursor-agent-team/_scripts/cat_parallel.py close                 # at the end
+```
+
+Each branch gets a number (`P2`, `P3`, the main line being `P1`) and its own
+directory `ai_workspace/branches/<Pn>/`: a `topic.md` in the main tree's
+format (every ID carries the prefix — `P2`, `P2.1`; written through
+`cat_write.py branch-topic`), its notes and scratchpad, and a short
+`summary.md` for the sessions that come after. The shared message board is
+`ai_workspace/board/`: one file per message, a reply is a file that refs
+another (`cat_parallel.py board post` / `board reply`). Everything is
+tracked and moves by merge.
+
+**Who writes what.** A branch writes its own directory and the board. The
+main topic tree and the registry `branches/INDEX.md` are written by the main
+session only; a branch that needs a main-line change asks on the board.
+
+**The paths you already use resolve.** Inside a branch worktree,
+`ai_workspace/notes/` and `ai_workspace/scratchpad/<habit>/` are links into
+`branches/<Pn>/` — write where every skill tells you to write and it lands in
+the branch directory. The main line's own notes and ledgers are not on disk
+there; read them under `ai_workspace/temp/base-memory/` (a read-only copy
+that `sync` refreshes). Where the links cannot be built, `start` says so:
+write under `branches/<Pn>/` by path, and `merge` still refuses anything
+written to a shared location.
+
+**Step rhythm.** Finish a step: `git commit`, then `merge` — it validates the
+branch (topic file, board format, nothing outside the branch's own paths) and
+moves the base to it. `merge` refuses and leaves the base where it was on
+uncommitted changes, a failed validation or a conflict; a conflict is left in
+the branch worktree for the session to resolve. Before the next step: `sync`.
+`status` lists every branch with ahead/behind, uncommitted files and unread
+messages. Every `merge`, `sync`, `status` and the cold start print the unread
+board messages.
+
+**Limits.** Messages are not instant: one reaches its readers after the
+writer's `merge` and their `sync`. The git submodule form is not supported
+(`start` refuses it). Nothing is merged automatically and no other session's
+worktree is touched. `start` turns on `extensions.worktreeConfig` in the
+host's `.git/config` (git needs it to give one worktree its own settings).
+`close` removes a worktree only when nothing is left in it: no uncommitted
+file, no unmerged commit, a `summary.md` written.
+
+This is a second way to parallelise beside `SUBAGENT-DISPATCH.md`: there an
+orchestrator dispatches sub-agents that share its checkout; here independent
+sessions each own a worktree. The two coexist.
+
 - `README.md` — human-facing entry
 - `SUBAGENT-DISPATCH.md` — orchestrator→sub-agent dispatch best practice (companion doc)
+- `docs/DEPLOYMENT.md` — where CAT lives and how it tracks (§6 there: what `cat_parallel.py start` does to a repository)
 - `CODE_WIKI.md`-equivalent architecture docs live in the workshop repo, not the product repo

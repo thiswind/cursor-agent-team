@@ -105,6 +105,17 @@ def main():
         u.colored_print("Step 2b: Skipped (no ai_workspace_config.json)", "yellow")
     print()
 
+    # Step 2b2: v2.7.0 — ai_workspace is agent memory (notes/, scratchpad/ tracked).
+    # The rules live in the nested .gitignore, which the installer does not own:
+    # a pristine older file is brought up to the policy, an edited one is kept
+    # and named. The note counts memory files not tracked yet; nothing is
+    # committed by itself.
+    print("Step 2b2: State layer policy (v2.7.0: agent memory is tracked)...")
+    status, detail = u.state_layer_policy(submodule_dir)
+    print(f"  {detail}")
+    u.print_memory_note(project_root, submodule_dir)
+    print()
+
     print("Step 3: Copying WorkBuddy skills...")
     info_path = os.path.join(project_root, ".workbuddy", ".cursor-agent-team-installed")
     owned_files = _load_owned_files(info_path)

@@ -1,27 +1,42 @@
 # ============================================================
-# CAT STATE LAYER — whitelist policy (v0.24.0, DESIGN-IGNORE-002)
-# Default: state files ARE tracked (git add works without -f).
-# Volatile/private zones are excluded below.
-# Host override: your ROOT .gitignore wins over this nested file.
+# CAT STATE LAYER — agent memory, tracked (v2.7.0)
+# Default: everything under ai_workspace/ that holds agent memory
+# IS tracked — notes/, the whole scratchpad/ (ledgers, drafts, session
+# notes), plans/, the session records, the branch directories and the
+# board. A session is expected to save what matters to disk; the
+# repository carries it to the next session.
+# Excluded: runtime artefacts only (zones below).
+# Host override: edit this nested file — a host's ROOT .gitignore
+# cannot un-ignore what this file excludes.
 # ============================================================
 
-# volatile / regenerable zones — NOT tracked
+# --- runtime artefacts — NOT tracked -------------------------------------
+# gateway lock, write journal, response temp files, unread cursors
 ai_workspace/temp/
+ai_workspace/scratchpad/temp/
+ai_workspace/branches/*/scratchpad/temp/
+# legacy top-level session scratch (pre-v0.24 layouts)
 ai_workspace/sessions/
-ai_workspace/scratchpad/*
-!ai_workspace/scratchpad/README.md
+# caches
 ai_workspace/**/.pytest_cache/
 ai_workspace/**/__pycache__/
 ai_workspace/**/*.bak
 ai_workspace/**/*.log
 
-# notes are private by default (FR-0015): uncomment the next line's
-# opposite to opt OUT of tracking entirely, or keep tracked by deleting
-# the line below for fully-private deployments:
-ai_workspace/notes/
-
-# inspiration_capital user cards stay untracked
+# --- user content, not agent memory — NOT tracked ------------------------
 ai_workspace/inspiration_capital/cards/**
+
+# --- switching a memory zone back to untracked ---------------------------
+# Delete is not enough: git keeps following files already committed.
+# Uncomment the line, then run  git rm --cached -r <zone>  once.
+# ai_workspace/notes/
+# ai_workspace/scratchpad/*      (keep !ai_workspace/scratchpad/README.md below)
+# !ai_workspace/scratchpad/README.md
+# ai_workspace/branches/*/notes/
+# ai_workspace/branches/*/scratchpad/
+# ai_workspace/crew/sessions/
+# ai_workspace/prompt_engineer/sessions/
+# ai_workspace/spec_translator/sessions/
 
 # runtime
 __pycache__/
