@@ -1,6 +1,6 @@
 ---
 name: cursor-agent-team-writes
-description: "All writes to shared ai_workspace state (topic tree, notes append, plan checkboxes, plans INDEX) go through the single write gateway cat_write.py — never direct Write/Edit. Invoke when: update the topic tree / add a round; append a note; check off plan items; rebuild plans INDEX; any write intent targeting ai_workspace state files. WorkBuddy host: routed by description (no alwaysApply rules); invoke with /cursor-agent-team-writes. Cognitive artifacts go to CAT ai_workspace/ topic tree, never WorkBuddy .workbuddy/memory/."
+description: "All writes to shared ai_workspace state (topic tree, notes append, plan checkboxes, plans INDEX, branch topic files, board messages) go through the single write gateway cat_write.py — never direct Write/Edit. Invoke when: update the topic tree / add a round; append a note; check off plan items; rebuild plans INDEX; write a branch topic file / post or reply on the board (parallel sessions); any write intent targeting ai_workspace state files. WorkBuddy host: routed by description (no alwaysApply rules); invoke with /cursor-agent-team-writes. Cognitive artifacts go to CAT ai_workspace/ topic tree, never WorkBuddy .workbuddy/memory/."
 agent_created: true
 ---
 # CAT Operation Skill — State-layer Writes (single gateway)
@@ -11,7 +11,7 @@ One gateway, four operations, zero direct writes. The gateway serializes concurr
 
 | Command | What it does |
 |---|---|
-| `python cursor-agent-team/_scripts/cat_write.py` | the gateway: notes --append / topic-round / plan-status / index-rebuild / journal / lock-wait-report |
+| `python cursor-agent-team/_scripts/cat_write.py` | the gateway: notes --append / topic-round / plan-status / index-rebuild / branch-topic / board-post / board-reply / journal / lock-wait-report |
 
 ## Rules (hard)
 
@@ -19,6 +19,7 @@ One gateway, four operations, zero direct writes. The gateway serializes concurr
 - topic-round validates first (R1-R6); rejected writes never land
 - Lock wait is journaled; check lock-wait-report if sessions feel slow
 - Parallel sessions: file-boundary split + gateway serialization = safe
+- A branch topic file and a board message go through the same gateway (branch-topic / board-post / board-reply). The lock is local to one worktree, which is right: each file has one writer
 
 ## References
 
@@ -28,9 +29,10 @@ One gateway, four operations, zero direct writes. The gateway serializes concurr
 ---
 <!-- Generated from commands.yaml by _scripts/build_commands.py — do not edit by hand. Edit commands.yaml and regenerate. -->
 
-**Version**: v1.0.0 (Updated: 2026-09-08)
+**Version**: v1.1.0 (Updated: 2026-12-31)
 
 **Version History**:
+- v1.1.0 (CAT v2.7.0, 2026-12-31): three operations for parallel sessions — branch-topic (a branch topic file: same validator plus the prefix rule R7), board-post and board-reply (one file per message on the shared board)
 - v1.0.0 (2026-09-08): gateway core (global flock, journal, topic-round via validator, notes/plan-status/index-rebuild)
 
 <!-- Generated from _skills/ by _scripts/build_workbuddy.py — do not edit by hand. Edit _skills/ or build_workbuddy.py and regenerate. -->

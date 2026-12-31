@@ -49,6 +49,8 @@ SKILL_FILES = [
     ("_skills/cursor-agent-team-verify", ".trae/skills/cursor-agent-team-verify"),
     ("_skills/cursor-agent-team-doctor", ".trae/skills/cursor-agent-team-doctor"),
     ("_skills/cursor-agent-team-dispatch", ".trae/skills/cursor-agent-team-dispatch"),
+    # parallel sessions (v2.7.0)
+    ("_skills/cursor-agent-team-parallel", ".trae/skills/cursor-agent-team-parallel"),
 ]
 
 COMMAND_FILES = [
@@ -199,6 +201,17 @@ def main():
         print("  (Install continues; you may need to run generate_ai_workspace.py manually.)")
     else:
         u.colored_print("Step 2b: Skipped (no ai_workspace_config.json)", "yellow")
+    print()
+
+    # Step 2b2: v2.7.0 — ai_workspace is agent memory (notes/, scratchpad/ tracked).
+    # The rules live in the nested .gitignore, which the installer does not own:
+    # a pristine older file is brought up to the policy, an edited one is kept
+    # and named. The note counts memory files not tracked yet; nothing is
+    # committed by itself.
+    print("Step 2b2: State layer policy (v2.7.0: agent memory is tracked)...")
+    status, detail = u.state_layer_policy(submodule_dir)
+    print(f"  {detail}")
+    u.print_memory_note(project_root, submodule_dir)
     print()
 
     # Step 2c: Ownership protection — detect host edits to owned files

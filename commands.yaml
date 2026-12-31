@@ -36,6 +36,8 @@ master_skill:
     may put masks on sub-agents and enforce the CAT pipeline for predictable,
     auditable output).
   history:
+    - "skill v1.4.0 (CAT v2.7.0, 2026-12-31): Parallel sessions. The cold-start order gains a sixth read — the branch registry and the unread board messages — and the hard rules say who writes what when a session works in a branch worktree: its own branch directory and the board, never the main topic tree. A single session in the main checkout reads the same items and finds no registry and an empty board; nothing else changed."
+    - "skill v1.4.0 (CAT v2.7.0, 2026-12-31): Parallel sessions. The cold-start order gains a sixth read — the branch registry and the unread board messages — and the hard rules say who writes what when a session works in a branch worktree: its own branch directory and the board, never the main topic tree. A single session in the main checkout reads the same six items and sees an empty registry; nothing else changed."
     - "skill v1.3.0 (CAT v2.5.0, 2026-12-08): The regulations on the wall (§1b). Section 1 leaves the gate judgement to the model, including whether to mention a gate at all. That is right for most turns and has one cost: a trained professional still forgets a rule mid-task, and an unmentioned gate cannot be told from an unweighed one. §1b puts the regulations back on the wall, not around the wrists — no slash command, the trigger is the owner's word (走完整关口 / show the gates / doubting the previous turn): six gate lines in writing first, each PASS or SKIP(reason) with a reason that points at this request, then run every PASSed habit. Six SKIPs stay legitimate; what is forbidden is the silent skip, never the skip."
     - "v1.2.0 (2026-12-01): Stance inversion (owner's directive): CAT becomes the DEFAULT stance, not an optional toolbox — the six habits are loaded by default, gates evaluated by the model itself, SKIP the normal verdict; delegation posture owner-why/agent-how; masks reframed as organisation orthogonal to habits; habit trigger table added."
     - "v1.1.0 (2026-08-30): Autonomy + sub-agent control mode. CAT reframed from a discipline handbook into a power tool: the agent decides when the toolbox is worth reaching for (one-shot asks skip it); dispatching agents gain the mask-injection template to enforce the pipeline on sub-agents (outputs on disk, machine-checked evidence)."
@@ -955,13 +957,15 @@ operation_skills:
     title: State-layer Writes (single gateway)
     description: >-
       All writes to shared ai_workspace state (topic tree, notes append,
-      plan checkboxes, plans INDEX) go through the single write gateway
-      cat_write.py — never direct Write/Edit.
+      plan checkboxes, plans INDEX, branch topic files, board messages)
+      go through the single write gateway cat_write.py — never direct
+      Write/Edit.
     triggers:
       - "update the topic tree / add a round"
       - "append a note"
       - "check off plan items"
       - "rebuild plans INDEX"
+      - "write a branch topic file / post or reply on the board (parallel sessions)"
       - "any write intent targeting ai_workspace state files"
     intro: >-
       One gateway, four operations, zero direct writes. The gateway
@@ -972,16 +976,18 @@ operation_skills:
       files is the #1 discipline violation this skill exists to prevent.
     scripts:
       - file: cat_write.py
-        what: "the gateway: notes --append / topic-round / plan-status / index-rebuild / journal / lock-wait-report"
+        what: "the gateway: notes --append / topic-round / plan-status / index-rebuild / branch-topic / board-post / board-reply / journal / lock-wait-report"
     rules:
       - "State-layer files are NEVER written with Write/Edit tools — always via cat_write.py"
       - "topic-round validates first (R1-R6); rejected writes never land"
       - "Lock wait is journaled; check lock-wait-report if sessions feel slow"
       - "Parallel sessions: file-boundary split + gateway serialization = safe"
+      - "A branch topic file and a board message go through the same gateway (branch-topic / board-post / board-reply). The lock is local to one worktree, which is right: each file has one writer"
     references:
       - "RFC-CONCURRENCY-001 (workshop plans/) — design & rulings"
       - "AGENTS-GUIDE.md sec.1 discipline layer"
     history:
+      - "v1.1.0 (CAT v2.7.0, 2026-12-31): three operations for parallel sessions — branch-topic (a branch topic file: same validator plus the prefix rule R7), board-post and board-reply (one file per message on the shared board)"
       - "v1.0.0 (2026-09-08): gateway core (global flock, journal, topic-round via validator, notes/plan-status/index-rebuild)"
 
   - name: closing
@@ -1091,3 +1097,45 @@ operation_skills:
       - "SUBAGENT-DISPATCH.md (deep reference)"
     history:
       - "v1.0.0 (2026-09-08): header renderer + return checker + strikes ledger"
+
+  - name: parallel
+    title: Parallel Sessions (one worktree per session)
+    description: >-
+      Optional mode: split work across parallel sessions, each in its own
+      git worktree on its own branch topic file, coordinated through a
+      shared board that travels by merge — cat_parallel.py start / status /
+      merge / sync / board / close. A single session keeps working in the
+      main checkout and nothing changes for it.
+    triggers:
+      - "split work across parallel sessions"
+      - "open a branch / a worktree for another session"
+      - "work inside .cat/worktrees/ (a branch worktree)"
+      - "merge a branch into the base, or sync the base into a branch"
+      - "post or read a message on the board"
+      - "close a branch"
+    intro: >-
+      Parallel is an optional mode. The main session opens one branch per
+      parallel session with `cat_parallel.py start --name <name>`; each
+      branch gets a number (P2, P3) and its own directory
+      `ai_workspace/branches/<Pn>/` — a topic file in the main tree's
+      format, its notes and scratchpad, and a short `summary.md`. The
+      board (`ai_workspace/board/`) is shared: one file per message, and a
+      reply is a file that refs another. Everything is tracked, so it
+      moves by merge: a message reaches its readers after the writer's
+      `merge` and the reader's `sync` — it is not instant.
+    scripts:
+      - file: cat_parallel.py
+        what: "start / status / merge / sync / board post, reply, unread / close"
+    rules:
+      - "The gateway is the `cursor-agent-team-writes` skill's cat_write.py: branch-topic FILE --branch Pn, board-post, board-reply"
+      - "A branch writes only its own directory (branches/<Pn>/) and the board. The main topic tree and the registry are written by the main session; a branch asks for a main-line change on the board"
+      - "Inside a branch worktree, use the paths every skill already names (ai_workspace/notes/, scratchpad/<habit>/): they resolve to branches/<Pn>/. Write a branch topic file only through cat_write.py branch-topic; every topic ID carries the branch prefix"
+      - "Finish a step: git commit, then merge. Start the next one: sync. merge validates first and leaves the base where it was on uncommitted changes, a failed validation or a conflict"
+      - "close removes a worktree only when nothing is left in it: no uncommitted file, no unmerged commit, and a summary.md written"
+      - "Not supported: the git submodule form (start refuses it). Where the path redirect cannot be built, write memory under branches/<Pn>/ by path; merge still guards the shared zones"
+      - "SUBAGENT-DISPATCH.md's orchestrator-plus-sub-agents mode is unchanged: a sub-agent shares its orchestrator's worktree, a parallel session has its own"
+    references:
+      - "AGENTS-GUIDE.md sec.6 (parallel sessions)"
+      - "docs/DEPLOYMENT.md sec.8 (parallel sessions: what start does to a repository)"
+    history:
+      - "v1.0.0 (CAT v2.7.0, 2026-12-31): one worktree per session, branch topic files (validator rule R7), the shared board, tracked branch memory"

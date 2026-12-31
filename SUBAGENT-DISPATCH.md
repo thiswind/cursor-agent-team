@@ -78,6 +78,7 @@ Default to `crew` for scoped recon; reach for `discuss` only when the subtask in
 - **Split by file boundary**: no two parallel sub-agents may own write access to the same file. (Read overlap is fine.)
 - **Topic-tree write power stays with the orchestrator** during parallel runs; sub-agents get it read-only.
 - **Scratchpad staging**: sub-agent intermediate artifacts go to `ai_workspace/scratchpad/<subtask>/`; the orchestrator promotes them after acceptance. Sub-agents never write directly to `plans/` or the topic tree.
+- **This is one of two kinds of parallelism** (v2.7.0). Here sub-agents share the orchestrator's checkout, so the rules above are what keeps them apart. The other kind is independent sessions that each get a git worktree of their own (`cat_parallel.py start`, the `cursor-agent-team-parallel` skill, `AGENTS-GUIDE.md` §6): there isolation comes from the worktree, each session writes its own `ai_workspace/branches/<Pn>/`, and the shared board `ai_workspace/board/` carries messages between them by merge. The two coexist; a sub-agent dispatched from a branch session works inside that session's worktree and inherits its branch number.
 
 ## Evidence
 

@@ -1651,8 +1651,10 @@ class TestWorkspaceTemplatesSingleSource(unittest.TestCase):
             self.assertTrue((self.ROOT / "ai_workspace" / must).exists(), f"{must} missing from the tree")
         # Every config template that is neither live state nor install-time-only
         # must be on disk. Install-time-only = samples under gitignored zones
-        # (cards/**, notes/) that a fresh checkout does not carry.
-        INSTALL_TIME_ONLY = {"inspiration_capital/cards/example_card.md", "notes/example_note.md"}
+        # (cards/**) that a fresh checkout does not carry. notes/example_note.md
+        # left this set in v2.7.0: notes/ is agent memory and tracked, so the
+        # seed note is a tracked template like the others.
+        INSTALL_TIME_ONLY = {"inspiration_capital/cards/example_card.md"}
         expected = set(py) - self.LIVE - INSTALL_TIME_ONLY
         on_disk = {k for k in py if (self.ROOT / "ai_workspace" / k).exists()}
         self.assertEqual(expected - on_disk, set(), f"tracked templates missing from the tree: {sorted(expected - on_disk)}")

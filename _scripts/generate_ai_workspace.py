@@ -3,7 +3,8 @@
 Generate ai_workspace from config at install time.
 PLAN-AF-001: single config (JSON) at cursor-agent-team root; this script creates
 dirs and writes seed files. Symlinks at notes/ and inspiration_capital/cards are
-removed first if present.
+removed first if present — except the branch links a parallel-session worktree
+puts there (notes/ -> branches/<Pn>/notes), which v2.7.0 leaves alone.
 """
 
 import json
@@ -35,6 +36,11 @@ DEFAULT_DIRECTORIES = [
     "templates",
     "temp",
     "topic_archives",
+    # parallel sessions (v2.7.0): one directory per branch, the shared board,
+    # and the host's list of ignored-but-required files for a new worktree
+    "branches",
+    "board",
+    "parallel",
 ]
 
 
@@ -42,7 +48,7 @@ def _root_readme():
     """Root README; Protected list must match cleanup_ai_workspace.PROTECTED_FILES."""
     return """# AI Workspace
 
-Private workspace for AI agents. All paths are relative to `cursor-agent-team/ai_workspace/`.
+Agent memory, on disk and in git. All paths are relative to `cursor-agent-team/ai_workspace/`.
 
 ## Why This Workspace
 
@@ -54,6 +60,25 @@ This is a **dedicated agent workspace** — a core architectural principle of th
 
 The workspace functions as **cognitive artifacts** that extend the agent's effective reasoning capacity—enabling higher-quality output than direct generation alone.
 
+## Agent memory is committed (v2.7.0)
+
+`ai_workspace/` is a form of agent memory. The conversation log is long,
+unstructured, without emphasis and low in value; notes and drafts are the
+distilled, high-value part. So a session is expected to save what matters to
+disk here, and the repository carries it to the next session: notes, the
+whole `scratchpad/` (ledgers and drafts), `plans/`, the session records, the
+branch directories and the board are tracked by default. Only runtime
+artefacts stay out of git — `temp/` (lock, journal, response temp files),
+`*.bak`, `*.log`, caches — plus the user's scatter cards under
+`inspiration_capital/cards/`. The rules are in the nested `.gitignore`; each
+excluded zone can be switched back, see the comments there.
+
+Tracking makes files addable; it never commits them by itself. A session
+commits its memory with its work (`commit_workspace.py` takes explicit
+paths). Existing notes that were never tracked become addable after the
+upgrade; `cat_doctor.py` counts them and the host agent decides what to
+commit.
+
 ---
 
 ## Quick Reference (READ FIRST)
@@ -64,6 +89,8 @@ The workspace functions as **cognitive artifacts** that extend the agent's effec
 | Topic Tree | `discussion_topics.md` | Fixed |
 | Plans | `plans/` | `PLAN-[TopicID]-[Seq].md` |
 | Agent Requirements | `agent_requirements/` | `AGENT-REQUIREMENT-[TopicID]-[Seq].md` |
+| Branch topics (parallel sessions) | `branches/<Pn>/topic.md` | IDs carry the branch prefix: `P2`, `P2.1` |
+| Board message | `board/<id>-<slug>.md` | written by `cat_write.py board-post` |
 
 ---
 
@@ -74,6 +101,8 @@ The workspace functions as **cognitive artifacts** that extend the agent's effec
 - NEVER save plans outside `plans/`
 - NEVER modify `discussion_topics.md` without following validation flow
 - NEVER use paths outside `ai_workspace/` for temporary files
+- NEVER write a branch topic file or a board message by hand — `cat_write.py branch-topic` / `board-post` / `board-reply`
+- NEVER edit `branches/INDEX.md` by hand — `cat_parallel.py start` and `close` keep it
 
 ---
 
@@ -88,6 +117,10 @@ plans/README.md
 plans/INDEX.md
 crew/README.md
 prompt_engineer/README.md
+scratchpad/README.md
+branches/README.md
+branches/INDEX.md
+board/README.md
 ```
 
 ---
@@ -108,13 +141,17 @@ ai_workspace/
 ├── prompt_engineer/sessions/     # /prompt_engineer sessions
 ├── spec_translator/sessions/     # /spec_translator sessions
 ├── spec-kit-*.md                 # Spec-Kit documents
-└── scratchpad/                   # Temporary workspace
+├── branches/                     # Parallel sessions (one directory per branch)
+│   ├── INDEX.md                  # Branch registry (kept by cat_parallel.py)
+│   └── P2/                       # topic.md, notes/, scratchpad/, summary.md
+├── board/                        # Shared message board, one file per message
+├── parallel/include.txt          # Ignored files a new worktree must get
+└── scratchpad/                   # Working memory: ledgers and drafts (tracked)
     ├── notes/                    # Discussion notes
     ├── scripts/                  # Temporary scripts
     ├── analysis/                 # Analysis results
     ├── drafts/                   # Prose drafts
-    └── temp/                     # Other temporary files
-```
+    └── temp/                     # Other temporary files (not tracked)
 
 ---
 
@@ -436,10 +473,65 @@ Workspace for `/spec_translator` command. Path: `cursor-agent-team/ai_workspace/
 
 **Last Updated**: 2026-02-02
 """,
+            "parallel/README.md": """# Parallel Sessions
+
+Optional mode (v2.7.0): one git worktree per parallel session, opened by the
+main session with `python3 cursor-agent-team/_scripts/cat_parallel.py start
+--name <name>`. Each branch gets a number (`P2`) and its own directory
+`branches/<Pn>/` — topic file, notes, scratchpad, and a short `summary.md`
+for the sessions that come after. The shared message board is `board/`.
+
+`include.txt` is the host's own list, one path per line relative to the host
+root, of files that git ignores but a new worktree needs (a local `.env`
+file, for instance). `start` copies each into the worktree. It is empty by
+default. Install layers (`.claude/`, `.trae/`) are copied without being
+listed.
+
+Read-only in here: `branches/INDEX.md` is kept by `cat_parallel.py`.
+
+**Last Updated**: 2026-12-31
+""",
+            "branches/README.md": """# Branches
+
+One directory per parallel session, named by branch number. `cat_parallel.py
+start` allocates the number and commits the registry `INDEX.md`; nothing else
+writes the registry.
+
+| In `branches/<Pn>/` | What it is | Written by |
+|------|------|------|
+| `topic.md` | The branch's topic tree: same format and validator as `discussion_topics.md`; every ID carries the prefix — `P2`, `P2.1` | `cat_write.py branch-topic FILE --branch Pn` |
+| `notes/`, `scratchpad/` | The branch's memory, tracked and carried by merge | the session, through the ordinary paths |
+| `summary.md` | A few lines for the sessions that come after; `close` asks for it | the session |
+
+Inside the branch's worktree the ordinary `ai_workspace/notes/` and
+`ai_workspace/scratchpad/<habit>/` are links into this directory, so the path
+every skill names already lands here. The main topic tree is written by the
+main session only; a branch asks for a main-line change on the board.
+
+**Last Updated**: 2026-12-31
+""",
+            "board/README.md": """# Board
+
+The shared message board of parallel sessions. Tracked: one file per message,
+so a message reaches its readers by merge and sync — it is not instant.
+
+| Rule | |
+|------|------|
+| One message, one file | `board/<YYYYMMDD-HHMMSS>-<from>-<nnn>-<slug>.md`; the name never collides, so nothing conflicts |
+| Header | `id`, `from`, `to` (a branch number, `main` or `all`), `time`, `subject`, `refs`; then a blank line and the body |
+| A reply | Another file whose `refs` names the message it answers |
+| How to write | `cat_parallel.py board post` / `board reply` (both go through `cat_write.py`); never by hand |
+| How to read | `cat_parallel.py board unread`; every `merge`, `sync`, `status` and cold start prints what is new |
+
+**Last Updated**: 2026-12-31
+""",
             "scratchpad/README.md": """# Scratchpad
 
-Working archives under `cursor-agent-team/ai_workspace/scratchpad/`. Gitignored
-by the v0.24 whitelist policy — these are process records, not shared state.
+Working archives under `cursor-agent-team/ai_workspace/scratchpad/`. Since
+v2.7.0 the scratchpad is agent memory and is tracked by git — ledgers,
+drafts and session notes travel with the repository. Only `scratchpad/temp/`
+(response temp files) is left out. In a parallel-session worktree these
+directories are links into `branches/<Pn>/scratchpad/`.
 
 ## Six-habit archives (machine-checked)
 
@@ -484,10 +576,16 @@ def load_config(config_path):
 
 
 def remove_symlinks_if_any(ai_workspace_root):
-    """Remove symlinks at notes and inspiration_capital/cards if they are symlinks."""
+    """Remove symlinks at notes and inspiration_capital/cards if they are symlinks.
+
+    Kept: a link that points into branches/ — that is the redirect a
+    parallel-session worktree puts at notes/ (cat_parallel.py, v2.7.0); it
+    is recreated there on the next run even if removed."""
     for subpath in ["notes", "inspiration_capital/cards"]:
         p = Path(ai_workspace_root) / subpath
-        if p.exists() and p.is_symlink():
+        if p.is_symlink():
+            if "branches" in Path(os.readlink(p)).parts:
+                continue
             p.unlink()
 
 

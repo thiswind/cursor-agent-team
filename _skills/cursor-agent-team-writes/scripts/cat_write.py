@@ -19,6 +19,10 @@ Operations (whitelist — unregistered targets are REJECTED):
                               (validates via validate_topic_tree first)
   plan-status      PLAN-ID ST  set/clear plan checkboxes by marker id
   index-rebuild                rebuild plans/INDEX.md from plan files
+  branch-topic     FILE        replace a branch topic file (parallel sessions,
+                                v2.7.0) — same validator plus R7
+  board-post       --to --subject [--body-file]   post a board message
+  board-reply      ID [--body-file]               reply to a board message
 
 Usage:
   python cat_write.py notes --append project-x.md "message"
@@ -27,6 +31,9 @@ Usage:
   python cat_write.py index-rebuild
   python cat_write.py journal --tail 5
   python cat_write.py lock-wait-report
+  python cat_write.py branch-topic /tmp/branch_round.md --branch P2
+  python cat_write.py board-post --to all --subject "接口定稿" --body-file body.md
+  python cat_write.py board-reply 20261231-143005-P2-001 --body-file reply.md
 
 Exit codes: 0 ok, 1 rejected/failed, 2 usage error, 3 lock timeout.
 """
@@ -37,6 +44,7 @@ import hashlib
 import json
 import os
 import re
+import subprocess
 import sys
 import time
 from datetime import datetime
@@ -226,6 +234,262 @@ def op_topic_round(args) -> dict:
 
 
 # ---------------------------------------------------------------------------
+# Operation: branch-topic (parallel sessions, v2.7.0)
+# ---------------------------------------------------------------------------
+
+BRANCH_RE = re.compile(r"^P[1-9][0-9]*$")
+
+
+def _branch_topic_path(branch: str) -> Path:
+    """branches/<branch>/topic.md; the branch directory must already exist
+    (cat_parallel.py start creates and commits it)."""
+    if not BRANCH_RE.match(branch or ""):
+        raise ValueError(f"branch must be a branch number such as P2 (got {branch!r})")
+    bdir = WORKSPACE / "branches" / branch
+    if not bdir.is_dir():
+        raise ValueError(f"branch {branch} is not registered: no {bdir} — "
+                         "open the branch first: cat_parallel.py start --name ...")
+    return bdir / "topic.md"
+
+
+def op_branch_topic(args) -> dict:
+    src = Path(args.file)
+    if not src.is_file():
+        return {"ok": False, "errors": [f"input file not found: {args.file}"]}
+
+    try:
+        import validate_topic_tree as vtt
+    except Exception as e:  # pragma: no cover
+        return {"ok": False, "errors": [f"validator import failed: {e}"]}
+
+    try:
+        target = _branch_topic_path(args.branch)
+    except ValueError as e:
+        return {"ok": False, "errors": [str(e)]}
+
+    new_content = src.read_text(encoding="utf-8")
+
+    with gateway(args.wait) as waited:
+        try:
+            result = vtt.update_topic_tree(
+                new_content, dry_run=False, force=args.force,
+                strict=getattr(args, "strict", False),
+                target=str(target), branch=args.branch)
+        except Exception as e:
+            journal_append({"op": "branch-topic", "outcome": "crash",
+                            "error": str(e), "wait_s": round(waited, 3)})
+            return {"ok": False, "errors": [
+                f"validator crashed (write rejected): {e}"]}
+
+        journal_append({
+            "op": "branch-topic", "branch": args.branch,
+            "outcome": "ok" if result.get("success") else "rejected",
+            "wait_s": round(waited, 3),
+            "md5_after": _md5(new_content) if result.get("success") else None,
+            "errors": result.get("errors", [])[:3],
+        })
+    return result
+
+
+# ---------------------------------------------------------------------------
+# Operation: board (shared message board, one file per message)
+# ---------------------------------------------------------------------------
+# A board message is ai_workspace/board/<id>-<slug>.md, where
+# <id> = <YYYYMMDD-HHMMSS>-<from>-<seq>. The file starts with a header
+# block of `key: value` lines and a blank line; the body is free text.
+# The name carries time, writer and sequence, so two sessions never
+# write the same file — which is what lets the board travel by merge.
+
+BOARD_KEYS = ("id", "from", "to", "time", "subject", "refs")
+BOARD_FILE_RE = re.compile(
+    r"^(\d{8}-\d{6})-(main|P[1-9][0-9]*)-(\d{3})(?:-[A-Za-z0-9_-]+)?\.md$")
+BOARD_TIME_RE = re.compile(r"^\d{8}-\d{6}$")
+
+
+def parse_board_message(text: str) -> dict:
+    """Split a board message into its header dict and body. Missing keys
+    are absent; nothing is validated here."""
+    header, body = {}, []
+    in_header = True
+    for line in text.splitlines():
+        if in_header:
+            if not line.strip():
+                in_header = False
+                continue
+            m = re.match(r"^([a-z]+):\s?(.*)$", line)
+            if m and m.group(1) not in header:
+                header[m.group(1)] = m.group(2).strip()
+                continue
+            in_header = False
+        body.append(line)
+    return {"header": header, "body": "\n".join(body).strip("\n")}
+
+
+def board_slug(subject: str) -> str:
+    """File-name slug from the subject: ASCII letters and digits only, at
+    most 24 characters; `msg` when the subject has none (Chinese subjects)."""
+    words = re.findall(r"[A-Za-z0-9]+", subject or "")
+    slug = "-".join(words).lower()[:24].strip("-")
+    return slug or "msg"
+
+
+def validate_board_message(text: str, filename: str) -> list:
+    """Format rules for one board file. Returns the error list (empty = ok)."""
+    errors = []
+    msg = parse_board_message(text)
+    h = msg["header"]
+    m = BOARD_FILE_RE.match(filename)
+    if not m:
+        return [f"board file name must be <YYYYMMDD-HHMMSS>-<from>-<nnn>[-<slug>].md (got {filename})"]
+    expected_id = f"{m.group(1)}-{m.group(2)}-{m.group(3)}"
+    for key in BOARD_KEYS:
+        if key not in h:
+            errors.append(f"board message {filename}: header key '{key}' missing")
+    if errors:
+        return errors
+    if h["id"] != expected_id:
+        errors.append(f"board message {filename}: id {h['id']!r} does not match its file name ({expected_id})")
+    if h["from"] != m.group(2):
+        errors.append(f"board message {filename}: from {h['from']!r} does not match its file name ({m.group(2)})")
+    if h["to"] not in ("all", "main") and not BRANCH_RE.match(h["to"]):
+        errors.append(f"board message {filename}: to must be a branch number (P2) or all/main (got {h['to']!r})")
+    try:
+        datetime.strptime(h["time"], "%Y-%m-%dT%H:%M:%S")
+    except ValueError:
+        errors.append(f"board message {filename}: time must be YYYY-MM-DDTHH:MM:SS (got {h['time']!r})")
+    if not h["subject"]:
+        errors.append(f"board message {filename}: subject is empty")
+    if not msg["body"]:
+        errors.append(f"board message {filename}: body is empty")
+    return errors
+
+
+def list_board(ws: Path = None) -> list:
+    """Every board message in this checkout, oldest first. Malformed files
+    are listed with `errors` so callers can report them."""
+    ws = ws or WORKSPACE
+    board = ws / "board"
+    out = []
+    if not board.is_dir():
+        return out
+    for p in sorted(board.glob("*.md")):
+        if not BOARD_FILE_RE.match(p.name):            # README.md and other non-messages
+            continue
+        text = p.read_text(encoding="utf-8", errors="replace")
+        msg = parse_board_message(text)
+        h = msg["header"]
+        out.append({"file": p.name, "id": h.get("id", p.stem), "from": h.get("from", "?"),
+                    "to": h.get("to", "?"), "time": h.get("time", ""), "subject": h.get("subject", ""),
+                    "refs": [r.strip() for r in h.get("refs", "").split(",") if r.strip()],
+                    "body": msg["body"], "errors": validate_board_message(text, p.name)})
+    out.sort(key=lambda m: (m["id"] or "", ))
+    return out
+
+
+def find_board_message(message_id: str, ws: Path = None):
+    """The board message with this id, by header id (the slug is not part
+    of the id). None when no message carries it."""
+    for m in list_board(ws):
+        if m["id"] == message_id:
+            return m
+    return None
+
+
+def _current_branch_id() -> str:
+    """Who is writing: `main`, or the branch number when this checkout is a
+    branch worktree on cat/<Pn>-<name>."""
+    try:
+        r = subprocess.run(["git", "rev-parse", "--abbrev-ref", "HEAD"],
+                           cwd=str(WORKSPACE.parent), capture_output=True,
+                           text=True, timeout=10)
+        m = re.match(r"^cat/(P[1-9][0-9]*)-", r.stdout.strip())
+        return m.group(1) if m else "main"
+    except Exception:
+        return "main"
+
+
+def _read_body(args) -> str:
+    """Message body from --body-file (or `-` for stdin); empty when absent."""
+    f = getattr(args, "body_file", None)
+    if not f:
+        return ""
+    if f == "-":
+        return sys.stdin.read().strip("\n")
+    path = Path(f)
+    if not path.is_file():
+        raise FileNotFoundError(f"body file not found: {f}")
+    return path.read_text(encoding="utf-8").strip("\n")
+
+
+def _render_board_message(mid, sender, to, when, subject, refs, body) -> str:
+    lines = [f"id: {mid}", f"from: {sender}", f"to: {to}", f"time: {when}",
+             f"subject: {subject}", "refs: " + (", ".join(refs) if refs else ""), ""]
+    return "\n".join(lines) + body + "\n"
+
+
+def _write_board_message(args, sender, to, subject, refs) -> dict:
+    """Land one board file inside the gateway lock. The sequence number is
+    allocated under the lock, so two writers in one checkout never take
+    the same name."""
+    try:
+        body = _read_body(args)
+    except FileNotFoundError as e:
+        return {"ok": False, "errors": [str(e)]}
+    if not subject or not subject.strip():
+        return {"ok": False, "errors": ["--subject must be non-empty"]}
+    subject = " ".join(subject.split())
+    if "\n" in subject:
+        return {"ok": False, "errors": ["--subject must be a single line"]}
+    if not body:
+        return {"ok": False, "errors": ["the message body is empty: pass --body-file (or `-` for stdin)"]}
+    if to not in ("all", "main") and not BRANCH_RE.match(to or ""):
+        return {"ok": False, "errors": [f"--to must be a branch number (P2), main or all (got {to!r})"]}
+    subject = subject.replace("\\", "")
+
+    board = WORKSPACE / "board"
+    with gateway(args.wait) as waited:
+        board.mkdir(parents=True, exist_ok=True)
+        now = datetime.now()
+        stamp = now.strftime("%Y%m%d-%H%M%S")
+        seq = 1
+        while any(board.glob(f"{stamp}-{sender}-{seq:03d}-*.md")) or \
+                (board / f"{stamp}-{sender}-{seq:03d}.md").exists():
+            seq += 1
+        mid = f"{stamp}-{sender}-{seq:03d}"
+        content = _render_board_message(mid, sender, to, now.isoformat(timespec="seconds"),
+                                        subject, refs, body)
+        name = f"{mid}-{board_slug(subject)}.md"
+        errors = validate_board_message(content, name)
+        if errors:
+            return {"ok": False, "errors": errors}
+        atomic_replace(board / name, content)
+        journal_append({"op": "board-post", "target": f"board/{name}",
+                        "wait_s": round(waited, 3), "md5_after": _md5(content)})
+    return {"ok": True, "message": f"posted board/{name}", "id": mid,
+            "file": f"board/{name}", "body": body}
+
+
+def op_board_post(args) -> dict:
+    to = (args.to or "").strip()
+    return _write_board_message(args, _current_branch_id(), to, args.subject, [])
+
+
+def op_board_reply(args) -> dict:
+    try:
+        body = _read_body(args)
+    except FileNotFoundError as e:
+        return {"ok": False, "errors": [str(e)]}
+    orig = find_board_message(args.id)
+    if orig is None:
+        return {"ok": False, "errors": [
+            f"board message not found: {args.id}",
+            "hint: cat_parallel.py board unread --all lists every message id"]}
+    to = args.to or orig["from"]
+    subject = args.subject or f"Re: {orig['subject']}".replace("\\", "")
+    return _write_board_message(args, _current_branch_id(), to, subject, [orig["id"]])
+
+
+# ---------------------------------------------------------------------------
 # Operation: plan-status
 # ---------------------------------------------------------------------------
 
@@ -398,6 +662,24 @@ def main() -> int:
 
     sub.add_parser("index-rebuild", help="rebuild plans/INDEX.md")
 
+    sp = sub.add_parser("branch-topic", help="replace a branch topic file (validated, R1-R7)")
+    sp.add_argument("file", metavar="FILE")
+    sp.add_argument("--branch", required=True, metavar="Pn",
+                    help="the branch number (P2)")
+    sp.add_argument("--force", action="store_true")
+    sp.add_argument("--strict", action="store_true")
+
+    sp = sub.add_parser("board-post", help="post a message to the shared board")
+    sp.add_argument("--to", required=True, metavar="Pn|main|all")
+    sp.add_argument("--subject", required=True)
+    sp.add_argument("--body-file", metavar="FILE", help="message body (`-` for stdin)")
+
+    sp = sub.add_parser("board-reply", help="reply to a board message")
+    sp.add_argument("id", metavar="ID", help="id of the message replied to")
+    sp.add_argument("--to", help="default: the writer of the message replied to")
+    sp.add_argument("--subject", help="default: Re: <original subject>")
+    sp.add_argument("--body-file", metavar="FILE", help="message body (`-` for stdin)")
+
     sp = sub.add_parser("journal", help="read the write journal")
     sp.add_argument("--tail", type=int, default=10)
 
@@ -414,6 +696,12 @@ def main() -> int:
             result = op_plan_status(args)
         elif args.op == "index-rebuild":
             result = op_index_rebuild(args)
+        elif args.op == "branch-topic":
+            result = op_branch_topic(args)
+        elif args.op == "board-post":
+            result = op_board_post(args)
+        elif args.op == "board-reply":
+            result = op_board_reply(args)
         elif args.op == "journal":
             result = op_journal(args)
         elif args.op == "lock-wait-report":
