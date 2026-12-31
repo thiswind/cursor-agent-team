@@ -70,16 +70,17 @@ python3 cursor-agent-team/_scripts/cat_parallel.py close                  # 工�
 ### Added — 智能体记忆（`ai_workspace/memory/`）
 
 - **一条记忆一个文件**：`memory/rulings/`（裁定）、`memory/decisions/`（决定）、`memory/facts/`（事实）、`memory/lessons/`（教训），各带一份说明。文件名 `<YYYYMMDD-HHMMSS>-<短标题>.md`，编号 `M-<时间戳>`：时间戳就是编号，不需要分配器，两个会话不会撞号；文件名写出后不改，标题在文件头里改。文件头字段：必填 `id type title date status sources`，选填 `topic stale_after supersedes superseded_by reviewed`。正文第一行就是这条记忆本身。
-- **`_scripts/cat_memory.py`**（只用标准库）：`new` 建一条并打印编号；`show` 打印一条；`find` 在编号、标题、正文里找；`supersede` 写新的一条，并把旧的一条标为已取代、填上 `superseded_by`；`promote` 把一份草稿或笔记提炼成记忆，先建好骨架、来源指向原文件，再由会话用自己的话写正文；`index` 重建索引；`audit` 报五种情形——过了 `stale_after` 的、取代关系不成对的、`topic` 指向不存在话题的、标题重复的、索引超上限的。设计表里的拒绝条件全部成立：必填字段缺、没有来源、同号文件已存在、编号不存在、旧的一条已是 `superseded`、原文件不存在。
-- **所有写入经写入门**：`cat_write.py` 新增 `memory` 操作（标准输入一份 JSON 事务：独占创建加带校验的替换，先全量检查、有一项不过就一条不落，持锁落地、记日志）。`cat_memory.py` 自己不写任何状态文件。三份 `cat_write.py` 同步。
-- **索引是缓存，不入库**：由文件头扫出来，写到被忽略的 `ai_workspace/temp/memory-index/`。`INDEX.md` 列出全部现行记忆，一条一行，按类型再按日期排，**上限 200 行**，放不下的条数写在最后一行、由 `audit` 报警；`INDEX-<话题号>.md` 是话题子索引，用到才读。已被取代的不进索引。每次写入之后自动重建。
+- **`_scripts/cat_memory.py`**（只用标准库）：`new` 建一条并打印编号；`show` 打印一条；`find` 在编号、标题、正文里找；`supersede` 写新的一条，并把旧的一条标为已取代、填上 `superseded_by`；`promote` 把一份草稿或笔记提炼成记忆，先建好骨架、来源指向原文件，再由会话用自己的话写正文；`index` 重建索引；`audit` 报八类——过了 `stale_after` 的、取代关系不成对的、`topic` 指向不存在话题的、标题重复的、一个编号落在两个文件上的、索引超上限的、盘上索引过期的、文件头读不出或必填字段缺的。设计表里的拒绝条件全部成立：必填字段缺、没有来源、同号文件已存在、编号不存在、旧的一条已是 `superseded`、原文件不存在。
+- **所有写入经写入门**：`cat_write.py` 新增 `memory` 操作（标准输入一份 JSON 事务：独占创建加带校验的替换，先全量检查、有一项不过就一条不落，持锁落地、记日志）。记忆文件和它对应的索引文件在同一次事务里落地，要么都写、要么都不写；落地途中失败则把本次写下的文件撤回。`cat_memory.py` 自己不写任何状态文件。三份 `cat_write.py` 同步。
+- **索引是缓存，不入库**：由文件头扫出来，写到被忽略的 `ai_workspace/temp/memory-index/`。`INDEX.md` 按类型再按日期排，**上限 200 行**：没超时列出全部现行记忆，一条一行；超了不丢任何一条，根索引按类轮流保留最新的若干条，每个类写明还有几条、在哪个类文件里（`INDEX-rulings.md` 等，同一次生成，不设上限，含该类全部条目），`audit` 报超限。页头写明读不出的记忆有几条。`INDEX-<话题号>.md` 是话题子索引，用到才读。已被取代的不进索引。写入时与记忆文件同一次事务重建。
 - **取代而不删除**：没有命令删除记忆；`cleanup_ai_workspace.py` 把 `memory/` 整个目录列为受保护，不带 `--force` 不删。取代时旧文件只改 `status` 一行、加 `superseded_by` 一行，其余逐字节不动，冲突面就这两行。
-- **收尾协议第 4 步，记忆关口**：问这一轮有没有值得记的，裁定优先，其次决定、教训、事实。`--memory <编号>`（可多次）或 `--memory-skipped "理由"`，两个答案都写进收尾记录（`notes/closing-log.md`，经写入门）。编号不是现行记忆也拒绝。本轮当场写下的记忆文件（不在 `--memory` 里的）由提交步一并提交。原六步顺延为七步。
+- **收尾协议第 4 步，记忆关口**：问这一轮有没有值得记的，裁定优先，其次决定、教训、事实。`--memory <编号>`（可多次）或 `--memory-skipped "理由"`，两个答案都写进收尾记录（`notes/closing-log.md`，经写入门）。关口在任何一步落盘之前判定：两个都不给，协议不启动，什么都没写，补上答案重跑不会写出第二条笔记；重跑时已写过的行不重复写。编号不是现行记忆、或一个编号对应两个文件，也拒绝。本轮当场写下的记忆文件（不在 `--memory` 里的）由提交步一并提交。原六步顺延为七步。
 - **冷启动顺序**：主路由 skill §2 多一步（排在并行会话那两步之后，为第 8 步）——重建并读根索引，有当前话题再读子索引；§7 加一小节指向 `AGENTS-GUIDE.md` §6 与 memory 技能。
 - **体检**：`cat_doctor.py` 输出末尾加一行「记忆共几条、其中几条已过期待核对」，只计数，不影响判定；`--json` 多一个 `memory` 键。五项体检不变。
 - **技能与安装层**：`commands.yaml` 新增操作技能 `memory`（六条原则、什么时候记、命令），生成 `_skills/cursor-agent-team-memory/`；Trae CN（`.trae/skills/`，19 个技能）与 Claude Code（`.claude/skills/`，15 个）两个受支持宿主的安装器都装它。WorkBuddy 产物照常由 `build_workbuddy.py` 生成。
 - **脚手架**：`ai_workspace_config.json` 多出 `memory/` 及四个子目录、五份 README；`ai_workspace/README.md` 多一节「Memory」。
 - **指南**：`AGENTS-GUIDE.md` 新增 §6「Agent memory」：六条原则、什么时候记、七个命令、索引是缓存、明确不做的。
+- **评审后订正**（合并前）：`promote` 填正文按来源、类型、标题三者定位骨架，多于一条候选就拒绝；冲突标记只查文件头，正文里引用 diff 的记忆不再被当成冲突文件；一个编号落在两个文件上时 `show`、`supersede`、`--memory` 点名两个文件并拒绝；`--slug` 限 64 字符并给出报错；文件名保留标题里的汉字。
 
 ### Changed
 

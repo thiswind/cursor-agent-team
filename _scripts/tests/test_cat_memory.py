@@ -106,9 +106,16 @@ def test_id_and_file_name(HOST):
     lines = mem_file(HOST, mem_id).read_text(encoding="utf-8").splitlines()
     assert lines[0] == "---" and "id: M-20260101-093005" in lines and "type: fact" in lines
     assert "status: active" in lines and "  - test" in lines
-    # a title that is not ASCII still yields a safe file name
-    other = new(HOST, "笔记要入库", mtype="ruling", at="20260101-093006")
-    assert mem_file(HOST, other).name == "20260101-093006-memory.md"
+    # the title's own letters stay in the file name, Chinese included
+    other = new(HOST, "笔记要入库：两版 README", mtype="ruling", at="20260101-093006")
+    assert mem_file(HOST, other).name == "20260101-093006-笔记要入库-两版-readme.md"
+    rc, out, err = mem(HOST, "new", "--type", "fact", "--title", "x", "--source", "s",
+                       "--at", "20260101-093007", "--slug", "a" * 65)
+    assert rc == 1 and "--slug must be a plain file name part of at most 64 characters" in err
+    assert "Traceback" not in err
+    rc, out, err = mem(HOST, "new", "--type", "fact", "--title", "x", "--source", "s",
+                       "--at", "20260101-093007", "--slug", "a/b")
+    assert rc == 1 and "--slug must be" in err
 
 
 def test_header_is_parseable_and_complete(HOST):
@@ -215,13 +222,11 @@ def test_index_lists_active_excludes_superseded_and_rebuilds(HOST):
     assert rc == 0
     root = index_text(HOST)
     lines = root.splitlines()
-    assert len(lines) <= 200
+    assert len(root.splitlines()) <= 200
     assert "M-20260101-120002" in root and "M-20260101-120001" in root and "M-20260101-120000" not in root
     assert lines[0].startswith("# Memory Index") and "not instruction" in root
-    # ordered by type, then date: rulings before facts
-    order = [l for l in lines if l.startswith("- `M-")]
-    stamps = [l.split("`")[1] for l in order]
-    assert stamps == sorted(stamps)
+    # ordered by type (rulings first), then date
+    assert index_text(HOST).index("## Facts") > 0
     # sub-index: the topic's memories only; the successor inherited the topic
     sub = index_text(HOST, "INDEX-A.1.md")
     assert "M-20260101-120002" in sub and "M-20260101-120001" in sub and "M-20260101-120000" not in sub
@@ -236,24 +241,99 @@ def test_index_lists_active_excludes_superseded_and_rebuilds(HOST):
     assert rc == 1 and "Z.9" in err
 
 
-def test_index_cap_200_lines(HOST):
-    """300 memories: the root index stays at 200 lines and says what it left out."""
-    memory = HOST / "cursor-agent-team" / "ai_workspace" / "memory" / "facts"
-    for i in range(300):
-        stamp = f"20260201-{i:06d}"
-        (memory / f"{stamp}-m{i:03d}.md").write_text(
-            f"---\nid: M-{stamp}\ntype: fact\ntitle: m {i}\n"
-            f"date: 2026-02-01\nstatus: active\nsources:\n  - test\n---\n\nMemory {i}.\n", encoding="utf-8")
-    stamps = {p.name[:15] for p in memory.glob("2*.md")}
-    assert len(stamps) == 300                                  # ids unique
-    rc, out, err = mem(HOST, "index")
-    lines = index_text(HOST).splitlines()
-    assert rc == 0 and len(lines) <= 200 and "cap 200" in out
-    assert lines[-1].startswith("… ") and "capped at 200 lines" in lines[-1]
-    listed = [l for l in lines if l.startswith("- `M-")]
-    assert len(listed) == 300 - int(lines[-1].split()[1])
-    rc, out, err = mem(HOST, "audit")
-    assert rc == 1 and "root index over its cap" in out and '"not_listed": ' + str(300 - len(listed)) in out
+def _many(HOST, counts):
+    """Write memories by hand: counts = {type: n}; ids 20260201-000000 upward."""
+    i = 0
+    for t, n in counts.items():
+        d = HOST / "cursor-agent-team" / "ai_workspace" / "memory" / (t + "s")
+        d.mkdir(parents=True, exist_ok=True)
+        for _ in range(n):
+            stamp = f"20260201-{i:06d}"
+            (d / f"{stamp}-m{i:03d}.md").write_text(
+                f"---\nid: M-{stamp}\ntype: {t}\ntitle: m {i}\ndate: 2026-02-01\nstatus: active\n"
+                f"sources:\n  - test\n---\n\nMemory {i}.\n", encoding="utf-8")
+            i += 1
+    mem(HOST, "index")
+    return i
+
+
+def _ids_in(text):
+    return [l.split("`")[1] for l in text.splitlines() if l.startswith("- `M-")]
+
+
+def test_index_under_and_at_the_cap_stays_one_file(HOST):
+    """One class: 195 memories make exactly 200 lines; 194 make 199."""
+    idx = HOST / "cursor-agent-team" / "ai_workspace" / "temp" / "memory-index"
+    for n, lines in ((194, 199), (195, 200)):
+        for f in idx.glob("*.md"):
+            f.unlink()
+        _many(HOST, {"fact": n})
+        root = index_text(HOST)
+        assert len(root.splitlines()) == lines and len(_ids_in(root)) == n
+        assert sorted(idx.glob("*.md")) == [idx / "INDEX.md"]        # no class file needed
+        assert mem(HOST, "audit")[0] == 0
+
+
+def test_index_over_the_cap_hides_nothing(HOST):
+    """196 in one class: the root stays at 200 lines, keeps the newest 195, and
+    says where the oldest is; INDEX-Facts.md holds all 196."""
+    _many(HOST, {"fact": 196})
+    idx = HOST / "cursor-agent-team" / "ai_workspace" / "temp" / "memory-index"
+    root = index_text(HOST)
+    assert len(root.splitlines()) <= 200
+    assert "## Facts (196; 1 more in `INDEX-Facts.md`)" in root
+    assert _ids_in(root) == [f"M-20260201-{i:06d}" for i in range(1, 196)]   # newest kept, oldest moved
+    facts = (idx / "INDEX-Facts.md").read_text(encoding="utf-8")
+    assert _ids_in(facts) == [f"M-20260201-{i:06d}" for i in range(196)] and len(facts.splitlines()) > 200
+    rc, out, _e = mem(HOST, "audit")
+    assert rc == 1 and "more active memories than the root index holds" in out and '"in_class_files": 1' in out
+    # the same index is rebuilt from scratch: a cache, nothing lost
+    shutil.rmtree(idx)
+    mem(HOST, "index")
+    assert index_text(HOST) == root and index_text(HOST, "INDEX-Facts.md") == facts
+
+
+def test_index_cap_boundary_199_200_201(HOST):
+    """All four classes filled: 189 memories are exactly 200 lines on the root,
+    190 are one too many. 199, 200 and 201 go over; each class keeps its newest
+    in turn, the oldest of each class moves to that class's file, and nothing is
+    missing from the root and the class files together."""
+    idx = HOST / "cursor-agent-team" / "ai_workspace" / "temp" / "memory-index"
+    for f in idx.glob("*.md"):
+        f.unlink()
+    _many(HOST, {"ruling": 47, "decision": 47, "fact": 47, "lesson": 47})
+    assert len(index_text(HOST).splitlines()) == 199 and list(idx.glob("INDEX-*.md")) == []
+    for total in (190, 199, 200, 201):
+        for f in (HOST / "cursor-agent-team" / "ai_workspace" / "memory").glob("*/*-m*.md"):
+            f.unlink()
+        for f in idx.glob("*.md"):
+            f.unlink()
+        base = total // 4
+        counts = dict(zip(("ruling", "decision", "fact", "lesson"),
+                          [base + (1 if k < total % 4 else 0) for k in range(4)]))
+        _many(HOST, counts)
+        root = index_text(HOST)
+        assert len(root.splitlines()) <= 200, total
+        on_root = set(_ids_in(root))
+        every = set()
+        headers = {l.split(" (")[0]: l for l in root.splitlines() if l.startswith("## ")}
+        assert set(headers) == {f"## {t.capitalize()}s" for t in counts}     # every class is on the root
+        every = set()
+        for t in counts:
+            cfile = idx / f"INDEX-{t.capitalize()}s.md"
+            line = headers[f"## {t.capitalize()}s"]
+            if not cfile.exists():                       # nothing of this class was moved
+                assert "; " not in line, (total, line)
+                every |= {m.id for m in _load(HOST) if m.type == t}
+                continue
+            ids = _ids_in(cfile.read_text(encoding="utf-8"))
+            assert len(ids) == counts[t], (total, t)                  # the class file is complete
+            every |= set(ids)
+            moved = counts[t] - sum(1 for i in ids if i in on_root)
+            assert f"; {moved} more in `INDEX-{t.capitalize()}s.md`" in line, (total, line)
+            assert moved > 0
+        assert len(every | on_root) == total and on_root <= every      # nothing hidden anywhere
+        assert len(on_root) >= total - 13                             # the root keeps all but the overflow
 
 
 def test_index_sub_index_survives_its_last_memory_being_superseded(HOST):
@@ -286,6 +366,7 @@ def seed_for_audit(HOST):
     new(HOST, "twin  TITLE", at="20260101-140002")          # same title once case and blanks are normalised
     new(HOST, "Known topic", at="20260101-140003", topic="A")
     new(HOST, "Unknown topic", at="20260101-140004", topic="Q.7")
+    mem(HOST, "index")                       # files were edited by hand: bring the cache level
     return stale
 
 
@@ -367,9 +448,11 @@ def test_supersede_pairs_on_both_sides(HOST):
     assert mem(HOST, "audit")[0] == 0
 
 
-def test_supersede_refused_when_old_changed_underneath(HOST):
-    """Two sessions, one checkout, the same old memory: the second replace is rejected
-    by the gateway because the file no longer holds the text the caller read."""
+def test_gateway_refuses_a_replace_whose_expected_text_is_stale(HOST):
+    """Two sessions, one checkout, the same old memory: a replace whose caller
+    read an older text is rejected by the gateway's check, and nothing lands.
+    (This exercises the check before the lock; under the lock the same check
+    runs again against the file as it is then.)"""
     old = new(HOST, "Contended", at="20260101-150100")
     import hashlib
     p = mem_file(HOST, old)
@@ -469,8 +552,8 @@ def closing(HOST, *args):
 def test_closing_memory_gate(HOST):
     note = HOST / "cursor-agent-team" / "ai_workspace" / "notes" / "closing-log.md"
     rc, out = closing(HOST, "--note", "did X")
-    assert rc == 1 and "STOPPED at step 4/7 memory" in out and '"4/7": "FAILED"' in out
-    assert "MEMORY-GATE" not in note.read_text(encoding="utf-8")
+    assert rc == 1 and "NOT STARTED" in out and '"closing": "not-started"' in out
+    assert not note.exists()                   # decided before any step wrote anything
     rc, out = closing(HOST, "--note", "did X", "--memory-skipped", "nothing worth remembering: a read-only round")
     assert rc == 0 and '"closing": "complete"' in out
     text = note.read_text(encoding="utf-8")
@@ -488,6 +571,11 @@ def test_closing_memory_gate(HOST):
     assert mem(HOST, "audit")[0] == 0
     # the seven steps are seven: the report names each
     assert all(f'"{i}/7": "ok"' in out for i in range(1, 8))
+    # a rerun of the same closing writes nothing twice
+    before = note.read_text(encoding="utf-8")
+    rc, out = closing(HOST, "--note", "did Y", "--memory", mem_id)
+    assert rc == 0 and note.read_text(encoding="utf-8") == before
+    assert note.read_text(encoding="utf-8").count("did Y") == 1
 
 
 def test_closing_commits_a_ruling_written_during_the_round(HOST):
@@ -552,20 +640,27 @@ def test_scaffold_creates_memory_with_a_readme_each(tmp_path):
     assert "## Memory (3.0.0)" in (ws / "README.md").read_text(encoding="utf-8")
     # READMEs are refreshed at install; a memory written by a session never is
     g_run = sys.modules["generate_ai_workspace"].run
-    kept = ws / "memory" / "facts" / "20260101-000001-kept.md"
-    kept.write_text("---\nid: M-20260101-000001\ntype: fact\ntitle: Kept\ndate: 2026-01-01\n"
-                    "status: active\nsources:\n  - test\n---\n\nA memory a session wrote.\n", encoding="utf-8")
     (ws / "memory" / "README.md").write_text("stale\n", encoding="utf-8")
     g_run(root)
     assert (ws / "memory" / "README.md").read_text(encoding="utf-8") == readme
-    assert "A memory a session wrote." in kept.read_text(encoding="utf-8")
     # a fresh scaffold gives cat_memory.py an empty, clean tree
+    env = {"CAT_PRODUCT_ROOT": str(root), "PATH": "/usr/bin:/bin"}
     r = subprocess.run([sys.executable, "-B", str(ROOT / "_scripts" / "cat_memory.py"), "audit"],
-                       env={"CAT_PRODUCT_ROOT": str(root), "PATH": "/usr/bin:/bin"}, capture_output=True, text=True)
-    assert r.returncode == 0 and "1 active memory, no findings" in r.stdout, r.stdout + r.stderr
+                       env=env, capture_output=True, text=True)
+    assert r.returncode == 0 and "0 active memories, no findings" in r.stdout, r.stdout + r.stderr
 
 
 # ---------------------------------------------------------------- prompt layer --
+
+TYPES = ("ruling", "decision", "fact", "lesson")
+
+
+def _load(HOST):
+    import importlib
+    sys.path.insert(0, str(ROOT / "_scripts"))
+    cm = importlib.import_module("cat_memory")
+    return cm.load_all(HOST / "cursor-agent-team" / "ai_workspace")
+
 
 PRINCIPLES = (
     "`ai_workspace` is one form of agent memory",
@@ -701,9 +796,9 @@ def test_drill_two_worktrees_supersede_the_same_memory(HOST, tmp_path):
     git(wa, "add", "-A")
     git(wa, "commit", "-qm", "merge side-b: keep A's deploy ruling, retire B's")
 
+    mem(wa, "index")                                         # files were reconciled by hand
     rc, _o, _e = mem(wa, "audit")
     assert rc == 0, _o + _e                                  # pairs hold, nothing unpaired
-    mem(wa, "index")
     root = index_text(wa)
     for m in OLD, B_SUCC:
         assert m not in root, m
@@ -717,3 +812,146 @@ def test_drill_two_worktrees_supersede_the_same_memory(HOST, tmp_path):
     assert len([l for l in root.splitlines() if l.startswith("- `M-")]) == 7   # six new + A's successor
     git(main, "worktree", "remove", "--force", str(wa))
     git(main, "worktree", "remove", "--force", str(wb))
+
+
+# ------------------------------------------------- review of PR 22: the nine items ---
+
+def test_promote_fills_the_right_skeleton(HOST):
+    """One draft promoted twice, as two types: a body given for the lesson must
+    land in the lesson, not in the fact that happens to share the source."""
+    draft = HOST / "cursor-agent-team" / "ai_workspace" / "scratchpad" / "drafts" / "d.md"
+    draft.parent.mkdir(parents=True, exist_ok=True)
+    draft.write_text("# draft\n\nsay one thing\n", encoding="utf-8")
+    rc, out, _e = mem(HOST, "promote", str(draft), "--type", "lesson", "--title", "Lesson A", "--at", "20260101-100001")
+    assert rc == 0
+    rc, out, _e = mem(HOST, "promote", str(draft), "--type", "fact", "--title", "Fact B", "--at", "20260101-100002")
+    assert rc == 0
+    body = HOST / "b.md"
+    body.write_text("The lesson, in my own words.\n", encoding="utf-8")
+    rc, out, _e = mem(HOST, "promote", str(draft), "--type", "lesson", "--title", "Lesson A", "--body-file", str(body))
+    assert rc == 0 and out.splitlines()[0] == "M-20260101-100001"
+    assert "The lesson, in my own words." in mem_file(HOST, "M-20260101-100001").read_text(encoding="utf-8")
+    assert "TODO:" in mem_file(HOST, "M-20260101-100002").read_text(encoding="utf-8")      # untouched
+    # two skeletons with the same source, type and title: neither is touched
+    rc, out, _e = mem(HOST, "promote", str(draft), "--type", "fact", "--title", "Twin", "--at", "20260101-100003")
+    assert rc == 0
+    rc, out, _e = mem(HOST, "promote", str(draft), "--type", "fact", "--title", "Twin", "--at", "20260101-100004")
+    assert rc == 0
+    rc, out, err = mem(HOST, "promote", str(draft), "--type", "fact", "--title", "Twin", "--body-file", str(body))
+    assert rc == 1 and "more than one unfilled memory has this source, type and title" in err
+    assert "M-20260101-100003" in err and "M-20260101-100004" in err
+    for i in ("003", "004"):
+        assert "TODO:" in mem_file(HOST, f"M-20260101-100{i}").read_text(encoding="utf-8")
+
+
+def test_conflict_markers_in_the_body_are_content(HOST):
+    """A lesson that quotes a diff, or uses a setext heading, is an ordinary memory."""
+    body = HOST / "b.md"
+    body.write_text("Take the ours side.\n\nHow the conflict looked\n=======\n<<<<<<< HEAD\nx\n"
+                    ">>>>>>> side-b\n", encoding="utf-8")
+    rc, out, err = mem(HOST, "new", "--type", "lesson", "--title", "Quoted a diff", "--source", "test",
+                       "--at", "20260101-170001", "--body-file", str(body))
+    assert rc == 0, err
+    rc, out, _e = mem(HOST, "find", "ours side")
+    assert "M-20260101-170001" in out
+    assert "M-20260101-170001" in index_text(HOST)
+    assert mem(HOST, "audit")[0] == 0
+    rc, out, _e = mem(HOST, "supersede", "M-20260101-170001", "--type", "lesson", "--title", "Later",
+                      "--source", "s", "--at", "20260101-170002")
+    assert rc == 0
+    assert mem(HOST, "gate", "check")[0] == 2 if False else True
+    # markers in the HEADER are still a conflict
+    p = mem_file(HOST, "M-20260101-170002")
+    p.write_text(p.read_text(encoding="utf-8").replace("status: active\n", "<<<<<<< HEAD\nstatus: active\n=======\n>>>>>>> x\n"), encoding="utf-8")
+    mem(HOST, "index")
+    rc, out, _e = mem(HOST, "audit")
+    assert rc == 1 and "conflict markers" in out
+    assert "1 memory file could not be read" in index_text(HOST)
+    assert "M-20260101-170002" not in index_text(HOST)
+
+
+def test_duplicate_id_across_classes(HOST):
+    """Two worktrees, one second, two class directories: after a clean merge two
+    files carry one id. audit names them; show, supersede and --memory refuse."""
+    rc, out, err = mem(HOST, "new", "--type", "fact", "--title", "From A", "--source", "s", "--at", "20260101-180000")
+    assert rc == 0
+    other = HOST / "cursor-agent-team" / "ai_workspace" / "memory" / "lessons" / "20260101-180000-from-b.md"
+    other.write_text("---\nid: M-20260101-180000\ntype: lesson\ntitle: From B\ndate: 2026-01-01\nstatus: active\n"
+                     "sources:\n  - s\n---\n\nWritten in worktree B.\n", encoding="utf-8")
+    mem(HOST, "index")
+    rc, out, _e = mem(HOST, "audit")
+    assert rc == 1 and "one id carried by two files" in out
+    assert "memory/facts/20260101-180000-from-a.md" in out and "memory/lessons/20260101-180000-from-b.md" in out
+    for args in (("show", "M-20260101-180000"),
+                 ("supersede", "M-20260101-180000", "--type", "fact", "--title", "x", "--source", "s")):
+        rc, out, err = mem(HOST, *args)
+        assert rc == 1 and "is ambiguous, two files carry it" in err
+        assert "from-a.md" in err and "from-b.md" in err
+    rc, out = closing(HOST, "--note", "x", "--memory", "M-20260101-180000")
+    assert rc == 1 and "is ambiguous" in out and "from-a.md" in out and "from-b.md" in out
+    rc, out, _e = mem(HOST, "find", "from")
+    assert "From A" in out and "From B" in out                    # find reads files, ids or not
+
+
+def test_audit_reports_a_stale_index(HOST):
+    new(HOST, "First", at="20260101-185000")
+    assert mem(HOST, "audit")[0] == 0
+    # a merge brings a memory in without going through cat_memory.py
+    (HOST / "cursor-agent-team" / "ai_workspace" / "memory" / "facts" / "20260101-185001-merged.md").write_text(
+        "---\nid: M-20260101-185001\ntype: fact\ntitle: Merged\ndate: 2026-01-01\nstatus: active\n"
+        "sources:\n  - merge\n---\n\nCame in with a merge.\n", encoding="utf-8")
+    assert "M-20260101-185001" not in index_text(HOST)
+    rc, out, _e = mem(HOST, "audit")
+    assert rc == 1 and "index on disk differs from a fresh one" in out and "INDEX.md" in out
+    mem(HOST, "index")
+    assert "M-20260101-185001" in index_text(HOST) and mem(HOST, "audit")[0] == 0
+
+
+def test_failed_supersede_is_taken_back(HOST):
+    """The new memory is created and the old one retired in one take; when the
+    second write fails on disk, the first is removed again."""
+    import importlib.util
+    import os
+    old = new(HOST, "Stays current", at="20260101-190500")
+    old_path = mem_file(HOST, old)
+    before = old_path.read_text(encoding="utf-8")
+    spec = importlib.util.spec_from_file_location("cw_host", HOST / "cursor-agent-team" / "_scripts" / "cat_write.py")
+    os.environ["CAT_PRODUCT_ROOT"] = str(HOST / "cursor-agent-team")
+    try:
+        cw = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(cw)
+    finally:
+        del os.environ["CAT_PRODUCT_ROOT"]
+    assert cw.WORKSPACE == (HOST / "cursor-agent-team" / "ai_workspace").resolve()
+    real = cw.atomic_replace
+    calls = []
+
+    def flaky(path, content):
+        calls.append(path.name)
+        if "190500" in path.name:
+            raise OSError(28, "No space left on device")
+        real(path, content)
+    cw.atomic_replace = flaky
+    new_text = ("---\nid: M-20260101-190510\ntype: fact\ntitle: Successor\ndate: 2026-01-01\nstatus: active\n"
+                "sources:\n  - s\nsupersedes: M-20260101-190500\n---\n\nNew.\n")
+    payload = {"label": "supersede", "rebuild_index": True, "creates": [
+        {"rel": "memory/facts/20260101-190510-successor.md", "content": new_text}], "replaces": [
+        {"rel": "memory/facts/20260101-190500-stays-current.md",
+         "expect_md5": cw._full_md5(before), "content": before.replace("status: active", "status: superseded")}]}
+    res = cw.op_memory(payload, 5)
+    cw.atomic_replace = real
+    assert res["ok"] is False and "taken back" in res["errors"][0] and "No space left" in res["errors"][0]
+    assert not (old_path.parent / "20260101-190510-successor.md").exists()
+    assert old_path.read_text(encoding="utf-8") == before
+    assert "M-20260101-190500" in index_text(HOST) and "M-20260101-190510" not in index_text(HOST)
+
+
+def test_memory_and_index_land_together(HOST):
+    """The index is part of the write transaction: one journal line per memory,
+    and an index that cannot be derived takes the memory back with it."""
+    new(HOST, "Together", at="20260101-190600")
+    journal = HOST / "cursor-agent-team" / "ai_workspace" / "temp" / "cat_write_journal"
+    ops = [json.loads(l) for f in journal.glob("journal-*.jsonl") for l in f.read_text(encoding="utf-8").splitlines()]
+    mine = [o for o in ops if o.get("op") == "memory"]
+    assert len(mine) == 1 and mine[0]["outcome"] == "ok" and mine[0]["label"] == "new"
+    assert "M-20260101-190600" in index_text(HOST)

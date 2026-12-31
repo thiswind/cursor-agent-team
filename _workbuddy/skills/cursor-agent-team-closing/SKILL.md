@@ -13,7 +13,7 @@ Seven steps become one command (the first five were prompt paragraphs; the round
 - nothing is: pass `--memory-skipped "REASON"`. Most rounds remember
   nothing; that is normal.
 
-With neither, the protocol stops at step 4. The gate has to be answered; the answer does not have to be a memory. Memory files written during the round (a ruling taken down on the spot) are committed with the round whether or not `--memory` names them.
+With neither, the protocol does not start: the gate is decided before any step writes anything, so a rerun with the answer writes no second note. The gate has to be answered; the answer does not have to be a memory. Memory files written during the round (a ruling taken down on the spot) are committed with the round whether or not `--memory` names them.
 
 ## The scripts (single source of truth)
 
@@ -27,7 +27,7 @@ With neither, the protocol stops at step 4. The gate has to be answered; the ans
 - Closing is one command, not six remembered steps
 - A failed step prints its recovery hint; earlier steps are already done — do not redo them
 - Snapshot notes are CREATE-only; never edit old snapshots
-- The memory gate is answered every closing: --memory ID... or --memory-skipped REASON. Skipping is normal; leaving it unstated stops the protocol
+- The memory gate is answered every closing: --memory ID... or --memory-skipped REASON. Skipping is normal; leaving it unstated means the protocol does not start, and nothing has been written
 
 ## References
 
@@ -37,9 +37,10 @@ With neither, the protocol stops at step 4. The gate has to be answered; the ans
 ---
 <!-- Generated from commands.yaml by _scripts/build_commands.py — do not edit by hand. Edit commands.yaml and regenerate. -->
 
-**Version**: v1.2.0 (Updated: 2026-12-31)
+**Version**: v1.2.1 (Updated: 2026-12-31)
 
 **Version History**:
+- v1.2.1 (CAT v3.0.0, 2026-12-31): the memory gate is decided before any step runs; a rerun writes no line twice and commits nothing when nothing is new
 - v1.2.0 (CAT v3.0.0, 2026-12-31): seven steps — step 4 is the memory gate (--memory ID... or --memory-skipped REASON, written to the closing note; undecided stops the protocol); the commit step takes memory files written during the round
 - v1.1.0 (CAT v2.6.0, 2026-12-31): step count corrected to six — the round audit has run as step 6/6 since 2026-11-30 while this text said five
 - v1.0.0 (2026-09-08): five-step orchestrator
