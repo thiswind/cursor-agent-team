@@ -40,9 +40,11 @@ def test_tracked_workspace_templates_match_the_scaffold():
 def test_guide_pointers_land_where_they_say():
     guide = (ROOT / "AGENTS-GUIDE.md").read_text(encoding="utf-8")
     dep = (ROOT / "docs" / "DEPLOYMENT.md").read_text(encoding="utf-8")
-    # the parallel section of DEPLOYMENT.md is §8, not §6
+    # the parallel section of DEPLOYMENT.md is its own, unnumbered section
+    # (the Chinese rewrite dropped the numbers); the guide still says §8
+    # until the guide itself is rewritten
     assert "§8 there: what `cat_parallel.py start`" in guide
-    assert re.search(r"^## 8\. Parallel sessions", dep, re.M)
+    assert re.search(r"^## 并行会话$", dep, re.M)
     # the closing block numbers its steps as the protocol runs them
     assert "# 5 handoff snapshot" in guide
     # the gateway's notes operation takes the message first

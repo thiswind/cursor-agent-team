@@ -1,241 +1,106 @@
-# DEPLOYMENT.md — CAT Deployment Guide
+# DEPLOYMENT.md：CAT 部署指南
 
-> How cursor-agent-team (CAT) actually lands in host repos: the shapes it
-> takes, the policies that govern its state layer, and the health checks
-> that keep it honest. Companion to `AGENTS-GUIDE.md` (personas & session
-> patterns) — this file is about **where CAT lives and how it tracks**.
+本文写给要把 CAT 装进某个项目的人或智能体。它讲七件事：部署形态、状态层入库、安装、体检、升级、卸载、并行会话。智能体开工后该守的纪律写在 `AGENTS-GUIDE.md` 里，本文不讲。
 
-## 1. The two deployment shapes
+## 两种部署形态
 
-| Shape | What it looks like | Watch out for |
+CAT 装进宿主仓有两种形态。体检能认出这两种，其他情况见下文。
+
+| 形态 | 长什么样 | 要留意 |
 |---|---|---|
-| **Plain directory** (workshop shape) | `cursor-agent-team/` is a normal tracked dir of the host repo | Simplest and most robust; state files commit directly to the host repo |
-| **Git submodule** | `cursor-agent-team` is a gitlink (mode 160000) pinned to an upstream tag | State lives in the host's tree but the submodule's own repo never receives host state — commit host-side (the v0.24.0 whitelist makes plain `git add` work) |
+| 普通目录 | `cursor-agent-team/` 是宿主仓里一个正常的被跟踪目录，里面没有嵌套的 `.git` | 最简单也最稳妥；状态文件直接提交到宿主仓 |
+| 子模块 | `cursor-agent-team/` 里有嵌套的 `.git`，它可以是一个文件，也可以是一个目录；宿主索引里对应一项 gitlink，模式 160000，钉在上游某个 tag 上 | `ai_workspace/` 在子模块内；git 不允许往子模块路径添加文件，宿主仓存不下状态层 |
 
-Detect yours: `python3 cursor-agent-team/_scripts/cat_doctor.py` (first
-line of output is the form).
+想知道自己是哪一种形态，跑体检：`python3 cursor-agent-team/_scripts/cat_doctor.py`，看输出里 `form` 那一行。宿主里没有 `cursor-agent-team/` 目录时，体检报 `form=absent`，同样算严重项。两种形态都不是的目录，体检报 `form=unknown`，同一行写明具体哪里不一致。这种目录算严重项，体检的退出码是 1。有三种情况会报 unknown：有嵌套的 `.git` 目录，宿主索引里却没有 gitlink；有 gitlink，目录里却没有嵌套 `.git`；`.gitmodules` 里有条目，gitlink 和嵌套 `.git` 却都没有。第二种是子模块已登记但没有检出，按提示跑 `git submodule update`，然后重跑一次体检。
 
-## 2. State-layer tracking policy (v2.7.0: agent memory is tracked)
+## 获取并钉在发行版
 
-`ai_workspace/` is a form of agent memory. The conversation log is long,
-unstructured, without emphasis and low in value; notes and drafts are the
-distilled, high-value part. A session is therefore expected to save what
-matters to disk, and the repository carries it to the next session. The
-nested `cursor-agent-team/.gitignore` tracks that memory by default and
-excludes only runtime artefacts:
+子模块形态用一条命令安装：`git submodule add https://github.com/thiswind/cursor-agent-team.git cursor-agent-team`。这条命令检出的是默认分支，钉到某个发行 tag 见下文。普通目录形态没有对应的命令：取某个发行版的文件，放进宿主仓的 `cursor-agent-team/`，随宿主仓一起提交；产品没有提供获取这些文件的脚本。装好以后两种形态用法相同，只有两处例外。子模块形态下状态层提交不进宿主仓，只能提交在子模块自己的仓库里，见「状态层入库」一节。并行会话只有普通目录形态能用，见「并行会话」一节。
 
-| Zone | Tracked? | Why |
+前一段那条子模块命令检出的是上游默认分支，没有钉在发行版上。装完要在 `cursor-agent-team/` 里 `git checkout` 到要用的发行 tag，再回宿主仓提交新的子模块指针。普通目录不需要这一步：放进去的是某个发行版的文件，宿主仓提交的就是这份内容，版本天然钉死。
+
+## 状态层入库
+
+`ai_workspace/` 是智能体的记忆，默认入库。它的内容会随仓库走到拿到这个仓库的人手里。普通目录形态下，把宿主镜像到公开远端之前，先把这一点想清楚。
+
+具体到每一区，只有下表标「不入」的例外。
+
+| 区 | 入库 | 说明 |
 |---|---|---|
-| `discussion_topics.md`, `plans/**`, workspace `README.md` | ✅ yes | The cross-session memory — this IS the point of CAT |
-| `notes/` | ✅ yes (since v2.7.0; excluded before) | Agent memory. The earlier reason for excluding it — notes may quote private material (FR-0015) — is withdrawn: the owner ruled that notes belong in the repository. A host mirrored to a public remote excludes them on purpose (§5) |
-| `scratchpad/**` — habit ledgers, drafts, session notes | ✅ yes (since v2.7.0; excluded before) | Agent memory: the six habits' ledgers are what `verify_mechanism.py` reads, drafts are composed text |
-| `crew/sessions/**`, `prompt_engineer/sessions/**`, `spec_translator/sessions/**` | ✅ yes | Session records |
-| `branches/**`, `board/**` | ✅ yes | Parallel sessions (§8): each branch's memory and the shared board move by merge |
-| `temp/`, `scratchpad/temp/`, `sessions/`, `*.bak`, `*.log`, `__pycache__/`, `.pytest_cache/` | ❌ excluded | Runtime artefacts: gateway lock, write journal, response temp files, caches |
-| `inspiration_capital/cards/**` | ❌ excluded | User content, not agent memory |
+| 话题树、`plans/**`、工作区的 `README.md` | 入 | 跨会话的记忆，CAT 的用处所在 |
+| `notes/`、`scratchpad/**`（习惯账本、草稿、会话笔记） | 入 | 智能体记忆；账本是 `_scripts/verify_mechanism.py` 读的东西 |
+| `crew/sessions/**`、`prompt_engineer/sessions/**`、`spec_translator/sessions/**` | 入 | 各组会话记录 |
+| `memory/`、`branches/**`、`board/**` | 入 | 每条记忆一个文件；并行会话的分叉记忆和共享留言板 |
+| `temp/`、`scratchpad/temp/`、`branches/*/scratchpad/temp/`、`temp/memory-index/` | 不入 | 运行期产物：写入口的锁、写日志、响应暂存文件、留言板的已读游标、记忆索引 |
+| `sessions/`，以及任意层级下的 `.pytest_cache/`、`__pycache__/`、`*.bak`、`*.log` | 不入 | 旧布局留下的顶层会话草稿、缓存、备份和日志 |
+| `inspiration_capital/cards/**` | 不入 | 用户内容，不是智能体记忆 |
 
-Three governing rules:
-1. **The nested file is the authority.** A host's ROOT `.gitignore` cannot
-   un-ignore what the nested file excludes (the earlier text here said the
-   opposite; measured, it does not hold). To change a zone, edit the nested
-   file — it carries a commented line for every memory zone a host may want
-   untracked. Un-commenting stops new files from being addable; files
-   already committed need `git rm --cached -r <zone>` once.
-2. **Tracked is not committed.** Nothing under `ai_workspace/` enters a
-   commit by itself: no installer, closing step or script runs a `git add`
-   that sweeps `notes/` or `scratchpad/`. A session commits its memory with
-   its work, through `_scripts/commit_workspace.py` with explicit paths (it
-   asserts every path actually entered the index).
-3. **On upgrade, existing memory becomes addable.** A host that predates
-   v2.7.0 has notes and drafts on disk that were never tracked. Every
-   installer and `cat_doctor.py` print how many; the host agent decides
-   which to commit. The nested `.gitignore` itself is not owned by any
-   installer: an unedited v2.6.0 file is brought up to the new policy in
-   place (its three memory rules commented out, the `temp/` rules added),
-   a file with local edits is left alone and the installer names the lines
-   to comment out. In the git submodule form the file comes with the tag.
+要改哪一区入库，就改产品自带的嵌套 `.gitignore`。七个记忆区在这里各有一行注释：`notes/`、`scratchpad/`、分叉下的 `notes/` 和 `scratchpad/`、三组会话记录。去掉注释号，这一区就不再入库，也不再能 `git add`。别的区要改回不入库，得自己在这个文件里加一行。宿主根目录的 `.gitignore` 覆盖不了它。已经提交过的文件不会因此离开仓库，要再跑一次 `git rm --cached -r <区>`。
 
-Breaking-change history: v0.23.0 shipped `ai_workspace/**`
-(ignore-everything); v0.24.0 made state files tracked; v2.7.0 made notes
-and the scratchpad tracked. If `cat_doctor.py` still reports
-`policy=legacy-ignore-all` or `policy=whitelist-v0.24`, replace the nested
-`.gitignore` with the shipped one.
+没有任何脚本会把整个 `ai_workspace/` 扫进一次提交。不需要会话逐个点名的提交只有两处。收尾一步把它这一轮新写的话题树、笔记、快照和记忆文件交给 `_scripts/commit_workspace.py` 提交。`_scripts/cat_parallel.py` 在开分叉时提交登记表和分叉的话题文件，关闭分叉时再提交一次登记表，并把分叉写在共用位置的记忆文件搬进分叉目录，连搬动一起提交，每次只提交点名的路径。其余的记忆由会话随工作一起提交，用 `_scripts/commit_workspace.py` 带明确的路径，路径必须是文件，目录会被拒绝；它核对每个路径都进了暂存区，核对不过就什么都不提交。子模块形态下先把环境变量 `CAT_HOST_ROOT` 指向 `cursor-agent-team/`，路径相对它来写，否则脚本会报错退出。
 
-## 3. Installers per platform
+升级以后，盘上原有的笔记和草稿从被忽略变成可以入库。每个安装器和 `_scripts/cat_doctor.py` 都会报出这样的文件有多少个。提交哪些由宿主的会话决定，没有任何东西会自动提交。安装器还会处理嵌套的 `.gitignore`。v0.24.0 到 v2.6.0 之间那六份没改过的旧文件，会被原地换成新政策。其余还在排除记忆的文件一律不动，安装器只警告，并点名要注释掉的行；更早的整份忽略文件也是这样处理的，只是没有行可点名。子模块形态跳过这一步，文件随 tag 来。
 
-| Platform | Installer | Installs |
+## 安装器与落点
+
+四个宿主各有一个安装器，装的东西和落点如下。
+
+| 宿主 | 运行哪个 | 装什么 | 落在哪里 |
+|---|---|---|---|
+| Trae CN | `python3 cursor-agent-team/install.py`（默认），或 `python3 cursor-agent-team/install_trae_cn.py` | 19 个技能、7 份规则、6 个命令；另在根目录 `AGENTS.md` 写入路由段 | `.trae/skills/`、`.trae/rules/`、`.trae/commands/`、`AGENTS.md` |
+| Claude Code | `python3 cursor-agent-team/install_claude_code.py`，或 `python3 cursor-agent-team/install.py --ide claude_code` | 15 个技能、3 份规则、6 个命令 | `.claude/skills/`、`.claude/rules/`、`.claude/commands/`；不动 `AGENTS.md` |
+| Cursor | `python3 cursor-agent-team/install.py --ide cursor` | 6 个命令、15 份规则 | `.cursor/commands/`、`.cursor/rules/` |
+| WorkBuddy | `python3 cursor-agent-team/install.py --ide workbuddy`，或 `python3 cursor-agent-team/install_workbuddy.py` | 19 个技能，取自生成好的 `_workbuddy/skills/` | `.workbuddy/skills/`；没有规则目录，也没有命令文件 |
+
+正式支持的宿主是 Trae CN 和 Claude Code。Cursor 和 WorkBuddy 的适配代码留在仓库里，属于实验性，暂不支持。
+
+## 安装器的共同性质
+
+所有安装器都有下面几条共同性质。重复运行是安全的：安装器自家的文件照样再复制一遍，生成 `ai_workspace/` 时不覆盖已经存在的文件。它们从不删除 `ai_workspace/`。每个安装器只重写自己平台的那一层，用了几个平台的宿主，升级后每个平台都要跑一次。Trae CN 和 Cursor 的安装器会先对照安装记录里的 md5，发现安装器自家的文件被本地改过就发出警告，然后照样覆盖；Claude Code 和 WorkBuddy 的安装器不警告，重跑之前自己备份要留的改动。安装器收尾时会列出宿主上还落后的其他层，并给出更新命令，安装记录里读不出可认版本的那一层也在名单里。状态层那一步见「状态层入库」一节末段，这里不重复。`_skills/` 是静态分发的，认技能的宿主可以直接注册，安装器留给只认命令文件的宿主。
+
+## 体检
+
+体检回答的问题是：CAT 在这里装得对不对？命令是 `python3 cursor-agent-team/_scripts/cat_doctor.py`，默认查它所在的宿主；加 `--root` 查另一个宿主，加 `--fleet` 一次查多个，加 `--json` 得到机器可读的输出。它做五项检查。`form` 看这是两种形态里的哪一种。`version` 看 VERSION 文件和最近的 tag 是否一致，工作树是否干净。`ignore` 看状态层是否真的入库，用的是哪套政策。`layout` 看嵌套的 `.git`、宿主索引里的 gitlink 和 `.gitmodules` 的条目三者是否一致。`install` 看装好的那一层是否还是产品树现在带的那一份，没有安装记录的宿主上这一项不适用，输出写 n/a。有严重项时退出码是 1，要当成阻塞处理。输出里有三处只是信息，不是检查：`ignore` 行末尾尚未入库的笔记和草稿数量、`parallel` 一行、`memory` 一行。
+
+体检之后跑一遍冒烟测试：`python3 cursor-agent-team/_scripts/cat_smoke.py`。两个脚本回答的问题不同。冒烟测试问的是写入口、收尾流程和子智能体返回核验器在这个版本上还能不能用。它在一个一次性的工作区里跑一组固定任务，不调用模型。升级之后两个都跑。`ignore` 行带 `[WARN]`，只在嵌套的 `.gitignore` 还是一份没人动过、仍在排除记忆的旧文件时出现。`parallel` 一行说明当前检出是不是并行模式的分叉工作树；在主检出里，它列出打开着几个分叉工作树；在别的链接工作树里，它说明这里不是 CAT 的分叉工作树。
+
+## 升级
+
+升级分两步，顺序不能反。先更新产品树，再对宿主用的每一层各跑一次安装器。安装器只做第二步：它从产品树里读文件，复制到宿主上自己平台的那一层，再写安装记录。它不会更新产品树自身的版本，只在里面做两件事：补上 `ai_workspace/` 里缺的文件，以及处理嵌套的 `.gitignore`，后者见「状态层入库」一节末段。只跑一个安装器时，宿主上其他平台的技能、规则和命令还停在旧版本，有人报告过 `.cursor/` 那一层停在旧版的情况。
+
+1. 先读目标发行版的 CHANGELOG，看它改了什么。
+2. 子模块形态：在 `cursor-agent-team/` 里取回 tag，列出当前提交到目标 tag 之间的提交。普通目录形态：比对当前的 `VERSION` 文件和目标发行版的 `VERSION` 文件。
+3. 动手之前跑一次体检：`python3 cursor-agent-team/_scripts/cat_doctor.py`，确认形态完好。
+4. 更新产品树。普通目录把文件换成目标发行版的文件。子模块在 `cursor-agent-team/` 里 `git checkout` 到目标 tag，再回宿主仓提交新的指针。
+5. 宿主用了几层，就各跑一次安装器，命令见「安装器与落点」一节的表。
+6. 读安装器的状态层说明，决定哪些尚未入库的记忆要提交，用 `_scripts/commit_workspace.py` 带明确的文件路径提交它们。嵌套的 `.gitignore` 带本地改动时，把安装器点名的行注释掉。子模块形态下，这些提交做在 `cursor-agent-team/` 自己的仓库里：把环境变量 `CAT_HOST_ROOT` 指向 `cursor-agent-team/`，路径相对它来写。
+7. 再跑一次体检，再跑一遍 `python3 cursor-agent-team/_scripts/cat_smoke.py`。
+8. 在话题树里追加一轮升级记录，然后提交。子模块形态下同样提交在 `cursor-agent-team/` 里。
+
+从更早的发行版升上来之后，宿主会碰到三件以前没有的事。一是盘上原有的笔记和草稿从被忽略变成可以入库，怎么处理见「状态层入库」一节末段。二是收尾多了一道记忆闸门。收尾一开始先看 `--memory` 和 `--memory-skipped` 这两个选项给了没有；都没给时，收尾不会开始，什么都不会写。会话必须选一个。三是主检出里可能开着分叉工作树，它们放在主检出的目录里面。带两个 f 的 `git clean -ffdx` 会把它们连同里面的东西一起删掉，带一个 f 的 `git clean -fdx` 会跳过它们；要跑前者，先等这些分叉都关闭。
+
+## 卸载
+
+`python3 cursor-agent-team/uninstall.py` 删除一层里安装记录在册的文件，以及这份安装记录。没登记在册的文件它不碰，只把因此空掉的目录一并删掉。只装了一个平台时，它自动认出是哪一层。装了几个平台时，不带 `--platform` 运行会报错并列出它们，要用 `--platform` 指定一层。它默认先问一次确认，加 `--yes` 跳过确认。
+
+卸载以后，下面这些留着。不带 `--remove-submodule` 时，卸载器从不碰 `ai_workspace/`，状态层原样保留。Trae CN 的安装器写进宿主根目录 `AGENTS.md` 的那段路由规则分两种情况：宿主原先就有这个文件时，安装器只在末尾追加那一段，卸载器不处理它，要删得自己动手；宿主原先没有这个文件时，安装器新建的整个文件登记在册，会随卸载一起删掉。产品树 `cursor-agent-team/` 本身留着。它是子模块时默认也保留；加 `--remove-submodule` 会把整个 `cursor-agent-team/` 目录连同里面的 `ai_workspace/` 一起删掉，状态层要留的话先拷出来。移除之后在宿主仓提交一次。
+
+## 并行会话
+
+并行会话是一种可选的工作方式，只用一个会话时什么都不变。它只在普通目录形态下可用，还要 git 2.20 或更高，版本更老时 `start` 会拒绝。`python3 cursor-agent-team/_scripts/cat_parallel.py start` 在子模块形态下直接拒绝，说明这种形态不支持并行，要把 `cursor-agent-team/` 改成普通跟踪目录后再用。要用的时候，主检出的会话给每个并行会话开一个 git 工作树，位置在主检出的 `.cat/worktrees/<分叉号>-<名字>/` 里，各自在一个自己的分支上。几个会话或进程同时写文件时怎么不打架，那套写入口的规则在 `AGENTS-GUIDE.md`，本文不讲；并行会话自己怎么做事，见 `cursor-agent-team-parallel` 技能。
+
+`python3 cursor-agent-team/_scripts/cat_parallel.py` 的这几个子命令操作的是你运行它时所站的那个检出，先切进去再跑。
+
+| 命令 | 做什么 | 什么时候跑 |
 |---|---|---|
-| **Trae CN (primary)** | `install.py` (default) or `install_trae_cn.py` | `.trae/skills/` (19: router + 6 masks + 6 habits + 6 operations: writes, closing, doctor, dispatch, `parallel` and `memory`) + `.trae/rules/*.md` (cat-router + six masks) + `.trae/commands/*.md` + `AGENTS.md`; traecli-compatible |
-| Cursor (experimental, not supported for now) | `install.py --ide cursor` | `.cursor/commands/*.md` + `.cursor/rules/*.mdc` |
-| Claude Code (side-target) | `install_claude_code.py` | `.claude/commands/*.md`, `.claude/rules/`, skills → `.claude/skills/` (15: router + 6 masks + 6 habits + `parallel` since v2.7.0 and `memory` since 3.0.0) |
-| WorkBuddy (experimental, not supported for now; since v2.6.0) | `install.py --ide workbuddy` (or `install_workbuddy.py`) | `.workbuddy/skills/` (19 skills, generated from `_skills/` into `_workbuddy/skills/` with `agent_created: true` + routing cues); no rules dir or command files |
+| `start --name <名字>` | 分下一个分叉号，主线算 P1。写登记表 `ai_workspace/branches/INDEX.md` 和分叉的第一份 `topic.md`，在基线上提交。建分支 `cat/<分叉号>-<名字>` 和它的工作树，把 `/.cat/` 加进本克隆的 `.git/info/exclude`。复制宿主没跟踪的安装层，以及 `ai_workspace/parallel/include.txt` 里列的路径。仓库里别的都不改：不设 `extensions.worktreeConfig`，不开稀疏检出，不给工作树另建 exclude 文件，不建链接 | 在主检出里，要分出一个并行会话时 |
+| `status` | 列出每个分叉领先、落后、未提交、未读各是多少，并打印新留言 | 随时 |
+| `merge` | 工作树里有未提交的改动就拒绝。先把基线合进分叉，冲突就停。再校验分叉：分叉的话题文件、每条留言的格式和发信人、分叉没有改动 `branches/<分叉号>/`、`board/`、`memory/` 之外的东西。都通过才在主检出里把基线快进 | 在分叉里，每做完一步要并回主线时 |
+| `sync` | 把基线合进分叉，冲突就停，然后打印新留言 | 在分叉里，开始下一步之前 |
+| `board post`、`board reply`、`board unread` | 发留言、回留言、看没读的留言。都经过写入口。留言要等本分叉 `merge`、对方 `sync` 之后才到 | 分叉之间要说话、要看别人的留言时 |
+| `adopt` | 把写在共用位置的新文件挪进分叉目录；已提交的那类连搬动一起由脚本提交，没提交的自己提交 | 往共用路径写了文件之后；`merge`、`sync`、`status` 也会顺带做 |
+| `close` | 列出工作树里既没提交也没合并的东西。有这种文件、有未合并的提交或没写 `summary.md` 时拒绝，`--force` 是唯一的越过方式，它会丢弃这些文件，未合并的提交留在分支上。通过后在登记表里标为关闭并提交，删除工作树；没有未合并内容时连分支一起删。分叉目录留在历史里。`--keep` 只在登记表里标为关闭，工作树和分支都留着 | 在分叉里，分叉收尾时 |
 
-Supported hosts (v2.6.0): **Trae CN and Claude Code**. The Cursor and WorkBuddy adapters are present in the tree as experimental and are not supported for now.
+分叉的记忆按路径放在 `ai_workspace/branches/<分叉号>/`。工作树里共用的 `notes/` 和 `scratchpad/` 是主线的文件，只读。会话写到共用位置、还没提交的新文件，会被挪进分叉目录，记得自己提交。已经提交的也会被挪，这次搬动由脚本提交。分叉改了主线原有的文件时，`merge` 拒绝。宿主若带别的子模块，`start` 会警告它们在新工作树里是空的。
 
-All installers are **idempotent** (re-run safely), never delete
-`ai_workspace/`, and since v0.24.0 warn before overwriting installer-owned
-files that have local edits (ownership recorded with md5 in the install
-record). Each one rewrites **only its own platform's layer**: on a host that
-uses several platforms, run the installer once per platform after an
-upgrade. Since v2.5.2 (issue #16) each installer ends by naming any other
-layer on the host that is still behind, with the command that updates it.
-Since v2.7.0 each installer also has a state-layer step (§2, rule 3): it
-brings an unedited older nested `.gitignore` up to the agent-memory policy,
-keeps an edited one and names the lines, and prints how many note and
-scratchpad files on disk are not tracked yet. It commits nothing.
-
-The skills under `_skills/` are **statically distributed** — hosts on
-skill-aware harnesses (Claude Code / Trae CN / traecli / others) can register
-them directly; the installers remain for command-file harnesses.
-
-## 4. Cold-start self-check
-
-```bash
-python3 cursor-agent-team/_scripts/cat_doctor.py
-# or across a fleet of host repos:
-python3 cursor-agent-team/_scripts/cat_doctor.py --fleet /path/hostA /path/hostB
-```
-
-Five checks: **form** (which shape), **version** (VERSION file vs git
-tag, dirty tree), **ignore** (is the state layer actually tracked; which
-policy), **layout** (nested .git, gitlink and `.gitmodules` entry agree), **install layer**
-(v2.5.1: every `<host>/.<platform>/.cursor-agent-team-installed` record
-against the product tree — is the installed layer stale?). Exit 1 on
-critical items — treat those as blockers. The doctor recognises two shapes;
-a directory that is neither is reported as `form=unknown` with the concrete
-mismatch stated, and is critical. After it, run `python3 cursor-agent-team/_scripts/cat_smoke.py` from the product tree: a fixed set of tasks on a throwaway workspace that answers whether the core paths still work on this version.
-
-Two lines are information, not checks (v2.7.0). The `ignore` line ends with
-how many note and scratchpad files on disk are not tracked yet, and carries
-a `[WARN]` when the nested `.gitignore` still excludes agent memory because
-it predates v2.7.0. The `parallel` line says whether this checkout is a
-branch worktree of the parallel mode, and in the main checkout how many
-branch worktrees are open. The doctor runs inside a linked worktree.
-
-## 5. Field-proven host practices
-
-Harvested from the host-agent community ledger (2026-09):
-
-- **Root-level `notes/` as a deliberate second layer** (FR-0012): a
-  git-tracked scratch layer at the host root, adjacent to (not inside)
-  the submodule — immune to submodule pointer resets and to the nested
-  .gitignore. If adopted: root `notes/` is host-owned, NOT the CAT state
-  layer; CAT notes still live under `ai_workspace/notes/`; keep cleanup
-  scripts away from the root one; teach cold-start readers both paths.
-- **Desktop routing AGENTS.md for multi-project desks** (FR-0013): one
-  thin router AGENTS.md for several CAT hosts — one cold-start pointer
-  per host, zero state in the router; each host keeps its own tree.
-  Three weeks field-tested.
-- **Public mirror exclusion triple** (FR-0015): hosts mirrored to public
-  remotes exclude ① `ai_workspace/` (state), ② `notes/` (private
-  quotes), ③ local tooling — via an explicit exclude list + graded scan
-  (exact-path → basename → content keyword) + a reverse 404 check. Run
-  after every mirror sync. Since v2.7.0 notes and drafts are tracked and so
-  sit in the repository a mirror would copy; this exclusion is what keeps
-  them out of the public copy.
-- **Submodule state visibility** (FR-0017): in submodule shape the state
-  layer's ONLY version control is host-side commits; the upstream repo
-  never sees host state. Budget review attention accordingly.
-
-## 6. Upgrade SOP (v0.24.0+)
-
-1. `cd <host>/cursor-agent-team && git fetch --tags && git log --oneline HEAD..<target tag>`
-   (plain-dir hosts without git: diff `VERSION` files) — read CHANGELOG first
-2. `cat_doctor.py` — confirm the shape is intact before touching anything
-3. Update: plain-dir hosts re-run the installer (idempotent; warns before
-   overwriting local edits); submodule hosts `git checkout <target tag>` and
-   bump the pointer. **Run the installer once per platform the host uses**
-   (`install.py` for Trae CN, `install.py --ide cursor`, or
-   `install_claude_code.py`): each rewrites only its own layer, so one run
-   leaves the other platforms' skills and rules at the old version. The
-   installer's closing note lists any layer still behind.
-4. Read the installer's state-layer note (v2.7.0): how many note and
-   scratchpad files are on disk but not tracked yet, and whether the nested
-   `.gitignore` still excludes agent memory. If it does and the file has
-   local edits, comment out the lines the installer names. Then decide
-   which of the untracked memory to commit and `git add` those paths —
-   nothing is committed by itself. If the policy is `legacy-ignore-all`,
-   replace the nested `.gitignore` with the shipped one first
-5. Re-run `build_commands.py --check` (if harness artifacts live in the
-   host) and the test suite once
-6. Append a topic-tree round noting the bump (via `cat_write.py
-   topic-round`), commit
-
-## 7. Concurrent sessions on one host
-
-v0.24.0 introduces the **single write gateway** (`cat_write.py`):
-flock-serialized, per-target validation (topic tree goes through the
-R1–R6 validator), atomic landing (`temp` + `os.replace` — readers never
-see half-written files), and a JSONL journal under
-`ai_workspace/temp/cat_write_journal/` that makes every write auditable
-(`cat_write.py journal --tail`, `lock-wait-report`).
-
-Rules of thumb:
-- Reads are always safe; writes always go through the gateway
-- Parallel agents get **disjoint file boundaries** (state them in the
-  dispatch prompt — `dispatch_header.py --boundary`)
-- Response temp files are **session-scoped** (`$CAT_SESSION_ID` or `$$`),
-  never one shared `response_last.md`
-
-## 8. Parallel sessions (optional, v2.7.0)
-
-One worktree per parallel session, each on its own branch topic file,
-coordinated through a shared board that travels by merge. The rules for a
-session are in `AGENTS-GUIDE.md` §6 and the `cursor-agent-team-parallel`
-skill; this section is about what the mode does to a repository.
-
-**Requirements.** The plain-directory shape only: `cat_parallel.py start`
-refuses the git submodule form (git does not recommend several checkouts of
-a repository with submodules, and the state layer cannot be committed in
-the submodule's repository anyway). A host that has other submodules gets a
-warning: they are empty in a new worktree.
-
-**What `start` does**, in order, from the main checkout:
-
-1. Allocates the next branch number (`P2`, `P3`; the main line is `P1`),
-   writes the registry `ai_workspace/branches/INDEX.md` and the branch's
-   first `topic.md`, and commits both on the base branch — so numbers are
-   serial and never collide.
-2. Creates branch `cat/<Pn>-<name>` and its worktree at
-   `.cat/worktrees/<Pn>-<name>/`, and adds `/.cat/` to `.git/info/exclude`
-   of the clone (local: the host's own `.gitignore` is not touched).
-3. Copies what git ignores but the worktree needs: the install layers
-   (`.claude/`, `.trae/`, …) when the host does not track them, and the
-   paths listed in `ai_workspace/parallel/include.txt` (host-maintained,
-   empty by default).
-4. Changes nothing else in the repository: no `extensions.worktreeConfig`,
-   no sparse-checkout, no exclude file, no link. The new worktree is a plain
-   git worktree, so every git command behaves there as in the main checkout.
-   A branch keeps its memory under `ai_workspace/branches/<Pn>/` by path; the
-   shared `notes/` and `scratchpad/` in the worktree hold the main line's
-   files. A new file a session writes to a shared path is moved into the
-   branch directory by the next `cat_parallel.py` command; a committed one
-   too (the move is committed); a main-line file the branch changed is
-   refused by `merge`. git 2.20 or later is required; `start` refuses older.
-
-**What `merge` does**: refuses on uncommitted changes; merges the base into
-the branch inside its worktree (a conflict is left there for the session to
-resolve); validates the result — the branch topic file with the same
-validator plus the prefix rule, the format of every board message, and that
-the branch changed nothing outside `branches/<Pn>/`, `board/` and `memory/` (not the
-main topic tree, not the registry, not another branch's directory); then
-fast-forwards the base in the main checkout. The base moves only on success.
-
-**What `close` does**: lists everything in the worktree that is neither
-committed nor merged — modified, untracked and ignored files alike; only
-runtime artefacts (`ai_workspace/temp/`, caches) and the untouched copies
-`start` made are passed over — and refuses while there is any, or an
-unmerged commit, or no `summary.md`. `--force` is the only way past and it
-prints the list. Then it marks the branch closed in the registry (committed
-on the base, under the same per-repository lock as `start`), removes the
-worktree and, when nothing is unmerged, the branch. The branch directory
-stays in history.
-
-**One warning.** The worktrees live inside the main checkout's directory.
-`git clean -fdx` run there deletes every open branch worktree with whatever
-is in it.
-
-## 9. Uninstall
-
-`uninstall.py` removes installed command/rule files and the install
-record; `ai_workspace/` is never touched.
+并行会话有四条限制。留言不是即时到的，要等两边都动过手才到，见上表 `board` 一行。`merge` 和 `sync` 遇到冲突就停下，基线不动，冲突留在分叉的工作树里，由会话自己解决，脚本不替它合。分叉的工作树只在干净时才移除，怎么判断、怎么越过见上表 `close` 一行。分叉工作树在主检出的目录里面。在主检出里跑 `git clean -ffdx` 会把它们连同里面的东西一起删掉，跑 `git clean -fdx` 则会跳过它们。
