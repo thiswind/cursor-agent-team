@@ -414,7 +414,12 @@ def _uncommit_shared_additions(ctx: Ctx) -> list:
             f"moved {len(moved)} file(s) this branch added at a shared path into branches/{ctx.bid}/:")
         for m in moved:
             print(f"  {m}")
-        git(ctx.host, "commit", "-q", "-m", f"cat: move new memory of {ctx.bid} into its branch directory")
+        # by explicit path only: whatever the session staged beside these
+        # files stays staged and out of this commit
+        wsx = f"{ctx.cat.name}/ai_workspace/"
+        paths = [q for m in moved for q in (m, f"{wsx}branches/{ctx.bid}/{m[len(wsx):]}")]
+        git(ctx.host, "commit", "-q", "-m",
+            f"cat: move new memory of {ctx.bid} into its branch directory", "--", *paths)
     return moved
 
 
@@ -429,13 +434,23 @@ def record_copies(wt: Path, cat: Path, rel_paths) -> None:
         p = wt / rel
         if p.is_file():
             st = p.stat()
-            data[rel] = f"{st.st_size}:{int(st.st_mtime)}"
+            data[rel] = _content_hash(p)                 # what was copied, not when
     write_json(wt / cat.name / "ai_workspace" / STATE_DIR / "copied.json", data)
+
+
+def _content_hash(path: Path) -> str:
+    import hashlib
+    return hashlib.sha256(path.read_bytes()).hexdigest()
 
 
 def _is_runtime(rel: str, catrel: str) -> bool:
     parts = rel.split("/")
     if rel.startswith(f"{catrel}/ai_workspace/temp/"):
+        return True
+    # scratchpad/temp/ wherever it sits — top level or under branches/<Pn>/:
+    # the skills write response temp files there (18 places name it)
+    scratch = parts.index(SCRATCHPAD) if SCRATCHPAD in parts else -1
+    if scratch >= 0 and len(parts) > scratch + 2 and parts[scratch + 1] == "temp":
         return True
     return any(part in RUNTIME_NAMES for part in parts[:-1]) or parts[-1] in RUNTIME_NAMES
 
@@ -467,7 +482,7 @@ def leftovers(ctx: Ctx) -> list:
                     continue
                 if rel in copied:
                     st = q.stat()
-                    if copied[rel] == f"{st.st_size}:{int(st.st_mtime)}":
+                    if copied[rel] == _content_hash(q):
                         continue                       # the copy start made, untouched
                     out.append((f"改过的拷贝 copied then edited", rel))
                     continue
@@ -477,8 +492,10 @@ def leftovers(ctx: Ctx) -> list:
                 continue
             p = ctx.host / path
             if p.is_dir():
-                out.extend(("未跟踪 untracked", q.relative_to(ctx.host).as_posix())
-                           for q in sorted(p.rglob("*")) if q.is_file())
+                out.extend(("未跟踪 untracked", rel)
+                           for q in sorted(p.rglob("*")) if q.is_file()
+                           for rel in (q.relative_to(ctx.host).as_posix(),)
+                           if not _is_runtime(rel, catrel))
             else:
                 out.append(("未跟踪 untracked", path))
         else:
