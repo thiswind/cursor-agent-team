@@ -5,6 +5,7 @@
 ## 为什么有这个工作区
 
 要紧的东西写到这里，不留在对话里。对话很长，没有重点；笔记和草稿是提炼过的部分，仓库把它们带到下一次会话。同类工具的做法可以对照：
+
 - Letta 文档，2026：每个智能体的记忆放在属于它自己的 git 仓库里，根目录有一份 MEMORY.md 索引，https://docs.letta.com/concepts/memfs
 - Ki-Seki/agent-memory 协议，2026：多数回合什么都不记，能重新查到的东西不记，https://github.com/Ki-Seki/agent-memory/blob/main/src/agent_memory/PROTOCOL.md
 - tigerless-labs/agent-memory，2026：一条记忆一个文件，更新用取代，旧的那条留在库里，https://github.com/tigerless-labs/agent-memory
