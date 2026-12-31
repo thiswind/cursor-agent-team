@@ -22,6 +22,11 @@ informational line for the parallel mode (v2.7.0):
                        tabular summary (for the workshop fleet audit)
   --json               machine-readable
 
+  Under the five checks the output ends with one memory line (3.0.0): how
+  many memories are active and how many of them are past their stale_after.
+  It is a count, not a check — it never changes the verdict. The findings
+  themselves are cat_memory.py audit's.
+
   The five checks answer "is CAT installed correctly here?". Whether the
   core paths still work on this version is cat_smoke.py's question; run
   both after an upgrade.
@@ -41,7 +46,7 @@ import os
 import re
 import subprocess
 import sys
-from datetime import datetime, timedelta
+from datetime import date, datetime, timedelta
 from pathlib import Path
 
 SCRIPT_DIR = Path(__file__).resolve().parent
@@ -441,6 +446,43 @@ def check_install(host_root: Path, cat_root: Path):
             "detail": "; ".join(r["detail"] for r in per_record)}
 
 
+def check_memory(cat_root: Path) -> dict:
+    """Agent memory (3.0.0): (active memories, active memories past
+    stale_after). Read from the headers only; a memory whose header cannot
+    be read is not counted. Self-contained on purpose — the installed copy
+    of this file has no sibling to import."""
+    import glob
+    mem = cat_root / "ai_workspace" / "memory"
+    if not mem.is_dir():
+        return {"present": False, "active": 0, "stale": 0,
+                "detail": "no memory/ directory (scaffolded since 3.0.0; the installer adds it)"}
+    today = date.today().isoformat()
+    active = stale = 0
+    stamp = re.compile(r"^\d{8}-\d{6}-.+\.md$")
+    for p in glob.glob(str(mem / "*" / "*.md")):
+        if not stamp.match(os.path.basename(p)):
+            continue                                # a class README
+        try:
+            lines = open(p, encoding="utf-8").read().split("\n")
+        except (OSError, UnicodeDecodeError):
+            continue
+        status = after = None
+        for ln in lines[1:]:
+            if ln.strip() == "---":
+                break
+            if ln.startswith("status:"):
+                status = ln.split(":", 1)[1].strip().strip("\"'")
+            elif ln.startswith("stale_after:"):
+                after = ln.split(":", 1)[1].strip().strip("\"'")
+        if status == "active":
+            active += 1
+            if after and after < today:
+                stale += 1
+    word = "memory" if active == 1 else "memories"
+    detail = f"{active} {word}, {stale} past stale_after"
+    return {"present": True, "active": active, "stale": stale, "detail": detail}
+
+
 # what the four installers copy out of the product tree. _workbuddy/skills is
 # generated from _skills/ and is what the WorkBuddy installer copies (v2.6.0).
 INSTALL_SOURCE_DIRS = ("_skills", "_cursor/rules", "_cursor/commands",
@@ -469,6 +511,7 @@ def doctor(host_root: Path, json_out=False):
     lay = check_layout(host_root)
     inst = check_install(host_root, cat_root)
     par = check_parallel(host_root)
+    mem = check_memory(cat_root)            # 3.0.0: a count, not a check
 
     criticals = []
     if form not in ("plain-dir", "submodule"):
@@ -490,6 +533,7 @@ def doctor(host_root: Path, json_out=False):
         "host": str(host_root), "form": form, "form_detail": form_detail,
         "version": ver, "ignore": ign, "layout": lay, "install": inst,
         "parallel": par,
+        "memory": mem,
         "criticals": criticals, "ok": not criticals,
     }
 
@@ -521,6 +565,8 @@ def doctor(host_root: Path, json_out=False):
                     print(f"            missing: {s}")
         for c in criticals:
             print(f"  CRITICAL: {c}")
+        # the last line (3.0.0): agent memory at a glance
+        print(f"  memory  : {mem['detail']}")
     return result
 
 

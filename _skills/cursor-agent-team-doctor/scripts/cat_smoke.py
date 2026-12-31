@@ -133,24 +133,26 @@ def closing_protocol_note(cat):
     """Would have caught: --wait after the sub-command; notes positional
     order reversed; commit_workspace called with no paths."""
     host = cat.parent
-    rc, out = run(cat, "closing_protocol.py", "--note", "smoke: closing note")
+    rc, out = run(cat, "closing_protocol.py", "--note", "smoke: closing note",
+                  "--memory-skipped", "smoke: nothing to remember")
     note = cat / "ai_workspace" / "notes" / "closing-log.md"
     ok = rc == 0 and note.is_file() and "smoke: closing note" in note.read_text(encoding="utf-8")
     # the closing commit holds that file and only that file
     committed = _git(host, "show", "--format=", "--name-only", "HEAD").stdout.split()
     ok = ok and committed == ["cursor-agent-team/ai_workspace/notes/closing-log.md"]
-    return "closing_protocol --note (6 steps, commits only its note)", ok, out.splitlines()[-1] if out else ""
+    return "closing_protocol --note + --memory-skipped (7 steps, commits only its note)", ok, out.splitlines()[-1] if out else ""
 
 
 def closing_protocol_tree(cat):
     host = cat.parent
     tree_in = host / "tree.md"
     tree_in.write_text(TREE_OK, encoding="utf-8")
-    rc, out = run(cat, "closing_protocol.py", "--tree-file", str(tree_in))
+    rc, out = run(cat, "closing_protocol.py", "--tree-file", str(tree_in),
+                  "--memory-skipped", "smoke: nothing to remember")
     ok = rc == 0 and (cat / "ai_workspace" / "discussion_topics.md").read_text(encoding="utf-8") == TREE_OK
     committed = _git(host, "show", "--format=", "--name-only", "HEAD").stdout.split()
     ok = ok and committed == ["cursor-agent-team/ai_workspace/discussion_topics.md"]
-    return "closing_protocol --tree-file (6 steps, commits only the tree)", ok, out.splitlines()[-1] if out else ""
+    return "closing_protocol --tree-file + --memory-skipped (7 steps, commits only the tree)", ok, out.splitlines()[-1] if out else ""
 
 
 def gateway_topic_round(cat):
@@ -269,6 +271,154 @@ def phase_markers(cat):
     return "verify_response: 3 markers present, in order", ok, out.splitlines()[-1] if out else ""
 
 
+# ------------------------------------------------------- agent memory (3.0.0) ---
+# These come last: they leave memories in the sandbox, and the closing checks
+# above assert the exact contents of their commits.
+
+def _first_line(out):
+    return out.splitlines()[0] if out else ""
+
+
+def memory_round(cat):
+    """new, index, find, show, supersede, promote (skeleton then fill), audit."""
+    ws = cat / "ai_workspace"
+    rc, out = run(cat, "cat_memory.py", "new", "--type", "ruling", "--title", "Smoke ruling",
+                  "--source", "smoke", "--body", "The smoke ruling.", "--at", "20260101-000001")
+    ok = rc == 0 and _first_line(out) == "M-20260101-000001"
+    ok = ok and (ws / "memory" / "rulings" / "20260101-000001-smoke-ruling.md").is_file()
+    rc, out = run(cat, "cat_memory.py", "new", "--type", "lesson", "--title", "Smoke lesson",
+                  "--source", "smoke", "--topic", "A", "--stale-after", "2020-01-01",
+                  "--body", "Run from the product tree.", "--at", "20260101-000002")
+    ok = ok and rc == 0 and _first_line(out) == "M-20260101-000002"
+    rc, out = run(cat, "cat_memory.py", "supersede", "M-20260101-000001", "--type", "ruling",
+                  "--title", "Smoke ruling, revised", "--source", "smoke", "--body", "Revised.",
+                  "--at", "20260101-000003")
+    ok = ok and rc == 0 and _first_line(out) == "M-20260101-000003"
+    old = ws / "memory" / "rulings" / "20260101-000001-smoke-ruling.md"
+    ok = ok and "status: superseded" in old.read_text(encoding="utf-8") \
+        and "superseded_by: M-20260101-000003" in old.read_text(encoding="utf-8")
+    draft = cat.parent / "draft.md"
+    draft.write_text("# draft\n\na long draft that says: index is a cache\n", encoding="utf-8")
+    rc, out = run(cat, "cat_memory.py", "promote", str(draft), "--type", "fact",
+                  "--title", "Smoke fact", "--at", "20260101-000004")
+    ok = ok and rc == 0 and _first_line(out) == "M-20260101-000004" and "Skeleton written" in out
+    body = cat.parent / "body.md"
+    body.write_text("The index is a cache.\n", encoding="utf-8")
+    rc, out = run(cat, "cat_memory.py", "promote", str(draft), "--type", "fact",
+                  "--title", "Smoke fact", "--body-file", str(body), "--at", "20260101-000005")
+    ok = ok and rc == 0 and _first_line(out) == "M-20260101-000004"      # filled in, not a second one
+    fact = ws / "memory" / "facts" / "20260101-000004-smoke-fact.md"
+    ok = ok and fact.read_text(encoding="utf-8").split("---", 2)[2].strip().startswith("The index is a cache.")
+    rc, out = run(cat, "cat_memory.py", "index")
+    idx = ws / "temp" / "memory-index"
+    root = (idx / "INDEX.md").read_text(encoding="utf-8")
+    ok = ok and rc == 0 and len(root.splitlines()) <= 200
+    ok = ok and "M-20260101-000003" in root and "M-20260101-000001" not in root      # superseded: not indexed
+    ok = ok and (idx / "INDEX-A.md").is_file() and "M-20260101-000002" in (idx / "INDEX-A.md").read_text(encoding="utf-8")
+    rc, out = run(cat, "cat_memory.py", "find", "cache", "--type", "fact")
+    ok = ok and rc == 0 and _first_line(out).startswith("M-20260101-000004")
+    rc, out = run(cat, "cat_memory.py", "find", "revised")
+    ok = ok and rc == 0 and "M-20260101-000003" in out and "M-20260101-000001" not in out
+    rc, out = run(cat, "cat_memory.py", "find", "revised", "--include-superseded")
+    ok = ok and rc == 0 and "M-20260101-000001" not in out                       # the old one's title differs
+    rc, out = run(cat, "cat_memory.py", "show", "M-20260101-000003")
+    ok = ok and rc == 0 and "Revised." in out
+    rc, out = run(cat, "cat_memory.py", "audit")
+    ok = ok and rc == 1 and "past stale_after" in out and "M-20260101-000002" in out
+    journal = ws / "temp" / "cat_write_journal"
+    ops = "".join(f.read_text(encoding="utf-8") for f in journal.glob("journal-*.jsonl"))
+    ok = ok and '"op": "memory"' in ops and '"label": "supersede"' in ops
+    return "cat_memory new / supersede / promote / index / find / show / audit", ok, out.splitlines()[-1] if out else ""
+
+
+def memory_refusals(cat):
+    """Every refusal of the design table, plus the gateway's own."""
+    rc, out = run(cat, "cat_memory.py", "new", "--type", "fact", "--title", "No source", "--at", "20260101-000011")
+    ok = rc == 1 and "no source given" in out
+    rc, out = run(cat, "cat_memory.py", "new", "--type", "fact", "--source", "smoke", "--at", "20260101-000011")
+    ok = ok and rc == 2                                              # --title missing: usage error
+    rc, out = run(cat, "cat_memory.py", "new", "--type", "rumour", "--title", "x", "--source", "s")
+    ok = ok and rc == 1 and "--type must be one of" in out
+    rc, out = run(cat, "cat_memory.py", "new", "--type", "fact", "--title", "Twin", "--source", "s",
+                  "--at", "20260101-000003")
+    ok = ok and rc == 1 and "already exists" in out                   # same id as the round's successor
+    rc, out = run(cat, "cat_memory.py", "show", "M-19990101-000000")
+    ok = ok and rc == 1 and "no memory with id" in out
+    rc, out = run(cat, "cat_memory.py", "supersede", "M-19990101-000000", "--type", "fact",
+                  "--title", "x", "--source", "s")
+    ok = ok and rc == 1 and "no memory with id" in out
+    rc, out = run(cat, "cat_memory.py", "supersede", "M-20260101-000001", "--type", "fact",
+                  "--title", "x", "--source", "s")                    # already superseded
+    ok = ok and rc == 1 and "already superseded" in out
+    rc, out = run(cat, "cat_memory.py", "promote", str(cat.parent / "no-such-draft.md"),
+                  "--type", "fact", "--title", "x")
+    ok = ok and rc == 1 and "source file not found" in out
+    # the gateway itself: a replace whose expected text is stale, and a path outside the memory zones
+    target = cat / "ai_workspace" / "memory" / "facts" / "20260101-000004-smoke-fact.md"
+    bad = json.dumps({"label": "smoke", "creates": [], "replaces": [
+        {"rel": "memory/facts/20260101-000004-smoke-fact.md", "expect_md5": "0" * 32, "content": "x"}]})
+    rc, out = run(cat, "cat_write.py", "memory", stdin=bad)
+    ok = ok and rc == 1 and "changed since it was read" in out
+    ok = ok and "The index is a cache." in target.read_text(encoding="utf-8")   # nothing landed
+    evil = json.dumps({"label": "smoke", "creates": [
+        {"rel": "../discussion_topics.md", "content": "x"},
+        {"rel": "plans/evil.md", "content": "x"},
+        {"rel": "memory/../../evil.md", "content": "x"}], "replaces": []})
+    rc, out = run(cat, "cat_write.py", "memory", stdin=evil)
+    ok = ok and rc == 1 and out.count("outside memory/") + out.count("inside ai_workspace") == 3
+    ok = ok and not (cat.parent / "evil.md").exists() and not (cat / "ai_workspace" / "plans" / "evil.md").exists()
+    ok = ok and "Traceback" not in out
+    return "cat_memory refusals (7) + gateway memory refusals (stale replace, 3 escaping paths)", ok, out.splitlines()[-1] if out else ""
+
+
+def memory_closing_gate(cat):
+    """Step 4 is not skippable: no answer stops; both answers are written down."""
+    host = cat.parent
+    note = cat / "ai_workspace" / "notes" / "closing-log.md"
+    rc, out = run(cat, "closing_protocol.py", "--note", "smoke: gate")
+    ok = rc == 1 and "STOPPED at step 4/7 memory" in out and '"4/7": "FAILED"' in out
+    rc, out = run(cat, "closing_protocol.py", "--note", "smoke: gate", "--memory-skipped", "smoke: nothing this round")
+    ok = ok and rc == 0 and "MEMORY-GATE: SKIP(smoke: nothing this round)" in note.read_text(encoding="utf-8")
+    # the round's memories (written earlier, never committed) go with the closing commit, even on a skip
+    committed = sorted(_git(host, "show", "--format=", "--name-only", "HEAD").stdout.split())
+    memories = [c for c in committed if c.startswith("cursor-agent-team/ai_workspace/memory/")]
+    ok = ok and committed == sorted(memories + ["cursor-agent-team/ai_workspace/notes/closing-log.md"])
+    ok = ok and any(c.endswith("000003-smoke-ruling-revised.md") for c in memories) \
+        and any(c.endswith("000004-smoke-fact.md") for c in memories) \
+        and any(c.endswith("000001-smoke-ruling.md") for c in memories)       # superseded ones are history: kept
+    rc, out = run(cat, "closing_protocol.py", "--note", "smoke: gate", "--memory", "M-19990101-000000")
+    ok = ok and rc == 1 and "not an active memory" in out
+    rc, out = run(cat, "closing_protocol.py", "--note", "smoke: gate",
+                  "--memory-skipped", "a", "--memory", "M-20260101-000003")
+    ok = ok and rc == 1 and "not both" in out
+    rc, out = run(cat, "closing_protocol.py", "--note", "smoke: gate", "--memory", "M-20260101-000003")
+    text = note.read_text(encoding="utf-8")
+    ok = ok and rc == 0 and "MEMORY-GATE: PASS — recorded or updated this round: M-20260101-000003" in text
+    # everything was committed by the previous closing; this one holds the note only
+    committed = _git(host, "show", "--format=", "--name-only", "HEAD").stdout.split()
+    ok = ok and committed == ["cursor-agent-team/ai_workspace/notes/closing-log.md"]
+    rc, out = run(cat, "cat_doctor.py", "--root", str(host))
+    ok = ok and rc == 0 and "memory  : 3 memories, 1 past stale_after" in out
+    return "closing memory gate (undecided stops; skip and pass are written down; memories committed) + doctor line", ok, out.splitlines()[-1] if out else ""
+
+
+def installed_memory_script(cat):
+    """The copy an installer places under <host>/.trae/skills/<skill>/scripts/
+    has no sibling script: it must find the product and its gateway by itself."""
+    dst = install_layer(cat, "cursor-agent-team-memory", "cat_memory.py")
+    r = subprocess.run([PY, "-B", str(dst), "find", "cache"], cwd=str(cat.parent),
+                       capture_output=True, text=True)
+    out, rc = (r.stdout + "\n" + r.stderr).strip(), r.returncode
+    ok = rc == 0 and _first_line(out).startswith("M-20260101-000004")
+    ok = ok and "Traceback" not in out and "No module named" not in out
+    r = subprocess.run([PY, "-B", str(dst), "new", "--type", "fact", "--title", "Installed copy",
+                        "--source", "smoke", "--at", "20260101-000020"], cwd=str(cat.parent),
+                       capture_output=True, text=True)
+    out, rc = (r.stdout + "\n" + r.stderr).strip(), r.returncode
+    ok = ok and rc == 0 and _first_line(out) == "M-20260101-000020"
+    return "cat_memory find + new from the INSTALLED copy", ok, out.splitlines()[-1] if out else ""
+
+
 def real_workspace_untouched(real_ws, t_start):
     """Nothing under the REAL product's ai_workspace/ was written while the
     set ran: no file carries an mtime from inside the run window, and no
@@ -286,7 +436,8 @@ CHECKS = (closing_protocol_note, closing_protocol_tree, gateway_topic_round,
           gateway_notes, validator_accepts,
           validator_rejects_r2, dispatch_return_accepts,
           dispatch_return_rejects, dispatch_no_strike_writes_nothing,
-          installed_dispatch_return_release_report, phase_markers)
+          installed_dispatch_return_release_report, phase_markers,
+          memory_round, memory_refusals, memory_closing_gate, installed_memory_script)
 
 
 # ------------------------------------------------------------------- main ---

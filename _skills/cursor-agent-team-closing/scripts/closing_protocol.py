@@ -1,17 +1,24 @@
 #!/usr/bin/env python3
 """Closing Protocol - One-command session wrap-up (G8).
 
-Orchestrates the six closing steps (the first five were prompt paragraphs,
-AGENTS-GUIDE sec.4), stopping at the first failure with a recovery hint:
+Orchestrates the seven closing steps (the first five were prompt paragraphs,
+AGENTS-GUIDE sec.4; step 4, the memory gate, came with agent memory in 3.0.0),
+stopping at the first failure with a recovery hint:
 
   1. topic-tree round   : if --tree-file given, land it via validate_topic_tree
                           (skip if omitted); report uncommitted-checks hint
   2. verify             : if --verify-file given, run verify_response on it
   3. notes              : if --note given, append to notes/ (via cat_write)
-  4. snapshot           : refresh the handoff snapshot note (create only if
+  4. memory gate (3.0.0): was anything this round worth remembering? The
+                          session answers in one of two ways: --memory ID...
+                          (written with cat_memory.py) or --memory-skipped
+                          REASON. Either answer is written to the closing
+                          note (via cat_write); no answer stops here
+  5. snapshot           : refresh the handoff snapshot note (create only if
                           --snapshot-title given)
-  5. commit             : run commit_workspace.py (add -f + assert + commit)
-  6. round-audit        : warning only — product commits in the --audit-since
+  6. commit             : run commit_workspace.py (add -f + assert + commit);
+                          the --memory files are committed with the rest
+  7. round-audit        : warning only — product commits in the --audit-since
                           window that produced no new topic-tree round
 
 Usage:
@@ -123,6 +130,27 @@ def step_note(args):
     return ok, info
 
 
+def step_memory(args):
+    """Step 4 (agent memory, 3.0.0). The gate has to be answered; the answer
+    does not have to be a memory. Rulings first, then decisions, lessons,
+    facts. Skipping is normal and is written down as skipped."""
+    sys.path.insert(0, str(SCRIPTS))
+    try:
+        import cat_memory as cm
+    except Exception as e:  # pragma: no cover
+        return False, [f"cat_memory.py could not be imported: {e}"]
+    ok, line = cm.gate_line(args.memory, args.memory_skipped, WORKSPACE)
+    if not ok:
+        return False, line + ["Fix: cat_memory.py new --type ... --title ... --source ... "
+                              "--body ..., then pass --memory <id>; or --memory-skipped \"REASON\"."]
+    note_file = args.note_file or "closing-log.md"
+    r = subprocess.run(
+        [PY, str(SCRIPTS / "cat_write.py"), "--wait", "30", "notes",
+         "--append", line, note_file],
+        capture_output=True, text=True)
+    return r.returncode == 0, (r.stdout.strip().splitlines() or r.stderr.strip())[0]
+
+
 def step_snapshot(args):
     if not args.snapshot_title:
         return True, "skipped (no --snapshot-title)"
@@ -141,6 +169,22 @@ def step_snapshot(args):
     path.write_text(body, encoding="utf-8")
     args.snapshot_path = path
     return True, f"wrote {path.relative_to(PRODUCT.parent)}"
+
+
+def _memory_uncommitted() -> list:
+    """Memory files that are new or changed, as paths relative to the host
+    root (what commit_workspace.py takes). File by file on purpose: the
+    helper asserts per path, and a directory path does not pass that."""
+    if not (WORKSPACE / "memory").is_dir():
+        return []
+    r = subprocess.run(
+        ["git", "status", "--porcelain", "-z", "--untracked-files=all", "--",
+         str(WORKSPACE / "memory")],
+        capture_output=True, text=True, cwd=str(PRODUCT.parent))
+    if r.returncode != 0:
+        return []
+    # git prints them relative to the host root, which is the form the helper takes
+    return [entry[3:] for entry in r.stdout.split("\0") if entry.strip()]
 
 
 def step_commit(args):
@@ -162,8 +206,12 @@ def step_commit(args):
     # written in step 4 is committed with the round (it stayed untracked before)
     if getattr(args, "snapshot_path", None):
         written.append(args.snapshot_path.relative_to(PRODUCT.parent))
+    # memory files are tracked state (3.0.0): a ruling written on the spot
+    # during the round is committed with the round, whether or not --memory names it
+    written += _memory_uncommitted()
     if not written:
-        return True, "skipped (nothing written this round: no --tree-file, no --note, no --snapshot-title)"
+        return True, ("skipped (nothing written this round: no --tree-file, no --note, "
+                      "no --snapshot-title, no --memory)")
     msg = args.commit_msg or f"chore: CAT session closing {datetime.now().strftime('%Y-%m-%d %H:%M')}"
     r = subprocess.run(
         [PY, str(SCRIPTS / "commit_workspace.py")] + [str(w) for w in written] + ["-m", msg],
@@ -229,7 +277,7 @@ def step_round_audit(args):
 
 
 def main() -> int:
-    p = argparse.ArgumentParser(description="One-command session wrap-up (six steps)")
+    p = argparse.ArgumentParser(description="One-command session wrap-up (seven steps)")
     p.add_argument("--tree-file", help="new topic-tree content file to land via validator")
     p.add_argument("--force", action="store_true", help="pass --force to the topic-tree update")
     p.add_argument("--verify-file", help="response file to verify (with --stamp)")
@@ -237,6 +285,10 @@ def main() -> int:
     p.add_argument("--note", help="closing note text to append to notes/")
     p.add_argument("--note-file", default="closing-log.md",
                    help="notes file name (default closing-log.md)")
+    p.add_argument("--memory", action="append", metavar="ID",
+                   help="memory id(s) recorded this round (cat_memory.py new / supersede / promote)")
+    p.add_argument("--memory-skipped", dest="memory_skipped", metavar="REASON",
+                   help="nothing worth remembering this round; REASON goes into the closing note")
     p.add_argument("--snapshot-title", help="title for a handoff snapshot note")
     p.add_argument("--commit-msg", help="commit message for step 5")
     p.add_argument("--no-commit", action="store_true", help="skip step 5")
@@ -245,12 +297,13 @@ def main() -> int:
     args = p.parse_args()
 
     steps = [
-        ("1/6 topic-tree", lambda: step_tree(args)),
-        ("2/6 verify", lambda: step_verify(args)),
-        ("3/6 note", lambda: step_note(args)),
-        ("4/6 snapshot", lambda: step_snapshot(args)),
-        ("5/6 commit", lambda: step_commit(args)),
-        ("6/6 round-audit", lambda: step_round_audit(args)),
+        ("1/7 topic-tree", lambda: step_tree(args)),
+        ("2/7 verify", lambda: step_verify(args)),
+        ("3/7 note", lambda: step_note(args)),
+        ("4/7 memory", lambda: step_memory(args)),
+        ("5/7 snapshot", lambda: step_snapshot(args)),
+        ("6/7 commit", lambda: step_commit(args)),
+        ("7/7 round-audit", lambda: step_round_audit(args)),
     ]
     report = {}
     for name, fn in steps:
