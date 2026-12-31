@@ -1,17 +1,25 @@
 ---
 name: cursor-agent-team-closing
-description: "Orchestrate the six closing steps — topic-tree round, response verify, closing note, handoff snapshot, commit, round audit — via closing_protocol.py; stop-at-first-failure with recovery hints. Invoke when: session wrap-up / closing; handoff / archive this session; topic tree round before ending; commit the workspace. WorkBuddy host: routed by description (no alwaysApply rules); invoke with /cursor-agent-team-closing. Cognitive artifacts go to CAT ai_workspace/ topic tree, never WorkBuddy .workbuddy/memory/."
+description: "Orchestrate the seven closing steps — topic-tree round, response verify, closing note, the memory gate, handoff snapshot, commit, round audit — via closing_protocol.py; stop-at-first-failure with recovery hints. The memory gate (3.0.0) must be answered: --memory ID... or --memory-skipped REASON. Invoke when: session wrap-up / closing; handoff / archive this session; topic tree round before ending; commit the workspace; the closing memory gate: was anything worth remembering. WorkBuddy host: routed by description (no alwaysApply rules); invoke with /cursor-agent-team-closing. Cognitive artifacts go to CAT ai_workspace/ topic tree, never WorkBuddy .workbuddy/memory/."
 agent_created: true
 ---
-# CAT Operation Skill — Session Closing (six steps, one command)
+# CAT Operation Skill — Session Closing (seven steps, one command)
 
-Six steps become one command (the first five were prompt paragraphs; the sixth, the round audit, was added 2026-11-30). Each step is skipped when its argument is absent, so partial closings stay honest; the commit step runs commit_workspace.py (add -f + per-path assert), the same helper shipped in v0.23.0.
+Seven steps become one command (the first five were prompt paragraphs; the round audit was added 2026-11-30, the memory gate in 3.0.0). Each step other than the memory gate is skipped when its argument is absent, so partial closings stay honest; the commit step runs commit_workspace.py (add -f + per-path assert), the same helper shipped in v0.23.0.
+
+**The memory gate (step 4, 3.0.0).** Closing asks whether anything this round is worth remembering — rulings first, then decisions, lessons, facts. Answer it one of two ways, and either answer is written into the closing note:
+- something is: write it (`cat_memory.py new` or `supersede`), then
+  pass `--memory <id>` for each memory of this round;
+- nothing is: pass `--memory-skipped "REASON"`. Most rounds remember
+  nothing; that is normal.
+
+With neither, the protocol stops at step 4. The gate has to be answered; the answer does not have to be a memory. Memory files written during the round (a ruling taken down on the spot) are committed with the round whether or not `--memory` names them.
 
 ## The scripts (single source of truth)
 
 | Command | What it does |
 |---|---|
-| `python cursor-agent-team/_scripts/closing_protocol.py` | orchestrator: --tree-file / --verify-file / --note / --snapshot-title / --commit-msg |
+| `python cursor-agent-team/_scripts/closing_protocol.py` | orchestrator: --tree-file / --verify-file / --note / --memory ID... | --memory-skipped REASON / --snapshot-title / --commit-msg |
 | `python cursor-agent-team/_scripts/commit_workspace.py` | add -f + per-path tracked assert + commit (v0.23.0) |
 
 ## Rules (hard)
@@ -19,6 +27,7 @@ Six steps become one command (the first five were prompt paragraphs; the sixth, 
 - Closing is one command, not six remembered steps
 - A failed step prints its recovery hint; earlier steps are already done — do not redo them
 - Snapshot notes are CREATE-only; never edit old snapshots
+- The memory gate is answered every closing: --memory ID... or --memory-skipped REASON. Skipping is normal; leaving it unstated stops the protocol
 
 ## References
 
@@ -28,9 +37,10 @@ Six steps become one command (the first five were prompt paragraphs; the sixth, 
 ---
 <!-- Generated from commands.yaml by _scripts/build_commands.py — do not edit by hand. Edit commands.yaml and regenerate. -->
 
-**Version**: v1.1.0 (Updated: 2026-12-31)
+**Version**: v1.2.0 (Updated: 2026-12-31)
 
 **Version History**:
+- v1.2.0 (CAT v3.0.0, 2026-12-31): seven steps — step 4 is the memory gate (--memory ID... or --memory-skipped REASON, written to the closing note; undecided stops the protocol); the commit step takes memory files written during the round
 - v1.1.0 (CAT v2.6.0, 2026-12-31): step count corrected to six — the round audit has run as step 6/6 since 2026-11-30 while this text said five
 - v1.0.0 (2026-09-08): five-step orchestrator
 

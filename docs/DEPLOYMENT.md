@@ -65,10 +65,10 @@ and the scratchpad tracked. If `cat_doctor.py` still reports
 
 | Platform | Installer | Installs |
 |---|---|---|
-| **Trae CN (primary)** | `install.py` (default) or `install_trae_cn.py` | `.trae/skills/` (18: router + 6 masks + 6 habits + 5 operations, `parallel` since v2.7.0) + `.trae/rules/*.md` (cat-router + six masks) + `.trae/commands/*.md` + `AGENTS.md`; traecli-compatible |
+| **Trae CN (primary)** | `install.py` (default) or `install_trae_cn.py` | `.trae/skills/` (19: router + 6 masks + 6 habits + 5 operations, `parallel` since v2.7.0, + `memory` since 3.0.0) + `.trae/rules/*.md` (cat-router + six masks) + `.trae/commands/*.md` + `AGENTS.md`; traecli-compatible |
 | Cursor (experimental, not supported for now) | `install.py --ide cursor` | `.cursor/commands/*.md` + `.cursor/rules/*.mdc` |
-| Claude Code (side-target) | `install_claude_code.py` | `.claude/commands/*.md`, `.claude/rules/`, skills → `.claude/skills/` (14: router + 6 masks + 6 habits + `parallel`, since v2.7.0) |
-| WorkBuddy (experimental, not supported for now; since v2.6.0) | `install.py --ide workbuddy` (or `install_workbuddy.py`) | `.workbuddy/skills/` (18 skills, generated from `_skills/` into `_workbuddy/skills/` with `agent_created: true` + routing cues); no rules dir or command files |
+| Claude Code (side-target) | `install_claude_code.py` | `.claude/commands/*.md`, `.claude/rules/`, skills → `.claude/skills/` (15: router + 6 masks + 6 habits + `parallel` since v2.7.0 and `memory` since 3.0.0) |
+| WorkBuddy (experimental, not supported for now; since v2.6.0) | `install.py --ide workbuddy` (or `install_workbuddy.py`) | `.workbuddy/skills/` (19 skills, generated from `_skills/` into `_workbuddy/skills/` with `agent_created: true` + routing cues); no rules dir or command files |
 
 Supported hosts (v2.6.0): **Trae CN and Claude Code**. The Cursor and WorkBuddy adapters are present in the tree as experimental and are not supported for now.
 

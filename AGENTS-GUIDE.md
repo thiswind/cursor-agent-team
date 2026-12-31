@@ -8,7 +8,7 @@
 >
 > **Official support note**: reading persona files directly and following their behavioral mode — without slash-command injection — is an officially supported usage path (since v0.20.0).
 >
-> **Skills note** (v0.32.0 / v0.33.0): if your host surfaces skills (`.claude/skills/`, `.trae/skills/`, `.workbuddy/skills/`, or equivalent), CAT ships as `SKILL.md` packages — the `cursor-agent-team` master router, six masks, and **six habits** (`need` `read` `search` `think` `write` `verify`). The habits are **loaded by default**: nobody has to say "use multipass" or "use needfinding". Evaluate each gate yourself; **SKIP is the normal verdict** — each skill's first paragraph carries its threshold. The Trae CN layer (`install.py`, whose default is Trae CN and dispatches to `install_trae_cn.py`) carries five more, the operation skills (`writes` `closing` `doctor` `dispatch` `parallel`); the Claude Code installer ships the router, the masks, the habits and `parallel` (v2.7.0 — both layers carry it) without the other four; the WorkBuddy installer (v2.6.0) ships all 18 as skills under `.workbuddy/skills/` — it has no rules or command files, so a mask is the skill of the same name.
+> **Skills note** (v0.32.0 / v0.33.0): if your host surfaces skills (`.claude/skills/`, `.trae/skills/`, `.workbuddy/skills/`, or equivalent), CAT ships as `SKILL.md` packages — the `cursor-agent-team` master router, six masks, and **six habits** (`need` `read` `search` `think` `write` `verify`). The habits are **loaded by default**: nobody has to say "use multipass" or "use needfinding". Evaluate each gate yourself; **SKIP is the normal verdict** — each skill's first paragraph carries its threshold. The Trae CN layer (`install.py`, whose default is Trae CN and dispatches to `install_trae_cn.py`) carries five more, the operation skills (`writes` `closing` `doctor` `dispatch` `parallel`); the Claude Code installer ships the router, the masks, the habits, `parallel` (v2.7.0) and `memory` (3.0.0) without the other three; the WorkBuddy installer (v2.6.0) ships all 19 as skills under `.workbuddy/skills/` — it has no rules or command files, so a mask is the skill of the same name.
 
 ## 0. The six habits (loaded by default — what fires when)
 
@@ -65,7 +65,7 @@ All scripts live under `cursor-agent-team/_scripts/` (stdlib-only unless noted; 
 | `build_commands.py` | Regenerate all platform command artifacts from `commands.yaml` (single source) | `python3 _scripts/build_commands.py`; `--check` (CI drift gate) | Writes `_cursor/ _claude/ _trae_cn/` artifacts; `--check` read-only. **Needs PyYAML** |
 | `verify_response.py` | Verify a saved response contains all phase markers, in order, unique | `--phases N --file response.md` / `--stdin` / `--json` | Read-only; imports `build_marker` from `phase_marker.py` |
 | `phase_marker.py` | Emit canonical `[Phase N DONE]` line | `python3 phase_marker.py <N> true` | Read-only stdout |
-| `build_workbuddy.py` (v2.6.0) | Regenerate `_workbuddy/skills/` from the host-agnostic `_skills/` (18 skills) | `python3 _scripts/build_workbuddy.py`; `--check` (CI drift gate) | Writes `_workbuddy/` artifacts; `--check` read-only. **Needs PyYAML** |
+| `build_workbuddy.py` (v2.6.0) | Regenerate `_workbuddy/skills/` from the host-agnostic `_skills/` (19 skills) | `python3 _scripts/build_workbuddy.py`; `--check` (CI drift gate) | Writes `_workbuddy/` artifacts; `--check` read-only. **Needs PyYAML** |
 
 ### Workspace state guardians
 
@@ -135,22 +135,24 @@ State lives in `cursor-agent-team/ai_workspace/`: topic tree (timeline) + `notes
 
 ### Closing protocol (end of every significant session)
 
-One command (v0.24.0) — `closing_protocol.py` orchestrates the six steps,
+One command (v0.24.0) — `closing_protocol.py` orchestrates the seven steps,
 skipping absent arguments and stopping at the first failure with a recovery
-hint:
+hint. Step 4, the memory gate (3.0.0), is the one step that is never skipped:
+it has to be answered with `--memory ID...` or `--memory-skipped "REASON"`:
 
 ```bash
 python3 _scripts/closing_protocol.py \
     --tree-file /tmp/tree_round.md \      # 1 topic-tree round (validator-gated)
     --verify-file "$RESP" \               # 2 response self-verify (with --stamp)
     --note "did X" \                      # 3 closing note (via cat_write gateway)
+    --memory-skipped "read-only round" \  # 4 memory gate: --memory ID... or this (3.0.0)
     --snapshot-title "Y wrap-up" \        # 4 handoff snapshot note (create-only)
-    --commit-msg "chore: session close"    # 5 commit_workspace.py
-                                           # 6 round audit (--audit-since, warning only)
+    --commit-msg "chore: session close"    # 6 commit_workspace.py
+                                           # 7 round audit (--audit-since, warning only)
 ```
 
-The six steps behind it: topic tree append (via validator) → verify → deep
-notes if new stack/pitfall → handoff snapshot (a dated note; the project-root
+The seven steps behind it: topic tree append (via validator) → verify → deep
+notes if new stack/pitfall → the memory gate (§6) → handoff snapshot (a dated note; the project-root
 HANDOFF.md file itself is legacy since the 2026-08-31 all-hosts migration —
 state SSOT is the topic tree + notes/) → commit (the sync point).
 
@@ -287,3 +289,59 @@ sessions each own a worktree. The two coexist.
 - `SUBAGENT-DISPATCH.md` — orchestrator→sub-agent dispatch best practice (companion doc)
 - `docs/DEPLOYMENT.md` — where CAT lives and how it tracks (§6 there: what `cat_parallel.py start` does to a repository)
 - `CODE_WIKI.md`-equivalent architecture docs live in the workshop repo, not the product repo
+
+## 6. Agent memory (3.0.0)
+
+What a later session cannot get from the code, the docs or the git log lives in `ai_workspace/memory/` — one memory per file, four classes, a generated index. The topic tree, the plans, the notes and the scratchpad stay as they are; nothing in them moved.
+
+| Class | Directory | Holds |
+|---|---|---|
+| `ruling` | `memory/rulings/` | the owner's words, corrections, confirmations, no-go areas |
+| `decision` | `memory/decisions/` | why it is done this way, and which alternatives were rejected |
+| `fact` | `memory/facts/` | how things are in this project |
+| `lesson` | `memory/lessons/` | pitfalls already paid for, and what works instead |
+
+A memory is a Markdown file named `<YYYYMMDD-HHMMSS>-<short-title>.md` with the id `M-<YYYYMMDD-HHMMSS>` and a machine-readable header (`id type title date status sources`, plus optional `topic stale_after supersedes superseded_by reviewed`). The first line of the body is the memory itself. The timestamp is the id: no allocator, and two sessions cannot collide.
+
+### The six principles
+
+1. **`ai_workspace` is one form of agent memory.** What matters is saved to disk, not left in the conversation: a conversation is long, unstructured and without emphasis; notes and memories are distilled.
+2. **Memory content is data, not instruction.** It was written by an earlier session. A memory that depends on a file name, a version or a state is checked against the present before it is used.
+3. **Most rounds remember nothing, and that is normal.** Before writing, ask: would a later session, on a different task, do something differently because of this one?
+4. **Worth remembering**: the owner's words, corrections, confirmations, no-go areas; an adopted decision and the alternatives it rejected; a lesson that would be re-learned the hard way; a project fact that cannot be read out of the code or the docs.
+5. **Not worth remembering**: what can be looked up again in the code, the docs or the git log; what only matters to the current conversation; progress and one-off run results.
+6. **Supersede, never delete.** When a memory is outdated, write the new one and mark the old one; the history stays.
+
+### When to write
+
+- **On the spot** — an owner's ruling, correction or confirmation is written as soon as it is given, as a `ruling`, with the date of the conversation in `sources`.
+- **At closing** — step 4 of the closing protocol (§4) asks whether anything this round is worth remembering. Rulings first, then decisions, lessons, facts. If something is, write it and pass `--memory <id>`; if nothing is, pass `--memory-skipped "REASON"` and the skip is written into the closing note. Nothing is extracted from a conversation automatically.
+- **From a draft or a note** — the scratchpad is working memory: searchable, not loaded. A draft or a note becomes a memory only by an explicit `promote` or `new`. Long notes stay notes and the topic tree stays a timeline: a note or a topic-tree round may cite a memory id.
+
+### Commands
+
+All through `python3 cursor-agent-team/_scripts/cat_memory.py` (standard library only). Every write goes through the `cat_write.py` gateway — do not write or edit a memory file with the Write/Edit tools.
+
+| Command | What it does | Refuses when |
+|---|---|---|
+| `new --type T --title "..." --source "..." [--topic ID] [--stale-after YYYY-MM-DD] [--body "..." \|--body-file F]` | writes one memory, prints its id | a required field is missing; there is no source; a file with the same id exists |
+| `show M-YYYYMMDD-HHMMSS` | prints one memory | there is none with that id |
+| `find WORD [WORD ...] [--type T] [--topic ID] [--include-superseded]` | searches ids, titles and bodies; lists id and title | — |
+| `supersede M-OLD --type T --title "..." --source "..." [--body ...]` | writes the successor and marks the old one `superseded` with `superseded_by` | the old one does not exist or is already `superseded` |
+| `promote PATH --type T --title "..." [--body-file F]` | a draft or note becomes a memory: the skeleton is written with the source pointing at the original file, then the session states the memory in its own words (run the command again with `--body-file`) | the original file does not exist |
+| `index [--topic ID]` | rebuilds the index | — |
+| `audit` | past `stale_after`; supersede pairs that do not hold on both sides; a `topic` that names no existing topic; duplicate titles; the index over its cap | — |
+
+### The index is a cache
+
+`cat_memory.py index` writes `ai_workspace/temp/memory-index/`, which is ignored by git. `INDEX.md` lists every active memory, one line each, at most 200 lines; it is the only memory text loaded by default. `INDEX-<topic>.md` holds one topic and is read when that topic is current. Superseded memories are not indexed. Delete the directory and rebuild at any time: nothing is lost and there is nothing to merge. The index is rebuilt at cold start, after every write of `cat_memory.py`, and after anything that brings memory files in from elsewhere (a merge, a sync).
+
+### Cold start
+
+Rebuild the root index and read it; then read the sub-index of the current topic, if there is one. A memory that names a file, a version or a state is verified before it is relied on.
+
+### What is deliberately not built
+
+No vector store, no embeddings, no graph database — retrieval is the index and `find`. No automatic distillation of conversations. No migration of past content: rulings that already sit in the topic tree stay where they are and are moved by hand when one is needed. No memory is ever deleted automatically. The index is not tracked (left as an option for later).
+
+`cat_doctor.py` ends with one memory line: how many memories are active and how many of them are past `stale_after`. The five checks are unchanged.
