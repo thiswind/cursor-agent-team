@@ -16,6 +16,10 @@ ai_workspace/temp/
 ai_workspace/scratchpad/temp/
 ai_workspace/branches/*/scratchpad/temp/
 # legacy top-level session scratch (pre-v0.24 layouts)
+# agent memory (3.0.0): memory/ IS tracked (one file per memory); only its
+# generated index is a cache and stays out of git. Covered by temp/ above;
+# named here so the intent is readable and a test can pin it.
+ai_workspace/temp/memory-index/
 ai_workspace/sessions/
 # caches
 ai_workspace/**/.pytest_cache/

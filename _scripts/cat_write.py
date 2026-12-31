@@ -23,6 +23,9 @@ Operations (whitelist — unregistered targets are REJECTED):
                                 v2.7.0) — same validator plus R7
   board-post       --to --subject [--body-file]   post a board message
   board-reply      ID [--body-file]               reply to a board message
+  memory                       (stdin: one JSON transaction) the agent
+                               memory files and its generated index, on
+                               behalf of cat_memory.py — see op_memory
 
 Usage:
   python cat_write.py notes --append project-x.md "message"
@@ -48,7 +51,7 @@ import subprocess
 import sys
 import time
 from datetime import datetime
-from pathlib import Path
+from pathlib import Path, PurePosixPath
 
 SCRIPT_DIR = Path(__file__).resolve().parent
 
@@ -634,6 +637,109 @@ def op_lock_report(args) -> dict:
 
 
 # ---------------------------------------------------------------------------
+# Operation: memory (3.0.0) — one checked transaction, for cat_memory.py
+# ---------------------------------------------------------------------------
+
+MEMORY_ZONES = ("memory", "temp/memory-index")
+
+
+def _memory_target(rel) -> Path:
+    """Resolve a memory-zone path or name why it is refused. Nothing outside
+    memory/ and its index directory can be reached through this operation."""
+    if not isinstance(rel, str) or not rel or "\\" in rel:
+        raise ValueError(f"bad rel: {rel!r}")
+    parts = rel.split("/")
+    if PurePosixPath(rel).is_absolute() or any(p in ("", ".", "..") for p in parts):
+        raise ValueError(f"rel must stay inside ai_workspace/: {rel!r}")
+    ws = WORKSPACE.resolve()
+    target = (ws / rel).resolve()
+    inside = any(ws / z in target.parents for z in MEMORY_ZONES)
+    if not inside or ws not in target.parents:
+        raise ValueError(f"rel is outside memory/ and temp/memory-index/: {rel!r}")
+    if target.exists() and not target.is_file():
+        raise ValueError(f"not a file: {rel!r}")
+    return target
+
+
+def _full_md5(text: str) -> str:
+    return hashlib.md5(text.encode("utf-8")).hexdigest()
+
+
+def op_memory(payload: dict, wait: float) -> dict:
+    """Land a memory transaction: `creates` (must not exist) and `replaces`
+    (the file must still hold the text whose md5 the caller read) in ONE
+    take under the gateway lock. Every item is checked before anything is
+    written, so a rejected transaction changes nothing — two sessions on one
+    checkout cannot both supersede the same memory."""
+    errors = []
+    if not isinstance(payload, dict):
+        return {"ok": False, "errors": ["memory payload must be a JSON object"]}
+    label = payload.get("label") if isinstance(payload.get("label"), str) else "memory"
+    creates, replaces = [], []
+    for item in payload.get("creates") or []:
+        try:
+            if not isinstance(item, dict):
+                raise ValueError("item must be an object")
+            target = _memory_target(item["rel"])
+            content = item["content"]
+            if not isinstance(content, str):
+                raise ValueError("content must be a string")
+            if target.exists():
+                raise ValueError(f"already exists: {item['rel']}")
+            creates.append((item["rel"], target, content))
+        except (KeyError, TypeError, ValueError) as e:
+            errors.append(f"create: {e}")
+    for item in payload.get("replaces") or []:
+        try:
+            if not isinstance(item, dict):
+                raise ValueError("item must be an object")
+            target = _memory_target(item["rel"])
+            content = item["content"]
+            if not isinstance(content, str):
+                raise ValueError("content must be a string")
+            if not target.is_file():
+                raise ValueError(f"no such file: {item['rel']}")
+            digest = _full_md5(target.read_text(encoding="utf-8"))
+            if digest != item["expect_md5"]:
+                raise ValueError(f"{item['rel']} changed since it was read — read it again")
+            replaces.append((item["rel"], target, content, item["expect_md5"]))
+        except (KeyError, TypeError, ValueError) as e:
+            errors.append(f"replace: {e}")
+    seen = [rel for rel, *_ in creates + replaces]
+    if len(set(seen)) != len(seen):
+        errors.append("a file is listed twice")
+    if errors:
+        journal_append({"op": "memory", "label": label, "outcome": "rejected",
+                        "errors": errors[:5]})
+        return {"ok": False, "errors": errors}
+
+    def clash() -> list:
+        out = [f"create: already exists: {rel}" for rel, target, _c in creates if target.exists()]
+        out += [f"replace: {rel} changed since it was read — read it again"
+                for rel, target, _c, digest in replaces
+                if not target.is_file() or _full_md5(target.read_text(encoding="utf-8")) != digest]
+        return out
+
+    with gateway(wait) as waited:
+        late = clash()                      # re-check under the lock
+        if late:
+            journal_append({"op": "memory", "label": label, "outcome": "rejected",
+                            "errors": late[:5], "wait_s": round(waited, 3)})
+            return {"ok": False, "errors": late}
+        for _rel, target, content in creates:
+            target.parent.mkdir(parents=True, exist_ok=True)
+            atomic_replace(target, content)
+        for _rel, target, content, _digest in replaces:
+            atomic_replace(target, content)
+        journal_append({"op": "memory", "label": label, "outcome": "ok",
+                        "creates": [c[0] for c in creates],
+                        "replaces": [r[0] for r in replaces],
+                        "wait_s": round(waited, 3)})
+    return {"ok": True, "label": label,
+            "message": f"{len(creates)} created, {len(replaces)} replaced"}
+
+
+# ---------------------------------------------------------------------------
 # CLI
 # ---------------------------------------------------------------------------
 
@@ -685,6 +791,8 @@ def main() -> int:
 
     sub.add_parser("lock-wait-report", help="lock wait statistics")
 
+    sub.add_parser("memory", help="memory transaction (JSON on stdin; used by cat_memory.py)")
+
     args = p.parse_args()
 
     try:
@@ -706,6 +814,11 @@ def main() -> int:
             result = op_journal(args)
         elif args.op == "lock-wait-report":
             result = op_lock_report(args)
+        elif args.op == "memory":
+            try:
+                result = op_memory(json.load(sys.stdin), args.wait)
+            except json.JSONDecodeError as e:
+                result = {"ok": False, "errors": [f"memory: stdin is not JSON: {e}"]}
         else:  # pragma: no cover
             result = {"ok": False, "errors": [f"unknown op {args.op}"]}
     except GatewayLockTimeout as e:
