@@ -29,14 +29,15 @@ time this script runs (merge, sync, status: "adopted"). What a branch
 commits at a shared path is refused by merge. No link, no sparse-checkout,
 no repository setting is involved.
 
-Commands (run the copyCommands (run the copy inside the checkout you mean):
+Commands (run the copy inside the checkout you mean: a script writes into the
+checkout it sits in, whatever the working directory is):
 
     start --name <name> [--base <branch>]   main checkout only
     status                                  branches, ahead/behind, unread
     merge [--message MSG]                   validate, then move the base
     sync                                    merge the base into this branch
-    board post --to <Pn|main|all> --subject S [--body-file F]
-    board reply <id> [--body-file F]
+    board post --to <Pn|main|all> --subject S --body-file F
+    board reply <id> --body-file F      the body is required (`-` for stdin)
     board unread [--all]
     adopt                      move new memory into the branch directory
     close [--keep] [--force]
@@ -189,10 +190,12 @@ def branch_exists(root: Path, branch: str) -> bool:
     return git(root, "rev-parse", "--verify", "-q", f"refs/heads/{branch}").returncode == 0
 
 
-def gateway(cat: Path, *args) -> dict:
-    """Run the write gateway (cat_write.py); its JSON result."""
+def gateway(cat: Path, *args, stdin_text: str = None) -> dict:
+    """Run the write gateway (cat_write.py); its JSON result. `stdin_text`
+    is forwarded for a body given as `-`."""
     r = subprocess.run([sys.executable, "-B", str(cat / "_scripts" / "cat_write.py"), *args],
-                       capture_output=True, text=True)
+                       capture_output=True, text=True,
+                       input=stdin_text, stdin=None if stdin_text is not None else subprocess.DEVNULL)
     try:
         return json.loads(r.stdout)
     except json.JSONDecodeError:
@@ -841,7 +844,7 @@ def _start_locked(ctx: Ctx, name: str, base: str, args) -> int:
     for line in (
         f"你现在是并行会话 {bid}（{name}），工作目录是 {wt}。",
         f"1. 冷启动照常，另读 {CAT_DIR}/ai_workspace/branches/INDEX.md，并运行 cat_parallel.py board unread。",
-        f"2. 话题写在自己的分叉 {CAT_DIR}/ai_workspace/branches/{bid}/topic.md：编号一律以 {bid}. 开头，"
+        f"2. 话题写在自己的分叉 {CAT_DIR}/ai_workspace/branches/{bid}/topic.md：根编号 [{bid}] 与以 {bid}. 开头的子编号，"
         "经 cat_write.py branch-topic 写入。笔记、草稿、台账写到 "
         f"{CAT_DIR}/ai_workspace/branches/{bid}/ 下（共用位置 notes/、scratchpad/ 里主线原有的文件只读）。",
         "3. 主话题树 discussion_topics.md 只由主会话写；要动主线，到留言板给 main 发请求。",
@@ -1043,7 +1046,8 @@ def cmd_board(args) -> int:
         if args.subject:
             argv += ["--subject", args.subject]
     body = ["--body-file", args.body_file] if args.body_file else []
-    res = gateway(ctx.cat, *argv, *body)
+    res = gateway(ctx.cat, *argv, *body,
+                  stdin_text=sys.stdin.read() if args.body_file == "-" else None)
     if not res.get("ok"):
         say("留言没写成：", "the message was not written:")
         for e in res.get("errors", []):
@@ -1167,12 +1171,12 @@ def main() -> int:
     bp = bsp.add_parser("post", help="post a message (via the write gateway)")
     bp.add_argument("--to", required=True, help="Pn, main or all")
     bp.add_argument("--subject", required=True)
-    bp.add_argument("--body-file", help="file holding the body (`-` for stdin)")
+    bp.add_argument("--body-file", required=True, help="file holding the body (`-` for stdin)")
     bp = bsp.add_parser("reply", help="reply to a message (via the write gateway)")
     bp.add_argument("id", help="id of the message replied to")
     bp.add_argument("--to", help="default: the writer of the message replied to")
     bp.add_argument("--subject", help="default: Re: <original subject>")
-    bp.add_argument("--body-file", help="file holding the body (`-` for stdin)")
+    bp.add_argument("--body-file", required=True, help="file holding the body (`-` for stdin)")
     bu = bsp.add_parser("unread", help="print messages after the cursor and advance it")
     bu.add_argument("--all", action="store_true", help="print every message, cursor unchanged")
     bu.add_argument("--keep", action="store_true", help="print the unread ones but leave the cursor")

@@ -68,7 +68,7 @@ def sh(cmd, cwd):
 
 def main():
     parser = argparse.ArgumentParser(description="CAT workspace closing-commit helper")
-    parser.add_argument("paths", nargs="+", help="Paths under the host root (ai_workspace files) to commit")
+    parser.add_argument("paths", nargs="+", help="Files under the host root to commit (file paths only; a directory is refused)")
     parser.add_argument("-m", "--message", default="chore: CAT workspace state update",
                         help="Commit message")
     parser.add_argument("--dry-run", action="store_true", help="Stage+assert only, no commit")
@@ -84,6 +84,10 @@ def main():
     resolved = []
     for p in args.paths:
         rp = (HOST_ROOT / p).resolve()
+        if rp.is_dir():
+            print(f"ERROR: {p} is a directory: name the files inside it one by one "
+                  f"(nothing has been staged or committed)")
+            sys.exit(1)
         if not rp.exists():
             print(f"ERROR: path does not exist: {p} (resolved {rp})")
             sys.exit(1)

@@ -26,7 +26,7 @@ session and may depend on file names, versions or a state that has changed.
 Verify before use; `stale_after` marks the memories that must be.
 
 Commands:
-  new        --type T --title T [--topic] [--source S]... [--stale-after D]
+  new        --type T --title T --source S... [--topic] [--stale-after D]
              [--body TEXT | --body-file F]...        write one, print the id
   show       ID                                    print one
   find       WORD [WORD...] [--type] [--topic] [--include-superseded]

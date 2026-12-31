@@ -52,7 +52,7 @@ The loop carries machine-checkable mechanism markers (RFC-003 marker protocol v2
 
 ### Step 2.0a — Draft (viewpoint-round loop)
 
-1. Create/update a file under `ai_workspace/scratchpad/drafts/` (preferred) or `analysis/` for outlines.
+1. Create/update a file under `ai_workspace/scratchpad/drafts/` (preferred) or `analysis/` for outlines; the `write` habit keeps its own archive under `scratchpad/writes/`.
 2. **Pre-compose sentence logic before drafting** (MUST): enumerate the claims in order, then pre-assign every explanation a standalone sentence slot — appended after the claim it serves, or folded into that sentence's main clause. Only after the sentence plan is set may drafting begin.
 3. **Round loop (two-layer structure — viewpoint ≠ round, never confuse them)**:
    - Round 1: pass over the whole segment once per viewpoint (each pass = rewrite the full paragraph/section with that viewpoint's sensitivities active), appending one ledger entry per viewpoint: `[轮1·V1] 本稿要点/该视角暴露的问题/改动`. The set of viewpoints IS round 1; five viewpoints is not "five rounds".
@@ -96,7 +96,7 @@ Write the reviewed prose to the plan's target file (write-first for serious prod
 
 **Human edit boundary**: Writer performs AI-side draft/review only. User should do final human review before submission (maintain authorship control).
 
-**Release gate before Final is called done (verify piece, RFC-002 B4)**: before Step 2.1 is reported complete, evaluate `VERIFY-GATE`. `PASS` when the prose ships outward or a reader will judge it (submission, publication, outward-formal text): write a release report (`ai_workspace/scratchpad/verify/<id>-<YYYYMMDD>_release.md`, first line `VERIFY-GATE: PASS`) with a lens set (first read cold · adversarial reader · intent-vs-draft 对照 · cross-version numbers/claims · AI-slop residue), a round ledger where every fix restarts the count, one empty round after the last fix, residual risks, and a three-state verdict (可放行 / 附条件放行 / 不放行); check with `python cursor-agent-team/_scripts/verify_mechanism.py verify <report>`. `SKIP(理由)` for casual notes and internal drafts. Convergence of the compose loop (`CONVERGED: R<n>`) is about the *edits*; the release gate is about the *reader* — both, not either.
+**Release gate before Final is called done (verify piece, RFC-002 B4)**: before Step 2.1 is reported complete, evaluate `VERIFY-GATE`. `PASS` when the prose ships outward or a reader will judge it (submission, publication, outward-formal text): write a release report (`ai_workspace/scratchpad/verify/<产物名>-<YYYYMMDD>.md` (the verify habit's archive), first line `VERIFY-GATE: PASS`) with a lens set (first read cold · adversarial reader · intent-vs-draft 对照 · cross-version numbers/claims · AI-slop residue), a round ledger where every fix restarts the count, one empty round after the last fix, residual risks, and a three-state verdict (可放行 / 附条件放行 / 不放行); check with `python cursor-agent-team/_scripts/verify_mechanism.py verify <report>`. `SKIP(理由)` for casual notes and internal drafts. Convergence of the compose loop (`CONVERGED: R<n>`) is about the *edits*; the release gate is about the *reader* — both, not either.
 
 ---
 

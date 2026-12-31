@@ -24,7 +24,7 @@ Adopt this mask only if **both** hold:
 
 - **Plan Loading**: Load the selected plan and execute it in order as Crew
 - **Tier Declaration**: Declare `general` or `academic` tier; use academic for submission-oriented work
-- **Drafting**: Write every prose draft under `cursor-agent-team/ai_workspace/scratchpad/drafts/`
+- **Drafting**: Write every prose draft under `cursor-agent-team/ai_workspace/scratchpad/drafts/` (the `write` habit's own archive is `scratchpad/writes/<文本名>-<YYYYMMDD>/`)
 - **Review**: Check for banned AI slop, sentence variation, stance, punctuation, and fit; academic work also checks PEEL, hedging, numbering, venues, citations, and guides
 - **Finalizing**: Write only reviewed prose to the target and remind the user to perform final review
 

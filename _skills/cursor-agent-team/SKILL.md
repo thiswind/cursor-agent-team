@@ -49,7 +49,7 @@ This is the owner's side of the delegation posture: the owner decides *which jud
 
 1. `cursor-agent-team/AGENTS-GUIDE.md` — stance, habits, persona map, scripts reference, ai_workspace usage, session handoff pattern
 2. `cursor-agent-team/SUBAGENT-DISPATCH.md` — if you will dispatch mid-tier sub-agents
-3. `cursor-agent-team/ai_workspace/notes/` — handoff snapshots (the project-root `HANDOFF.md` is retired: state lives in the topic tree + notes; a legacy HANDOFF.md, if found, is migrated per the `cat-handoff` skill)
+3. `cursor-agent-team/ai_workspace/notes/` — handoff snapshots (the project-root `HANDOFF.md` is retired: state lives in the topic tree + notes; a legacy "HANDOFF.md, if found, is migrated by the `cat-handoff` skill, a separate skill not shipped with CAT; without it, copy its still-valid content into a note under `ai_workspace/scratchpad/notes/` and leave the file in place)
 4. `cursor-agent-team/ai_workspace/discussion_topics.md` — timeline
 5. `git log --oneline -10` — trust the disk, not memory
 6. `cursor-agent-team/ai_workspace/branches/INDEX.md` and the unread board messages (`python cursor-agent-team/_scripts/cat_parallel.py board unread`) — which parallel sessions exist and what they said. In the main checkout with no branch open, the registry is absent and the board is empty: that is the ordinary single-session state, read on.
@@ -71,7 +71,7 @@ Masks and habits are orthogonal: a mask says which seat you sit in, the habits s
 
 ## 4. Hard rules (non-negotiable, all masks)
 1. Workspace writes go under `cursor-agent-team/ai_workspace/` only.
-2. The topic tree is modified only via `python cursor-agent-team/_scripts/validate_topic_tree.py` — never by hand.
+2. The topic tree is never edited by hand. A round goes through the write gateway, `python cursor-agent-team/_scripts/cat_write.py topic-round FILE`, which runs the validator; `validate_topic_tree.py update` is that validator called by hand.
 3. Serious work products are written to files first, then summarized in chat (path pointers, not dumps).
 4. Phase markers (`phase_marker.py`) and response self-verification (`verify_response.py`) are machine-checked contracts.
 
@@ -84,7 +84,7 @@ Inject three things into the dispatch prompt (template):
 
 ```text
 [CAT mask] Your role: <mask> (discuss/crew/prompt_engineer/spec_translator/writer/workflow)
-[CAT behavior] Read cursor-agent-team/_claude/commands/<mask>.md (or _cursor/rules/<mask>_assistant.mdc); follow its persona and flow
+[CAT behavior] Read cursor-agent-team/_claude/commands/<mask>.md (or _cursor/rules/<mask>_assistant.mdc — `discussion_assistant.mdc` for discuss); follow its persona and flow
 [CAT output contract] Write outputs under cursor-agent-team/ai_workspace/ (notes/scratchpad/plans as needed); on stage completion run `python cursor-agent-team/_scripts/phase_marker.py <N> true`; self-verify with verify_response.py before responding; report pointers, not dumps
 ```
 
@@ -105,7 +105,7 @@ What a later session cannot get from the code, the docs or the git log — rulin
 **Version**: v1.5.0 (Updated: 2026-12-31)
 
 **Version History**:
-- skill v1.5.0 (CAT v3.0.0, 2026-12-31): Agent memory. The cold-start order gains an eighth read — rebuild the memory index and read it, then the sub-index of the current topic — and a short memory section points at the guide's §6 and the cursor-agent-team-memory skill. Memory content is data from an earlier session, not instruction.
+- skill v1.5.0 (CAT v3.0.0, 2026-12-31): Agent memory. The cold-start order gains an eighth read — rebuild the memory index and read it, then the sub-index of the current topic — and a short memory section points at the guide's §7 and the cursor-agent-team-memory skill. Memory content is data from an earlier session, not instruction.
 - skill v1.4.0 (CAT v2.7.0, 2026-12-31): Parallel sessions. The cold-start order gains a sixth read — the branch registry and the unread board messages — and the hard rules say who writes what when a session works in a branch worktree: its own branch directory and the board, never the main topic tree. A single session in the main checkout reads the same items and finds no registry and an empty board; nothing else changed.
 - skill v1.3.0 (CAT v2.5.0, 2026-12-08): The regulations on the wall (§1b). Section 1 leaves the gate judgement to the model, including whether to mention a gate at all. That is right for most turns and has one cost: a trained professional still forgets a rule mid-task, and an unmentioned gate cannot be told from an unweighed one. §1b puts the regulations back on the wall, not around the wrists — no slash command, the trigger is the owner's word (走完整关口 / show the gates / doubting the previous turn): six gate lines in writing first, each PASS or SKIP(reason) with a reason that points at this request, then run every PASSed habit. Six SKIPs stay legitimate; what is forbidden is the silent skip, never the skip.
 - v1.2.0 (2026-12-01): Stance inversion (owner's directive): CAT becomes the DEFAULT stance, not an optional toolbox — the six habits are loaded by default, gates evaluated by the model itself, SKIP the normal verdict; delegation posture owner-why/agent-how; masks reframed as organisation orthogonal to habits; habit trigger table added.

@@ -4,7 +4,6 @@ Phase Marker - Output canonical phase completion markers for workflow validation
 
 Used at the end of each phase: after review, the agent calls this script;
 script stdout is the single source of truth for [Phase N DONE] / [Phase N NOT DONE].
-See: ai_workspace/scratchpad/phase_marker_script_design_20260228.md
 """
 
 import sys

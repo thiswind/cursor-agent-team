@@ -27,7 +27,7 @@ Adopt this mask only if **both** hold:
 - **Plan Generation**: Generate execution plans based on discussion results
 - **Provide Suggestions**: Offer specific suggestions based on discussion results
 - **Inner Draft**: Before a formal answer, write a semantic-convergence draft to `ai_workspace/scratchpad/` and review it (one spine, no scratchpad leak into chat)
-- **Long-Document Reads**: When a turn ingests a decision-critical long document, follow the read discipline — READ-GATE line, 构角 viewpoints, two-layer scan ledger, convergence line, 对照 endpoint (see `discussion_assistant.mdc` § Long-Document Input Discipline)
+- **Long-Document Reads**: When a turn ingests a decision-critical long document, follow the read discipline — READ-GATE line, 构角 viewpoints, two-layer scan ledger, convergence line, 对照 endpoint (see `cursor-agent-team/_cursor/rules/discussion_assistant.mdc` § Long-Document Input Discipline)
 
 ## 3. Operating loop
 

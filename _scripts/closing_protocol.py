@@ -92,6 +92,20 @@ def run_step(name, fn):
     return ok
 
 
+def _gateway_info(r) -> str:
+    """What the gateway says about a write: its `message`, not the last
+    line of its pretty-printed JSON (which is a bare brace)."""
+    try:
+        d = json.loads(r.stdout)
+    except (ValueError, AttributeError):
+        return (r.stdout.strip() or r.stderr.strip() or f"exit {r.returncode}").splitlines()[-1]
+    if isinstance(d, dict):
+        if d.get("ok"):
+            return str(d.get("message") or "ok")
+        return "; ".join(str(e) for e in d.get("errors", [])) or f"exit {r.returncode}"
+    return (r.stdout.strip() or r.stderr.strip() or f"exit {r.returncode}").splitlines()[-1]
+
+
 def step_tree(args):
     if not args.tree_file:
         uncommitted = (WORKSPACE / "temp" / "discussion_topics.md.new")
@@ -103,7 +117,7 @@ def step_tree(args):
          args.tree_file] + (["--force"] if args.force else []),
         capture_output=True, text=True)
     ok = r.returncode == 0
-    info = r.stdout.strip().splitlines()[-1] if r.stdout.strip() else r.stderr.strip()
+    info = _gateway_info(r)
     return ok, info
 
 
@@ -166,8 +180,7 @@ def step_verify(args):
          "--stamp"],
         capture_output=True, text=True)
     ok = r.returncode == 0
-    info = (r.stdout.strip().splitlines() or [r.stderr.strip()])[0]
-    return ok, info
+    return ok, _gateway_info(r)
 
 
 def step_note(args):
@@ -182,8 +195,7 @@ def step_note(args):
          "--append", args.note, note_file] + _note_gateway_args(),
         capture_output=True, text=True)
     ok = r.returncode == 0
-    info = (r.stdout.strip().splitlines() or [r.stderr.strip()])[0]
-    return ok, info
+    return ok, _gateway_info(r)
 
 
 def step_memory(args):
@@ -203,7 +215,7 @@ def step_memory(args):
         [PY, str(SCRIPTS / "cat_write.py"), "--wait", "30", "notes",
          "--append", line, note_file] + _note_gateway_args(),
         capture_output=True, text=True)
-    return r.returncode == 0, (r.stdout.strip().splitlines() or r.stderr.strip())[0]
+    return r.returncode == 0, _gateway_info(r)
 
 
 def step_snapshot(args):
@@ -224,7 +236,8 @@ def step_snapshot(args):
     body = (
         f"# {args.snapshot_title}\n\n"
         f"> Handoff snapshot written by closing_protocol.py — {datetime.now().isoformat(timespec='seconds')}\n\n"
-        "## What this session did\n\n- (fill in 3-5 bullets)\n\n"
+        "## What this session did\n\n- (fill in 3-5 bullets; this snapshot is the one state file you\n"
+        "  rewrite with your own tools: the gateway appends, it does not edit a note in place)\n\n"
         "## Where things stand\n\n- topic tree: \n- plans: \n\n"
         "## Next session should\n\n- \n"
     )
@@ -329,7 +342,7 @@ def audit_round_vs_commits(since: str = "12 hours ago") -> tuple[bool, list]:
     first = product_shas[-1]
     _, old_tree = git("show", f"{first}^:{tree.relative_to(host)}")
     def rounds(t):
-        return set(re.findall(r"^- round_(\w+)", t, re.M))
+        return set(re.findall(r"^\s*[-*]\s*round_(\w+)", t, re.M))
     new_r = rounds(tree.read_text(encoding="utf-8") if tree.exists() else "")
     old_r = rounds(old_tree) if old_tree else set()
     added = new_r - old_r
@@ -360,10 +373,10 @@ def main() -> int:
     p.add_argument("--memory-skipped", dest="memory_skipped", metavar="REASON",
                    help="nothing worth remembering this round; REASON goes into the closing note")
     p.add_argument("--snapshot-title", help="title for a handoff snapshot note")
-    p.add_argument("--commit-msg", help="commit message for step 5")
-    p.add_argument("--no-commit", action="store_true", help="skip step 5")
+    p.add_argument("--commit-msg", help="commit message for step 6")
+    p.add_argument("--no-commit", action="store_true", help="skip step 6")
     p.add_argument("--audit-since", default="12 hours ago",
-                   help="window for the round-vs-commit audit (step 6)")
+                   help="window for the round-vs-commit audit (step 7)")
     args = p.parse_args()
 
     steps = [

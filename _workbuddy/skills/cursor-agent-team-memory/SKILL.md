@@ -19,7 +19,7 @@ is dropped: the root keeps the newest of each class in turn, each class
 says how many more it has and where (`INDEX-<class>.md`, written in the
 same run with every entry and no cap), and `audit` reports the
 overflow. The header counts the memories it could not read.
-`INDEX-<topic>.md` is read when that
+`INDEX-<topic>.md` is read when that topic is current.
 
 ## The six principles
 

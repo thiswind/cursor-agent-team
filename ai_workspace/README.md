@@ -49,7 +49,7 @@ commit.
 ## NEVER DO (Hard Constraints)
 
 - NEVER delete protected files (see Protected Files section)
-- NEVER save notes outside `scratchpad/notes/`
+- NEVER save notes outside `scratchpad/notes/` (the one exception is written by the gateway itself: closing records and handoff snapshots land in `ai_workspace/notes/`)
 - NEVER save plans outside `plans/`
 - NEVER modify `discussion_topics.md` without following validation flow
 - NEVER use paths outside `ai_workspace/` for temporary files

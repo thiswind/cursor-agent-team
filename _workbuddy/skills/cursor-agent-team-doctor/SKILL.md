@@ -5,7 +5,7 @@ agent_created: true
 ---
 # CAT Operation Skill — CAT Health Check (cold start & upgrades)
 
-The two-command self-check table from AGENTS-GUIDE sec.5.2, promoted to one command. On the v0.24.0 whitelist policy the ignore check reports whether the state layer is actually tracked — catching both legacy ignore-all remnants and fresh installs where nothing was added yet. The five checks answer "is CAT installed correctly here?". They do not answer "do the core paths still work on this version?" — that is the smoke set's question, and the two are run at the same moment.
+The self-check of AGENTS-GUIDE sec.5.2 as one command. On the v0.24.0 whitelist policy the ignore check reports whether the state layer is actually tracked — catching both legacy ignore-all remnants and fresh installs where nothing was added yet. The five checks answer "is CAT installed correctly here?". They do not answer "do the core paths still work on this version?" — that is the smoke set's question, and the two are run at the same moment.
 
 ## The scripts (single source of truth)
 
@@ -31,10 +31,10 @@ The two-command self-check table from AGENTS-GUIDE sec.5.2, promoted to one comm
 ---
 <!-- Generated from commands.yaml by _scripts/build_commands.py — do not edit by hand. Edit commands.yaml and regenerate. -->
 
-**Version**:  (Updated: )
+**Version**: v1.3.0 (Updated: 2026-12-31)
 
 **Version History**:
-- v1.3.0: two shapes only, plain directory and git submodule; a directory that is neither is form=unknown (critical). Fifth check renamed orphans to layout
+- v1.3.0 (CAT v3.0.0, 2026-12-31): two shapes only, plain directory and git submodule; a directory that is neither is form=unknown (critical). Fifth check renamed orphans to layout
 - v1.2.0 (CAT v2.5.1, 2026-12-08): fifth check, install layer — issue #12, second case. The four checks read the product tree only, so a host could carry v2.x in cursor-agent-team/ and a copy of an older release under .<host>/ and pass. The fifth compares every install record with the product tree file by file; stale is critical.
 - v1.1.0 (CAT v2.5.1, 2026-12-08): cat_smoke.py added — issue #12. The doctor passed while the closing protocol's --note and --tree-file paths had failed on argparse since v0.24.0; nothing exercised the real invocation path. Twelve fixed tasks, positive and negative, run on a throwaway host.
 - v1.0.0 (2026-09-08): four checks + --fleet
