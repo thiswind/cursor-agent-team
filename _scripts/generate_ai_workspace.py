@@ -3,8 +3,7 @@
 Generate ai_workspace from config at install time.
 PLAN-AF-001: single config (JSON) at cursor-agent-team root; this script creates
 dirs and writes seed files. Symlinks at notes/ and inspiration_capital/cards are
-removed first if present — except the branch links a parallel-session worktree
-puts there (notes/ -> branches/<Pn>/notes), which v2.7.0 leaves alone.
+removed first if present.
 """
 
 import json
@@ -503,10 +502,13 @@ writes the registry.
 | `notes/`, `scratchpad/` | The branch's memory, tracked and carried by merge | the session, through the ordinary paths |
 | `summary.md` | A few lines for the sessions that come after; `close` asks for it | the session |
 
-Inside the branch's worktree the ordinary `ai_workspace/notes/` and
-`ai_workspace/scratchpad/<habit>/` are links into this directory, so the path
-every skill names already lands here. The main topic tree is written by the
-main session only; a branch asks for a main-line change on the board.
+Write your memory here: `branches/<Pn>/notes/`, `branches/<Pn>/scratchpad/…`.
+The shared `ai_workspace/notes/` and `scratchpad/` in the worktree hold the
+main line's files — read them, do not change them. A new file written there
+by mistake is moved into this directory by the next `cat_parallel.py merge`,
+`sync` or `status`; a changed or committed one is refused by `merge`, with
+the `git mv` that fixes it. The main topic tree is written by the main
+session only; a branch asks for a main-line change on the board.
 
 **Last Updated**: 2026-12-31
 """,
@@ -525,13 +527,15 @@ so a message reaches its readers by merge and sync — it is not instant.
 
 **Last Updated**: 2026-12-31
 """,
+            "parallel/include.txt": "",
             "scratchpad/README.md": """# Scratchpad
 
 Working archives under `cursor-agent-team/ai_workspace/scratchpad/`. Since
 v2.7.0 the scratchpad is agent memory and is tracked by git — ledgers,
 drafts and session notes travel with the repository. Only `scratchpad/temp/`
-(response temp files) is left out. In a parallel-session worktree these
-directories are links into `branches/<Pn>/scratchpad/`.
+(response temp files) is left out. In a parallel-session worktree a
+branch keeps its own memory under `branches/<Pn>/scratchpad/`; the shared
+directories hold the main line's files.
 
 ## Six-habit archives (machine-checked)
 
@@ -576,16 +580,10 @@ def load_config(config_path):
 
 
 def remove_symlinks_if_any(ai_workspace_root):
-    """Remove symlinks at notes and inspiration_capital/cards if they are symlinks.
-
-    Kept: a link that points into branches/ — that is the redirect a
-    parallel-session worktree puts at notes/ (cat_parallel.py, v2.7.0); it
-    is recreated there on the next run even if removed."""
+    """Remove symlinks at notes and inspiration_capital/cards if they are symlinks."""
     for subpath in ["notes", "inspiration_capital/cards"]:
         p = Path(ai_workspace_root) / subpath
-        if p.is_symlink():
-            if "branches" in Path(os.readlink(p)).parts:
-                continue
+        if p.exists() and p.is_symlink():
             p.unlink()
 
 

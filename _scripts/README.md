@@ -37,7 +37,7 @@ Hard constraint validation scripts for deterministic LLM output validation.
 | `phase_marker.py` | Output canonical phase markers for workflow validation | `<phase> <done>`, `--help` |
 | `role_identity/*.py` | Role declaration | (no flags) |
 | `cat_write.py` | Single write gateway to shared state (notes, topic round, plan status, branch topic file, board message) | `notes --append`, `topic-round`, `branch-topic --branch Pn`, `board-post`, `board-reply` |
-| `cat_parallel.py` | Parallel sessions: one git worktree per session | `start --name`, `status`, `merge`, `sync`, `board post\|reply\|unread`, `close` |
+| `cat_parallel.py` | Parallel sessions: one git worktree per session | `start --name`, `status`, `merge`, `sync`, `adopt`, `board post\|reply\|unread`, `close` |
 
 ## Usage Examples
 

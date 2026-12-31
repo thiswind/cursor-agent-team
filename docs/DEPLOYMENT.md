@@ -203,16 +203,15 @@ warning: they are empty in a new worktree.
    (`.claude/`, `.trae/`, …) when the host does not track them, and the
    paths listed in `ai_workspace/parallel/include.txt` (host-maintained,
    empty by default).
-4. Turns on `extensions.worktreeConfig` in the host's `.git/config` and
-   sets a sparse-checkout on the new worktree that leaves the shared memory
-   zones (`ai_workspace/notes/`, `ai_workspace/scratchpad/*/`, the session
-   directories) out of it. At each of those paths it puts a link into
-   `ai_workspace/branches/<Pn>/`, and gives the worktree its own
-   `core.excludesFile` so the links are invisible to `git status` and
-   `git add -A`. Result: the path every skill names resolves to the branch
-   directory, and the main checkout's files are never written from a branch.
-   Where this cannot be built, `start` says so and the session writes under
-   `branches/<Pn>/` by path; `merge` refuses anything at a shared location.
+4. Changes nothing else in the repository: no `extensions.worktreeConfig`,
+   no sparse-checkout, no exclude file, no link. The new worktree is a plain
+   git worktree, so every git command behaves there as in the main checkout.
+   A branch keeps its memory under `ai_workspace/branches/<Pn>/` by path; the
+   shared `notes/` and `scratchpad/` in the worktree hold the main line's
+   files. A new file a session writes to a shared path is moved into the
+   branch directory by the next `cat_parallel.py` command; a committed one
+   too (the move is committed); a main-line file the branch changed is
+   refused by `merge`. git 2.20 or later is required; `start` refuses older.
 
 **What `merge` does**: refuses on uncommitted changes; merges the base into
 the branch inside its worktree (a conflict is left there for the session to
@@ -222,14 +221,19 @@ the branch changed nothing outside `branches/<Pn>/` and `board/` (not the
 main topic tree, not the registry, not another branch's directory); then
 fast-forwards the base in the main checkout. The base moves only on success.
 
-**What `close` does**: refuses while the worktree has an uncommitted file,
-an unmerged commit or no `summary.md`; marks the branch closed in the
-registry (committed on the base), removes the worktree and, when nothing is
-unmerged, the branch. The branch directory stays in history.
+**What `close` does**: lists everything in the worktree that is neither
+committed nor merged — modified, untracked and ignored files alike; only
+runtime artefacts (`ai_workspace/temp/`, caches) and the untouched copies
+`start` made are passed over — and refuses while there is any, or an
+unmerged commit, or no `summary.md`. `--force` is the only way past and it
+prints the list. Then it marks the branch closed in the registry (committed
+on the base, under the same per-repository lock as `start`), removes the
+worktree and, when nothing is unmerged, the branch. The branch directory
+stays in history.
 
-The repository keeps `extensions.worktreeConfig` after the last branch is
-closed; it is harmless and removing it is not required. Git older than 2.20
-cannot read a repository with it set.
+**One warning.** The worktrees live inside the main checkout's directory.
+`git clean -fdx` run there deletes every open branch worktree with whatever
+is in it.
 
 ## 9. Uninstall
 

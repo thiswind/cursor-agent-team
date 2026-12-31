@@ -21,13 +21,15 @@ cursor-agent-team/ai_workspace/:
 The worktree lives at <host>/.cat/worktrees/<Pn>-<name>/ on branch
 cat/<Pn>-<name>; `.cat/` is ignored locally (.git/info/exclude).
 
-Inside the worktree the paths every skill already uses resolve to the
-branch directory, so no skill has to remember another path: notes/ and
-scratchpad/<habit>/ there are links into branches/<Pn>/. Git is told to
-keep the shared copies out of that worktree (sparse-checkout), so two
-branches never write the same path.
+Memory (notes, scratchpad, session records) is tracked and lives at paths
+every branch shares. A branch keeps its own memory under branches/<Pn>/:
+the shared paths in its worktree hold the main line's files, readable, and a
+new file a session writes there is moved into the branch directory the next
+time this script runs (merge, sync, status: "adopted"). What a branch
+commits at a shared path is refused by merge. No link, no sparse-checkout,
+no repository setting is involved.
 
-Commands (run the copy inside the checkout you mean):
+Commands (run the copyCommands (run the copy inside the checkout you mean):
 
     start --name <name> [--base <branch>]   main checkout only
     status                                  branches, ahead/behind, unread
@@ -36,6 +38,7 @@ Commands (run the copy inside the checkout you mean):
     board post --to <Pn|main|all> --subject S [--body-file F]
     board reply <id> [--body-file F]
     board unread [--all]
+    adopt                      move new memory into the branch directory
     close [--keep] [--force]
 
 Writes to the board and to a branch topic file go through cat_write.py.
@@ -44,14 +47,13 @@ Exit codes: 0 ok, 1 refused or failed (the base is not moved), 2 usage.
 """
 
 import argparse
-import io
 import json
 import os
 import re
 import shutil
 import subprocess
 import sys
-import tarfile
+import time
 from datetime import datetime
 from pathlib import Path
 
@@ -61,29 +63,24 @@ WORKTREE_ROOT = ".cat/worktrees"
 BRANCH_PREFIX = "cat/"
 REGISTRY = "ai_workspace/branches/INDEX.md"
 INCLUDE_FILE = "ai_workspace/parallel/include.txt"
-STATE_DIR = "temp/cat_parallel"          # untracked: cursors and redirect state
+STATE_DIR = "temp/cat_parallel"          # untracked: cursors, the record of copied files
 MAIN = "main"
 ACTIVE = "active"
 CLOSED = "closed"
 FAILED = "failed"
 
 BRANCH_RE = re.compile(r"^P[1-9][0-9]*$")
-NAME_RE = re.compile(r"^[A-Za-z0-9][A-Za-z0-9._-]{0,39}$")
 TOPIC_BRANCH_RE = re.compile(r"^cat/(P[1-9][0-9]*)-(.+)$")
 
-# Memory zones (relative to ai_workspace/). In the main checkout they are
-# ordinary tracked directories. In a branch worktree each is replaced by a
-# link to branches/<Pn>/<zone>, so a session that follows the path a skill
-# names lands in its own directory.
+# Memory zones (relative to ai_workspace/), tracked and shared by every
+# checkout. A branch's own memory belongs under branches/<Pn>/<zone>.
 FIXED_ZONES = ("notes", "crew/sessions", "prompt_engineer/sessions", "spec_translator/sessions")
 SCRATCHPAD = "scratchpad"
-# directories the scaffold and the six habits use; any other directory an
-# agent creates under scratchpad/ is adopted the same way on the next run
-KNOWN_SCRATCH = ("notes", "analysis", "scripts", "temp", "drafts", "figures", "research",
-                 "needs", "reads", "searches", "thinks", "writes", "verify")
-HABIT_SCRATCH = ("needs", "reads", "searches", "thinks", "writes", "verify")
+MEMORY_ZONES = (f"{SCRATCHPAD}/*", *FIXED_ZONES)
 # install layers a host usually ignores; a new worktree would have no CAT
 INSTALL_LAYERS = (".claude", ".trae", ".cursor", ".workbuddy")
+# git older than this cannot be checked here; refuse rather than guess
+GIT_MIN = (2, 20)
 
 
 # ---------------------------------------------------------------------------
@@ -106,7 +103,15 @@ def die(zh: str, en: str = "") -> None:
 # ---------------------------------------------------------------------------
 
 def git(cwd: Path, *args, text=True, input=None):
-    return subprocess.run(["git", *args], cwd=str(cwd), capture_output=True, text=text, input=input)
+    # core.quotepath=false: git otherwise quotes and escapes a path with
+    # spaces or non-ASCII characters, and every startswith() on it misses
+    return subprocess.run(["git", "-c", "core.quotepath=false", *args],
+                          cwd=str(cwd), capture_output=True, text=text, input=input)
+
+
+def git_version():
+    m = re.search(r"(\d+)\.(\d+)", gout(Path.cwd(), "version"))
+    return (int(m.group(1)), int(m.group(2))) if m else (0, 0)
 
 
 def git_ok(cwd: Path, *args):
@@ -286,10 +291,45 @@ def commit_paths(root: Path, rel_paths, message: str) -> None:
     git_ok(root, "commit", "-q", "-m", message, "--", *rel_paths)
 
 
+def common_git_dir(root: Path) -> Path:
+    """.git of the main checkout, from any worktree of the repository."""
+    d = Path(gout(root, "rev-parse", "--git-common-dir"))
+    return d if d.is_absolute() else (root / d).resolve()
+
+
+def start_lock(host: Path):
+    """One start or close at a time per repository: allocation reads the
+    registry and commits it, two at once would both take the same number.
+    The lock is a directory (mkdir is atomic on every platform)."""
+    import contextlib
+
+    @contextlib.contextmanager
+    def _ctx():
+        path = common_git_dir(host) / "cat-parallel.lock"
+        t0 = time.time()
+        while True:
+            try:
+                path.mkdir()
+                break
+            except FileExistsError:
+                if time.time() - t0 > 60:
+                    raise RuntimeError(f"another start/close is running or crashed: {path} "
+                                       "(remove that directory if nothing is running)")
+                time.sleep(0.2)
+        try:
+            yield
+        finally:
+            try:
+                path.rmdir()
+            except OSError:
+                pass
+    return _ctx()
+
+
 def local_ignore(host: Path, pattern: str) -> None:
     """Add `pattern` to .git/info/exclude of the main checkout (local to
     this clone, shared by its worktrees, never committed)."""
-    common = Path(gout(host, "rev-parse", "--path-format=absolute", "--git-common-dir"))
+    common = common_git_dir(host)
     excl = common / "info" / "exclude"
     lines = excl.read_text(encoding="utf-8").splitlines() if excl.is_file() else []
     if pattern not in [l.strip() for l in lines]:
@@ -298,113 +338,152 @@ def local_ignore(host: Path, pattern: str) -> None:
 
 
 # ---------------------------------------------------------------------------
-# Branch redirect: the literal paths of a worktree point into branches/<Pn>/
+# Memory: what the branch writes at a shared path is carried into branches/<Pn>/
 # ---------------------------------------------------------------------------
 
-def _scratch_dirs(ctx: Ctx) -> set:
-    """Every directory that is to exist under scratchpad/ in this worktree."""
-    names = set(KNOWN_SCRATCH)
-    sp = ctx.ws / SCRATCHPAD
-    if sp.is_dir():
-        names |= {p.name for p in sp.iterdir() if p.is_dir() and not p.is_file()}
-    # directories of the branch's own tree too: a habit dir another session
-    # added to the base arrives by sync and must be linked before it is used
-    sp_rel = f"{ctx.cat.name}/ai_workspace/{SCRATCHPAD}"
-    tree = gout(ctx.host, "ls-tree", "-d", "--name-only", "HEAD", "--", sp_rel)
-    names |= {line.rsplit("/", 1)[-1] for line in tree.splitlines()
-              if line.strip().startswith(sp_rel + "/")}
-    return names
+def memory_prefixes(ctx: Ctx) -> list:
+    ws = f"{ctx.cat.name}/ai_workspace/"
+    return [ws + "notes", ws + SCRATCHPAD, *[ws + z for z in FIXED_ZONES[1:]]]
 
 
-def _link_zone(ctx: Ctx, rel: str) -> bool:
-    """Replace ws/<rel> by a link to branches/<Pn>/<rel>. Files already in
-    the directory (the worktree's own untracked leftovers) move along."""
-    src, tgt = ctx.ws / rel, ctx.ws / "branches" / ctx.bid / rel
-    if src.is_symlink():
-        return src.resolve() == tgt.resolve()
-    if src.exists() and not src.is_dir():
-        return False                                   # a file sits where the link goes
-    tgt.mkdir(parents=True, exist_ok=True)
-    if src.is_dir():
-        for f in sorted(src.rglob("*")):
-            if f.is_symlink() or not f.is_file():
-                continue
-            dest = tgt / f.relative_to(src)
-            if not dest.exists():
-                dest.parent.mkdir(parents=True, exist_ok=True)
-                shutil.move(str(f), str(dest))
-        try:
-            for d in sorted(src.rglob("*"), reverse=True):
-                if d.is_dir() and not d.is_symlink():
-                    d.rmdir()
-            src.rmdir()
-        except OSError:
-            return False                               # not empty: a name collides
-    try:
-        src.symlink_to(os.path.relpath(tgt, src.parent), target_is_directory=True)
-    except (OSError, NotImplementedError, AttributeError):
-        return False
-    return True
-
-
-def ensure_redirect(ctx: Ctx) -> dict:
-    """Idempotent. Tells git to keep the shared memory zones out of this
-    worktree (sparse-checkout), then links each zone path into the branch
-    directory. When git cannot do the sparse step the redirect is off and
-    the session writes under branches/<Pn>/ by path; merge still guards
-    the shared zones."""
-    state = {"ok": False, "links": [], "missing": [], "reason": ""}
+def adopt_memory(ctx: Ctx) -> list:
+    """Move this branch's NEW memory out of the shared zones into
+    branches/<Pn>/: every untracked, not ignored file under notes/,
+    scratchpad/ and the session directories. The shared paths in a branch
+    worktree hold the main line's tracked files (readable, and refused by
+    merge if changed); a file the session created there is its own and is
+    carried into the branch directory, same relative path. A name that
+    already exists in the branch directory is left alone and named."""
     if ctx.bid is None:
-        state["reason"] = "not a branch worktree"
-        return state
-    catrel = ctx.cat.name
-    zones = list(FIXED_ZONES) + [f"{SCRATCHPAD}/{n}" for n in sorted(_scratch_dirs(ctx))]
-    # `/*/` keeps scratchpad/README.md: directories only, not the files beside them
-    patterns = ["/*", f"!/{catrel}/ai_workspace/{SCRATCHPAD}/*/"]
-    patterns += [f"!/{catrel}/ai_workspace/{z}" for z in FIXED_ZONES]
-    r = git(ctx.host, "sparse-checkout", "set", "--no-cone", *patterns)
-    if r.returncode != 0:
-        state["reason"] = tail(r) or "git sparse-checkout failed"
-        write_json(ctx.ws / STATE_DIR / "redirect.json", state)
-        return state
-    for z in zones:
-        (state["links"] if _link_zone(ctx, z) else state["missing"]).append(z)
-    # hide the links from git status / git add -A in this worktree only
-    git_dir = Path(gout(ctx.host, "rev-parse", "--path-format=absolute", "--git-dir"))
-    if git_dir.is_dir():
-        excl = git_dir / "cat-branch-exclude"
-        excl.write_text("".join(f"{catrel}/ai_workspace/{p}\n" for p in
-                                ("notes", f"{SCRATCHPAD}/*", *FIXED_ZONES)), encoding="utf-8")
-        git(ctx.host, "config", "--worktree", "core.excludesFile", str(excl))
-    state["ok"] = not state["missing"]
-    write_json(ctx.ws / STATE_DIR / "redirect.json", state)
-    return state
+        return []
+    prefixes = memory_prefixes(ctx)
+    moved, kept = [], []
+    for rel in gout(ctx.host, "ls-files", "--others", "--exclude-standard", "--",
+                    *prefixes).splitlines():
+        if not any(rel == q or rel.startswith(q + "/") for q in prefixes):
+            continue
+        src = ctx.host / rel
+        if not src.is_file() or src.is_symlink():
+            continue
+        rel_ws = rel[len(f"{ctx.cat.name}/ai_workspace/"):]
+        dst = ctx.ws / "branches" / ctx.bid / rel_ws
+        if dst.exists():
+            kept.append(rel_ws)
+            continue
+        dst.parent.mkdir(parents=True, exist_ok=True)
+        shutil.move(str(src), str(dst))
+        moved.append(rel_ws)
+    if moved:
+        say(f"已把 {len(moved)} 个新写的记忆文件挪进分叉目录（它们在共用位置，还没提交）：",
+            f"adopted {len(moved)} new memory file(s) into branches/{ctx.bid}/:")
+        for m in moved:
+            print(f"  {m}")
+        say("  记得 git commit 把它们提交；直接写到 branches/%s/ 下就不会有这一步" % ctx.bid,
+            "commit them; writing under branches/%s/ in the first place skips this step" % ctx.bid)
+    if kept:
+        say("分叉目录里已有同名文件，这些没有挪动：", "not moved, a file of that name exists in the branch directory:")
+        for k in kept:
+            print(f"  {k}")
+    return moved + _uncommit_shared_additions(ctx)
 
 
-def refresh_base_snapshot(ctx: Ctx) -> list:
-    """Untracked, read-only copy of the base branch's memory zones under
-    temp/base-memory/. In a worktree the shared zones are not on disk, so
-    this is where a branch session reads the main line's notes and ledgers."""
+def _uncommit_shared_additions(ctx: Ctx) -> list:
+    """The same for what was already committed at a shared path: a file this
+    branch ADDED under a shared zone (not in the base) is git-mv'ed into the
+    branch directory and the move committed. A main-line file the branch
+    changed stays and is refused by merge: it is not the branch's to move."""
+    if ctx.base is None:
+        return []
+    prefixes = memory_prefixes(ctx)
+    moved = []
+    for line in git(ctx.host, "diff", "--name-status", "--no-renames", f"{ctx.base}...HEAD",
+                    "--", *prefixes).stdout.splitlines():
+        parts = line.split("\t")
+        if len(parts) != 2 or parts[0] != "A":
+            continue
+        rel = parts[1]
+        dst = f"{ctx.cat.name}/ai_workspace/branches/{ctx.bid}/{rel[len(f'{ctx.cat.name}/ai_workspace/'):]}"
+        if git(ctx.host, "ls-files", "--error-unmatch", dst).returncode == 0:
+            continue
+        (ctx.host / dst).parent.mkdir(parents=True, exist_ok=True)
+        if git(ctx.host, "mv", rel, dst).returncode != 0:
+            continue
+        moved.append(rel)
+    if moved:
+        say(f"已把 {len(moved)} 个提交在共用位置的新文件挪进分叉目录：",
+            f"moved {len(moved)} file(s) this branch added at a shared path into branches/{ctx.bid}/:")
+        for m in moved:
+            print(f"  {m}")
+        git(ctx.host, "commit", "-q", "-m", f"cat: move new memory of {ctx.bid} into its branch directory")
+    return moved
+
+
+RUNTIME_NAMES = ("__pycache__", ".pytest_cache", ".DS_Store")
+
+
+def record_copies(wt: Path, cat: Path, rel_paths) -> None:
+    """Remember what start copied into the worktree, with size and mtime:
+    close treats an unchanged copy as expendable, an edited one as the user's."""
+    data = {}
+    for rel in rel_paths:
+        p = wt / rel
+        if p.is_file():
+            st = p.stat()
+            data[rel] = f"{st.st_size}:{int(st.st_mtime)}"
+    write_json(wt / cat.name / "ai_workspace" / STATE_DIR / "copied.json", data)
+
+
+def _is_runtime(rel: str, catrel: str) -> bool:
+    parts = rel.split("/")
+    if rel.startswith(f"{catrel}/ai_workspace/temp/"):
+        return True
+    return any(part in RUNTIME_NAMES for part in parts[:-1]) or parts[-1] in RUNTIME_NAMES
+
+
+def leftovers(ctx: Ctx) -> list:
+    """Everything of the user's that is in this worktree and neither
+    committed nor merged: modified, staged, untracked and ignored files.
+    Excluded are runtime artefacts and the files start copied here and
+    nobody changed since. Returns [(kind, path)]."""
     catrel = ctx.cat.name
-    zones = ["notes", *[f"{SCRATCHPAD}/{n}" for n in ("notes", "drafts", *HABIT_SCRATCH)], *FIXED_ZONES[1:]]
-    prefix = f"{catrel}/ai_workspace/"
-    listed = gout(ctx.host, "ls-tree", "-r", "--name-only", ctx.base, "--", prefix).splitlines()
-    paths = [prefix + z for z in zones if any(f.startswith(prefix + z + "/") for f in listed)]
-    if not paths:
-        return []
-    r = git(ctx.host, "archive", "--format=tar", ctx.base, "--", *paths, text=False)
-    if r.returncode != 0:
-        return []
-    dest = ctx.ws / "temp" / "base-memory"
-    if dest.exists():
-        shutil.rmtree(dest)
-    dest.mkdir(parents=True)
-    with tarfile.open(fileobj=io.BytesIO(r.stdout)) as tf:
+    copied = {}
+    man = ctx.ws / STATE_DIR / "copied.json"
+    if man.is_file():
         try:
-            tf.extractall(dest, filter="data")
-        except TypeError:                              # Python < 3.12 without the backport
-            tf.extractall(dest)
-    return paths
+            copied = json.loads(man.read_text(encoding="utf-8"))
+        except json.JSONDecodeError:
+            copied = {}
+    out = []
+    for line in git(ctx.host, "status", "--porcelain", "--ignored").stdout.splitlines():
+        if len(line) < 4:
+            continue
+        code, path = line[:2], line[3:]
+        if code == "!!":
+            p = ctx.host / path
+            files = sorted(q for q in p.rglob("*") if q.is_file()) if path.endswith("/") else [p]
+            for q in files:
+                rel = q.relative_to(ctx.host).as_posix()
+                if _is_runtime(rel, catrel):
+                    continue
+                if rel in copied:
+                    st = q.stat()
+                    if copied[rel] == f"{st.st_size}:{int(st.st_mtime)}":
+                        continue                       # the copy start made, untouched
+                    out.append((f"改过的拷贝 copied then edited", rel))
+                    continue
+                out.append(("被忽略 ignored", rel))
+        elif code == "??":
+            if _is_runtime(path, catrel):
+                continue
+            p = ctx.host / path
+            if p.is_dir():
+                out.extend(("未跟踪 untracked", q.relative_to(ctx.host).as_posix())
+                           for q in sorted(p.rglob("*")) if q.is_file())
+            else:
+                out.append(("未跟踪 untracked", path))
+        else:
+            out.append(("未提交 uncommitted", path))
+    return out
 
 
 # ---------------------------------------------------------------------------
@@ -490,8 +569,10 @@ def validate_branch(ctx: Ctx) -> list:
         elif path == f"{catrel}/{REGISTRY}":
             errors.append(f"{path}：分叉登记表只由 cat_parallel.py 写 / written by cat_parallel.py only")
         elif _shared_zone(path, catrel):
-            errors.append(f"{path}：写在了各分叉共用的位置，请放到 {ws}branches/{ctx.bid}/ 下"
-                          f" / shared memory zone; move it under {ws}branches/{ctx.bid}/")
+            rel = path[len(ws):]
+            errors.append(f"{path}：写在了各分叉共用的位置。挪进分叉目录再提交：git mv \"{path}\" "
+                          f"\"{ws}branches/{ctx.bid}/{rel}\"（主线原有的文件改不得，另存为新文件）"
+                          f" / shared memory zone: git mv it under {ws}branches/{ctx.bid}/")
         elif path.startswith(ws + "branches/"):
             owner = path[len(ws + "branches/"):].split("/", 1)[0]
             if owner != ctx.bid:
@@ -561,7 +642,7 @@ def copy_ignored_layers(src: Path, dst: Path) -> list:
         if not s.is_dir() or gout(src, "ls-files", "--", layer):
             continue
         shutil.copytree(s, dst / layer, dirs_exist_ok=True, ignore=shutil.ignore_patterns("__pycache__"))
-        copied.append(layer)
+        copied += [q.relative_to(dst).as_posix() for q in sorted((dst / layer).rglob("*")) if q.is_file()]
     return copied
 
 
@@ -583,9 +664,10 @@ def copy_includes(src: Path, dst: Path, cat: Path) -> list:
         (dst / rel).parent.mkdir(parents=True, exist_ok=True)
         if s.is_dir():
             shutil.copytree(s, dst / rel, dirs_exist_ok=True)
+            copied += [q.relative_to(dst).as_posix() for q in sorted((dst / rel).rglob("*")) if q.is_file()]
         else:
             shutil.copy2(s, dst / rel)
-        copied.append(rel)
+            copied.append(rel)
     return copied
 
 
@@ -600,6 +682,10 @@ def cmd_start(args) -> int:
         die("start 要在主检出里运行；分叉里不能再开分叉", "run start from the main checkout")
     if gout(host, "rev-parse", "--is-inside-work-tree") != "true":
         die(f"{host} 不是 git 仓库", f"{host} is not a git repository")
+    v = git_version()
+    if v < GIT_MIN:
+        die(f"git {v[0]}.{v[1]} 太旧，并行会话需要 git {GIT_MIN[0]}.{GIT_MIN[1]} 或更新",
+            f"git {v[0]}.{v[1]} is too old; parallel sessions need git {GIT_MIN[0]}.{GIT_MIN[1]} or later")
     form, detail = product_module(cat, "cat_doctor").detect_form(host)
     if form != "plain-dir":
         die(f"子模块形态不支持并行（当前形态 {form}：{detail}）。把 {CAT_DIR}/ 改成普通跟踪目录后再用",
@@ -614,16 +700,33 @@ def cmd_start(args) -> int:
             "--base must be the branch checked out in the main checkout; switch first")
     base = args.base or here
     name = args.name.strip()
-    if not NAME_RE.match(name) or BRANCH_RE.match(name):
-        die("名字只能用字母、数字、点、下划线和连字符，最长 40，且不能本身是分叉号",
-            "name: letters, digits, dot, underscore, hyphen (max 40); not a bare branch number")
+    # any script's letters and digits (Chinese included), plus dot, underscore,
+    # hyphen; and whatever git refuses as a branch name is refused here first,
+    # so a bad name never takes a branch number
+    if (len(name) > 40 or not re.fullmatch(r"[\w.-]+", name) or name.startswith("-")
+            or ".." in name or BRANCH_RE.match(name)
+            or git(host, "check-ref-format", "--branch", f"{BRANCH_PREFIX}P2-{name}").returncode != 0):
+        die(f"名字不能用：{name!r}。可用文字、数字、点、下划线、连字符，最长 40，不能是分叉号",
+            f"unusable branch name: {name!r} (letters, digits, dot, underscore, hyphen; max 40)")
+    if git(host, "var", "GIT_AUTHOR_IDENT").returncode != 0:
+        die("这个仓库没有配置 git 提交身份（user.name / user.email）", "git author identity is not configured")
+    try:
+        with start_lock(host):
+            return _start_locked(ctx, name, base, args)
+    except RuntimeError as e:
+        die(str(e))
+
+
+def _start_locked(ctx: Ctx, name: str, base: str, args) -> int:
+    """The whole of start that reads and writes the registry. Runs under
+    start_lock: two sessions starting at once get different numbers."""
+    host, cat, ws = ctx.host, ctx.cat, ctx.ws
     rows = read_registry(ws)
     if any(r["name"] == name for r in rows):
         die(f"同名分叉已存在：{name}", f"a branch named {name} already exists")
+    reg_disk = ws / "branches" / "INDEX.md"
     if git(host, "status", "--porcelain", "--", f"{cat.name}/{REGISTRY}").stdout.strip():
         die("分叉登记表有未提交的改动，先提交或还原", "the registry has uncommitted changes; commit or restore it first")
-    if git(host, "var", "GIT_AUTHOR_IDENT").returncode != 0:
-        die("这个仓库没有配置 git 提交身份（user.name / user.email）", "git author identity is not configured")
     # allocate the number: serial, on the main checkout, committed at once
     used = {int(r["id"][1:]) for r in rows}
     used |= {int(p.name[1:]) for p in (ws / "branches").glob("P*") if BRANCH_RE.match(p.name)}
@@ -638,6 +741,14 @@ def cmd_start(args) -> int:
         die(f"工作树目录已存在：{wt}", f"the worktree directory already exists: {wt}")
     rel_reg = f"{cat.name}/{REGISTRY}"
     rel_topic = f"{cat.name}/ai_workspace/branches/{bid}/topic.md"
+
+    def restore_registry():
+        """Put the registry back to what the base branch has, never to a
+        copy held in memory: another start may have committed in between."""
+        head = git(host, "show", f"HEAD:{rel_reg}")
+        if head.returncode == 0:
+            reg_disk.parent.mkdir(parents=True, exist_ok=True)
+            reg_disk.write_text(head.stdout, encoding="utf-8")
     bdir = ws / "branches" / bid
     bdir.mkdir(parents=True, exist_ok=True)
     skel = ws / "temp" / "cat_parallel" / "topic_skeleton.md"
@@ -656,39 +767,32 @@ def cmd_start(args) -> int:
         commit_paths(host, [rel_reg, rel_topic], f"cat: start branch {bid} ({name})")
     except Exception as e:
         shutil.rmtree(bdir, ignore_errors=True)
-        write_registry(ws, rows)
+        restore_registry()
         die(f"登记提交失败，已还原：{e}", "the registry commit failed; nothing was opened")
 
     r = git(host, "worktree", "add", "-q", "-b", branch, str(wt))
     if r.returncode != 0:
-        row["status"] = FAILED
-        write_registry(ws, [x for x in read_registry(ws) if x["id"] != bid] + [row])
+        # give the number back: registry as the base branch has it, topic gone
+        shutil.rmtree(bdir, ignore_errors=True)
+        restore_registry()
         try:
-            commit_paths(host, [rel_reg], f"cat: branch {bid} ({name}) failed to open")
+            commit_paths(host, [rel_reg, rel_topic], f"cat: branch {bid} ({name}) could not be opened; number released")
         except Exception:
             pass
-        die(f"建工作树失败：{tail(r)}", "git worktree add failed")
+        die(f"建工作树失败，分叉号已收回：{tail(r)}", "git worktree add failed; the number was released")
     local_ignore(host, "/.cat/")
     copied = copy_ignored_layers(host, wt) + copy_includes(host, wt, cat)
-    wctx = Ctx(wt, wt / CAT_DIR)
-    red = ensure_redirect(wctx)
-    refresh_base_snapshot(wctx)
+    record_copies(wt, cat, copied)
+    (wt / cat.name / "ai_workspace" / STATE_DIR).mkdir(parents=True, exist_ok=True)
     say(f"分叉 {bid}（{name}）已开", f"branch {bid} ({name}) opened")
     say(f"  工作树 worktree: {wt}")
     say(f"  分支 branch: {branch}   基分支 base: {base}")
     say(f"  分叉目录: {CAT_DIR}/ai_workspace/branches/{bid}/   （留言板 {CAT_DIR}/ai_workspace/board/）",
         "branch directory and the shared board")
-    if red["ok"]:
-        say("  工作树里的 notes/ 与 scratchpad/ 各目录已指向分叉目录，技能里写的路径照用",
-            "notes/ and scratchpad/<x>/ in this worktree resolve to the branch directory")
-    else:
-        say(f"  这个环境建不了路径重定向（{red['reason']}）：笔记和草稿请直接写到 "
-            f"{CAT_DIR}/ai_workspace/branches/{bid}/ 下，merge 会拦下写到共用位置的文件",
-            "path redirect unavailable here: write memory under the branch directory by path")
-    if red["ok"] is False and red["missing"]:
-        say(f"  没有重定向的目录：{', '.join(red['missing'])}", "zones without a redirect")
-    say("  主线笔记与台账的只读副本在 ai_workspace/temp/base-memory/（sync 时刷新）",
-        "read-only copy of the base's memory: ai_workspace/temp/base-memory/ (refreshed by sync)")
+    say(f"  笔记和草稿写到 {CAT_DIR}/ai_workspace/branches/{bid}/ 下；照技能里的路径写到 notes/、scratchpad/ 的，"
+        "merge / sync / status 会把没提交的新文件挪进分叉目录",
+        f"write memory under {CAT_DIR}/ai_workspace/branches/{bid}/; new files written to the shared "
+        "notes/ or scratchpad/ are moved there by merge / sync / status")
     if copied:
         say(f"  已拷入被忽略的文件：{', '.join(copied)}", "ignored files copied into the worktree")
     if (host / ".gitmodules").is_file():
@@ -699,7 +803,8 @@ def cmd_start(args) -> int:
         f"你现在是并行会话 {bid}（{name}），工作目录是 {wt}。",
         f"1. 冷启动照常，另读 {CAT_DIR}/ai_workspace/branches/INDEX.md，并运行 cat_parallel.py board unread。",
         f"2. 话题写在自己的分叉 {CAT_DIR}/ai_workspace/branches/{bid}/topic.md：编号一律以 {bid}. 开头，"
-        "经 cat_write.py branch-topic 写入。",
+        "经 cat_write.py branch-topic 写入。笔记、草稿、台账写到 "
+        f"{CAT_DIR}/ai_workspace/branches/{bid}/ 下（共用位置 notes/、scratchpad/ 里主线原有的文件只读）。",
         "3. 主话题树 discussion_topics.md 只由主会话写；要动主线，到留言板给 main 发请求。",
         "4. 每完成一步：git commit，然后 cat_parallel.py merge。开始下一步前：cat_parallel.py sync。",
         "5. 结束前把要留给别人的结论写进分叉目录的 summary.md，然后 cat_parallel.py close。",
@@ -724,7 +829,7 @@ def worktree_of(ctx: Ctx, row: dict):
 def cmd_status(args) -> int:
     ctx = context()
     if not ctx.main and ctx.bid:
-        ensure_redirect(ctx)          # adopt a memory directory created since the last run
+        adopt_memory(ctx)
     rows = [r for r in read_registry(ctx.ws) if r["status"] != CLOSED]
     say(f"{'主检出' if ctx.main else '分叉工作树'}：{ctx.host}   基分支：{ctx.base}",
         f"{'main checkout' if ctx.main else 'branch worktree'}: {ctx.host}   base: {ctx.base}")
@@ -802,12 +907,13 @@ def print_summary_changes(ctx: Ctx, before: str) -> None:
 def cmd_merge(args) -> int:
     ctx = context()
     in_branch(ctx)
-    ensure_redirect(ctx)
     if unmerged(ctx.host):
         report_conflict(ctx, "合并")
         return 1
+    adopt_memory(ctx)
     if dirty(ctx.host):
         die("工作树里有未提交的改动：先 git commit，再 merge", "uncommitted changes in the worktree: commit first")
+
     state = merge_base_into_branch(ctx, args.message)
     if state == "conflict":
         report_conflict(ctx, "同步基分支")
@@ -845,6 +951,7 @@ def cmd_sync(args) -> int:
     if unmerged(ctx.host):
         report_conflict(ctx, "同步")
         return 1
+    adopt_memory(ctx)
     if dirty(ctx.host):
         die("工作树里有未提交的改动：先 git commit，再 sync", "uncommitted changes in the worktree: commit first")
     before = gout(ctx.host, "rev-parse", "HEAD")
@@ -854,8 +961,6 @@ def cmd_sync(args) -> int:
         return 1
     say("已是最新，基分支没有新提交" if state == "clean" else f"已把基分支 {ctx.base} 合入 {ctx.bid}",
         "already up to date" if state == "clean" else f"base {ctx.base} merged into {ctx.bid}")
-    ensure_redirect(ctx)
-    refresh_base_snapshot(ctx)
     if state == "merged":
         print_summary_changes(ctx, before)
     show_unread(ctx)
@@ -909,11 +1014,15 @@ def cmd_close(args) -> int:
     ctx = context()
     in_branch(ctx)
     problems = []
-    files = dirty(ctx.host)
     if unmerged(ctx.host):
         problems.append("有未解决的合并冲突 / unresolved merge conflicts")
-    elif files:
-        problems.append(f"有 {len(files)} 个未提交的文件 / uncommitted files")
+    left = leftovers(ctx)
+    kinds = {}
+    for kind, _ in left:
+        kinds[kind] = kinds.get(kind, 0) + 1
+    if kinds:
+        problems.append("工作树里还有没提交、没合并的东西：" + "，".join(f"{v} 个{e}" for e, v in sorted(kinds.items()))
+                        + " / files in the worktree that are neither committed nor merged")
     ahead, _ = ahead_behind(ctx.host, ctx.base, "HEAD")
     if ahead:
         problems.append(f"有 {ahead} 个提交还没合入基分支 / unmerged commits")
@@ -921,6 +1030,11 @@ def cmd_close(args) -> int:
     text = summary.read_text(encoding="utf-8") if summary.is_file() else ""
     if not [l for l in text.splitlines() if l.strip() and not l.lstrip().startswith("#")]:
         problems.append("还没写分叉小结 summary.md（留给别的会话的几句结论）/ branch summary.md not written")
+    if left:
+        for kind, rel in left[:40]:
+            print(f"      [{kind}] {rel}")
+        if len(left) > 40:
+            print(f"      … 还有 {len(left) - 40} 个 / {len(left) - 40} more")
     if problems:
         say("不能收尾，什么都没动：", "cannot close yet; nothing was changed:")
         for p in problems:
@@ -929,36 +1043,45 @@ def cmd_close(args) -> int:
             say("  处理后重试；确要丢掉这些再收尾，加 --force（未合并的提交留在分支上，不删）",
                 "fix them and retry; --force discards them (unmerged commits stay on the branch)")
             return 1
-        say("  --force：未提交的文件将被丢弃", "--force: the uncommitted files will be discarded")
+        say(f"  --force：上面列出的 {len(left)} 个文件将被丢弃", f"--force: the {len(left)} file(s) listed above will be discarded")
     main = main_checkout(ctx.host)
     reg_rel = f"{ctx.cat.name}/{REGISTRY}"
     if current_branch(main) != ctx.base:
         die(f"主检出现在在 {current_branch(main)} 上，不是基分支 {ctx.base}：切回后重试", "the main checkout is not on the base branch")
-    if git(main, "status", "--porcelain", "--", reg_rel).stdout.strip():
-        die("主检出里的分叉登记表有未提交的改动，先提交或还原", "the registry in the main checkout has uncommitted changes")
-    # the registry lives on the base branch: read and write the main checkout's
-    # copy, never this worktree's (it is as old as the day the branch was opened)
-    main_ws = main / CAT_DIR / "ai_workspace"
-    rows = read_registry(main_ws)
-    row = next((r for r in rows if r["id"] == ctx.bid), None)
-    if row is None:
-        die(f"登记表里没有分叉 {ctx.bid}", f"{ctx.bid} is not in the registry")
-    row["status"], row["closed"] = CLOSED, datetime.now().strftime("%Y-%m-%d %H:%M")
-    write_registry(main_ws, rows)
     try:
-        commit_paths(main, [reg_rel], f"cat: close branch {ctx.bid} ({ctx.name})")
-    except Exception as e:
-        die(f"登记表提交失败，工作树保留：{e}", "the registry commit failed; the worktree is kept")
+        with start_lock(ctx.host):
+            # the registry lives on the base branch: read and write the main checkout's
+            # copy, never this worktree's (it is as old as the day the branch was opened)
+            main_ws = main / CAT_DIR / "ai_workspace"
+            if git(main, "status", "--porcelain", "--", reg_rel).stdout.strip():
+                raise RuntimeError("主检出里的分叉登记表有未提交的改动，先提交或还原 / "
+                                   "the registry in the main checkout has uncommitted changes")
+            rows = read_registry(main_ws)
+            row = next((r for r in rows if r["id"] == ctx.bid), None)
+            if row is None:
+                raise RuntimeError(f"登记表里没有分叉 {ctx.bid} / {ctx.bid} is not in the registry")
+            row["status"], row["closed"] = CLOSED, datetime.now().strftime("%Y-%m-%d %H:%M")
+            write_registry(main_ws, rows)
+            try:
+                commit_paths(main, [reg_rel], f"cat: close branch {ctx.bid} ({ctx.name})")
+            except Exception as e:
+                git(main, "checkout", "--", reg_rel)
+                raise RuntimeError(f"登记表提交失败，工作树保留：{e} / the registry commit failed; the worktree is kept")
+    except RuntimeError as e:
+        die(str(e).split(" / ")[0], str(e).split(" / ")[-1] if " / " in str(e) else "")
     say(f"分叉 {ctx.bid}（{ctx.name}）已收尾，登记表已提交；分叉目录留在历史里",
         f"branch {ctx.bid} ({ctx.name}) closed; its directory stays in history")
     if args.keep:
         say("--keep：工作树和分支都保留", "--keep: worktree and branch are kept")
         return 0
-    argv = ["worktree", "remove"] + (["--force"] if args.force else []) + [str(ctx.host)]
+    # git's own refusal counts the copies start made (ignored, untracked); the
+    # decision was made above, on the full list, so git is told to go ahead
+    argv = ["worktree", "remove", "--force", str(ctx.host)]
     r = git(main, *argv)
     if r.returncode != 0:
         say(f"工作树没有移除：{tail(r)}", "the worktree was not removed")
-        say("  需要丢弃未提交文件时：git worktree remove --force <路径>", "to discard them: git worktree remove --force <path>")
+        say("  需要丢弃文件时：先看清单（git -C <工作树> status --porcelain --ignored），再 git worktree remove --force <路径>",
+            "to discard: list first (git -C <worktree> status --porcelain --ignored), then git worktree remove --force <path>")
         return 1
     say(f"工作树已移除：{ctx.host}", "worktree removed")
     if ahead:
@@ -1006,13 +1129,22 @@ def main() -> int:
     bu.add_argument("--all", action="store_true", help="print every message, cursor unchanged")
     bu.add_argument("--keep", action="store_true", help="print the unread ones but leave the cursor")
 
+    sub.add_parser("adopt", help="move new memory files from the shared zones into the branch directory")
+
     sp = sub.add_parser("close", help="check, mark the branch closed, remove the worktree")
     sp.add_argument("--keep", action="store_true", help="close in the registry but keep worktree and branch")
     sp.add_argument("--force", action="store_true", help="discard uncommitted files (unmerged commits stay on the branch)")
 
     args = p.parse_args()
-    return {"start": cmd_start, "status": cmd_status, "merge": cmd_merge, "sync": cmd_sync,
-            "board": cmd_board, "close": cmd_close}[args.cmd](args)
+    cmds = {"start": cmd_start, "status": cmd_status, "merge": cmd_merge, "sync": cmd_sync,
+            "board": cmd_board, "close": cmd_close}
+
+    def cmd_adopt(_args):
+        ctx = context()
+        in_branch(ctx)
+        adopt_memory(ctx)
+        return 0
+    return cmds.get(args.cmd, cmd_adopt)(args)
 
 
 if __name__ == "__main__":

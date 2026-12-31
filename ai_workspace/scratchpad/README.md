@@ -3,8 +3,9 @@
 Working archives under `cursor-agent-team/ai_workspace/scratchpad/`. Since
 v2.7.0 the scratchpad is agent memory and is tracked by git — ledgers,
 drafts and session notes travel with the repository. Only `scratchpad/temp/`
-(response temp files) is left out. In a parallel-session worktree these
-directories are links into `branches/<Pn>/scratchpad/`.
+(response temp files) is left out. In a parallel-session worktree a
+branch keeps its own memory under `branches/<Pn>/scratchpad/`; the shared
+directories hold the main line's files.
 
 ## Six-habit archives (machine-checked)
 
