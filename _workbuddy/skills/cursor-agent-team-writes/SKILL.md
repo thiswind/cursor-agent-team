@@ -11,7 +11,7 @@ One gateway, four operations, zero direct writes. The gateway serializes concurr
 
 | Command | What it does |
 |---|---|
-| `python cursor-agent-team/_scripts/cat_write.py` | the gateway: notes --append / topic-round / plan-status / index-rebuild / journal / lock-wait-report / memory (since 3.0.0) |
+| `python cursor-agent-team/_scripts/cat_write.py` | the gateway: notes --append [--branch Pn] / topic-round / plan-status / index-rebuild / branch-topic / board-post / board-reply / journal / lock-wait-report / memory (since 3.0.0) |
 
 ## Rules (hard)
 
@@ -34,6 +34,7 @@ One gateway, four operations, zero direct writes. The gateway serializes concurr
 
 **Version History**:
 - v1.1.0 (CAT v2.7.0, 2026-12-31): three operations for parallel sessions — branch-topic (a branch topic file: same validator plus the prefix rule R7), board-post and board-reply (one file per message on the shared board)
+- v1.2.1 (CAT v3.0.0, 2026-12-31): notes --branch Pn lands a parallel branch's own closing record under branches/<Pn>/notes/, so the memory gate's line never changes a main-line file
 - v1.2.0 (CAT v3.0.0, 2026-12-31): memory operation — one checked transaction (exclusive creates, checked replaces) that cat_memory.py uses for memory files and the generated index
 - v1.0.0 (2026-09-08): gateway core (global flock, journal, topic-round via validator, notes/plan-status/index-rebuild)
 

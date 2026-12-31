@@ -41,6 +41,7 @@ With neither, the protocol does not start: the gate is decided before any step w
 
 **Version History**:
 - v1.2.1 (CAT v3.0.0, 2026-12-31): the memory gate is decided before any step runs; a rerun writes no line twice and commits nothing when nothing is new
+- v1.2.2 (CAT v3.0.0, 2026-12-31): inside a parallel branch worktree the closing note, the memory-gate line and the snapshot are written under branches/<Pn>/notes/ and committed with the round
 - v1.2.0 (CAT v3.0.0, 2026-12-31): seven steps — step 4 is the memory gate (--memory ID... or --memory-skipped REASON, written to the closing note; undecided stops the protocol); the commit step takes memory files written during the round
 - v1.1.0 (CAT v2.6.0, 2026-12-31): step count corrected to six — the round audit has run as step 6/6 since 2026-11-30 while this text said five
 - v1.0.0 (2026-09-08): five-step orchestrator
