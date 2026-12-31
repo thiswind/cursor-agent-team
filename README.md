@@ -174,7 +174,7 @@ What lands on each host:
 | Trae CN | `.trae/skills/`, `.trae/rules/`, `.trae/commands/`, plus one routing block in the host root's `AGENTS.md` |
 | Cursor | `.cursor/commands/`, `.cursor/rules/` |
 | Claude Code | `.claude/skills/`, `.claude/commands/`, `.claude/rules/` |
-| WorkBuddy | `.workbuddy/skills/` (18 skills: master router + six masks + six habits + operation skills), each with `agent_created: true` and WorkBuddy routing cues |
+| WorkBuddy | `.workbuddy/skills/` (19 skills: master router + six masks + six habits + operation skills), each with `agent_created: true` and WorkBuddy routing cues |
 
 Each installer rewrites only its own host's layer. WorkBuddy has no `alwaysApply` rules directory and no standalone command files — routing is via each skill's `description`, and `/<skill-name>` invokes the skill directly. WorkBuddy's cognitive artifacts land in `cursor-agent-team/ai_workspace/` and its topic tree, **never** in `.workbuddy/memory/`, so other host agents reading the same conversation do not lose information. On Windows, replace `python3` with `py -3`.
 

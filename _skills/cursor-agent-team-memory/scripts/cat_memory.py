@@ -368,18 +368,26 @@ def _need(mem_id: str) -> Memory:
     return hits[0]
 
 
+def _topic_id_extractor():
+    """validate_topic_tree.extract_topic_ids(content, branch=None): the one
+    definition of what a topic id looks like."""
+    sys.path.insert(0, str(SCRIPTS))
+    try:
+        from validate_topic_tree import extract_topic_ids
+        return extract_topic_ids
+    except Exception:                                    # pragma: no cover
+        def fallback(text, branch=None, _p=r"\[?([A-Z](?:\.[0-9]+)*(?:-[A-Z]+)?)\]?"):
+            return set(re.findall(_p, text))
+        return fallback
+
+
 def known_topics(workspace: Path = None) -> set:
     """Topic ids that exist: in the topic tree and in the archives. Uses the
     validator's own extractor, so the id grammar has one definition.
     Branch ids (P2, P2.1) come from the branch registry and the branch
     topic files (parallel sessions, v2.7.0)."""
     ws = workspace or WORKSPACE
-    sys.path.insert(0, str(SCRIPTS))
-    try:
-        from validate_topic_tree import extract_topic_ids
-    except Exception:                                    # pragma: no cover
-        def extract_topic_ids(text, _p=r"\[?([A-Z](?:\.[0-9]+)*(?:-[A-Z]+)?)\]?"):
-            return set(re.findall(_p, text))
+    extract_topic_ids = _topic_id_extractor()
     ids = set()
     tree = ws / "discussion_topics.md"
     if tree.is_file():
@@ -409,7 +417,7 @@ def _branch_ids(ws: Path) -> set:
             ids |= set(re.findall(r"^\|\s*(P[1-9][0-9]*)\s*\|", reg.read_text(encoding="utf-8"), re.M))
     for topic in sorted((ws / "branches").glob("*/topic.md")):
         try:                                   # the same extractor, in its branch mode
-            ids |= set(extract_topic_ids(topic.read_text(encoding="utf-8"), branch=True))
+            ids |= set(_topic_id_extractor()(topic.read_text(encoding="utf-8"), branch=True))
         except (OSError, UnicodeDecodeError, TypeError):
             continue
     return ids
@@ -800,9 +808,19 @@ def _source_name(p: Path) -> str:
     return str(p)
 
 
+def _zone_name(source: str) -> str:
+    """A source path without its `branches/<Pn>/` segment: `notes/x.md` and
+    `branches/P3/notes/x.md` are the same file before and after adoption."""
+    return re.sub(r"^(ai_workspace/)?(branches/P[1-9][0-9]*/)?", "", source)
+
+
 def cmd_promote(args) -> int:
-    src = _resolve_path(args.path)
-    name = _source_name(src)
+    try:
+        name = _source_name(_resolve_path(args.path))
+    except MemoryError:
+        if not (_read_body(args) and getattr(args, "id", None)):
+            raise
+        name = None                # --id names the skeleton; the draft may have moved
     body = _read_body(args)
     if body:
         # A second call with a body fills the skeleton an earlier call wrote.
@@ -811,15 +829,21 @@ def cmd_promote(args) -> int:
         title = " ".join((args.title or "").split())
         if args.type not in TYPES:
             raise MemoryError(f"--type must be one of {', '.join(TYPES)} (got {args.type!r})")
-        skeletons = [m for m in load_all()
-                     if m.active and m.body.lstrip().startswith(TODO_MARK)
-                     and m.type == args.type and m.title == title
-                     and name in (m.fields.get("sources") or [])]
+        want = getattr(args, "id", None)
+        if want:
+            hit = _need(want)
+            skeletons = [hit] if hit.active and hit.body.lstrip().startswith(TODO_MARK) else []
+            if not skeletons:
+                raise MemoryError(f"{want} is not an unfilled memory (a skeleton with a TODO body)")
+        else:
+            skeletons = [m for m in load_all()
+                         if m.active and m.body.lstrip().startswith(TODO_MARK)
+                         and m.type == args.type and m.title == title
+                         and name is not None and _zone_name(name) in [_zone_name(s) for s in (m.fields.get("sources") or [])]]
         if len(skeletons) > 1:
             raise MemoryError("more than one unfilled memory has this source, type and title: "
                               + ", ".join(f"{m.id} ({m.rel})" for m in skeletons)
-                              + " — neither was changed; write this one with `cat_memory.py new ... "
-                                "--body-file <file>` instead")
+                              + " — name the one you mean: add --id <id>")
         if len(skeletons) == 1:
             m = skeletons[0]
             gateway_write("promote-fill", [],
@@ -1023,6 +1047,8 @@ def build_parser() -> argparse.ArgumentParser:
     _add_write_options(sp)
     sp = sub.add_parser("promote", help="a draft or a note becomes a memory")
     sp.add_argument("path", help="the draft or note file")
+    sp.add_argument("--id", help="with --body-file: fill this unfilled memory (find it even if "
+                                 "the draft moved into branches/<Pn>/)")
     _add_write_options(sp)
     sp = sub.add_parser("index", help="rebuild the index (a cache under temp/)")
     sp.add_argument("--topic", action="append",

@@ -577,6 +577,15 @@ def test_closing_memory_gate(HOST):
     rc, out = closing(HOST, "--note", "did Y", "--memory", mem_id)
     assert rc == 0 and note.read_text(encoding="utf-8") == before
     assert note.read_text(encoding="utf-8").count("did Y") == 1
+    # a rerun that names a snapshot title keeps the snapshot it already wrote
+    rc, out = closing(HOST, "--note", "did Z", "--memory-skipped", "nothing new", "--snapshot-title", "Handoff X")
+    assert rc == 0, out
+    notes = HOST / "cursor-agent-team" / "ai_workspace" / "notes"
+    first = sorted(notes.glob("*-snapshot*.md"))
+    assert len(first) == 1
+    rc, out = closing(HOST, "--note", "did Z", "--memory-skipped", "nothing new", "--snapshot-title", "Handoff X")
+    assert rc == 0 and "reused" in out, out
+    assert sorted(notes.glob("*-snapshot*.md")) == first
 
 
 def test_closing_commits_a_ruling_written_during_the_round(HOST):
@@ -986,6 +995,91 @@ def PARALLEL_HOST(HOST_BASE, tmp_path_factory):
     git(host, "add", "-A")
     git(host, "commit", "-qm", "seed")
     return host, tp
+
+
+def test_audit_knows_a_branch_topic_id(PARALLEL_HOST):
+    """The branch topics are read by the same topic-id reader as the tree, so an
+    id such as P2.1 raises no NameError in audit or index."""
+    host, tp = PARALLEL_HOST
+    wa, out = tp.open_branch(host, "mem-topic")
+    bid = re.search(r"branch (P[0-9]+) ", out).group(1)
+    for f in ("cat_memory.py", "cat_write.py"):          # the worktree holds the committed scripts
+        shutil.copy2(SCRIPTS / f, wa / "cursor-agent-team" / "_scripts" / f)
+    bid = re.search(r"branch (P[0-9]+) ", out).group(1)
+    topic = wa / "cursor-agent-team" / "ai_workspace" / "branches" / bid / "topic.md"
+    sub = f"{bid}.1"
+    text = topic.read_text(encoding="utf-8")
+    topic.write_text(text.replace("|:---|:------|:-------|:------------|",
+                                  "|:---|:------|:-------|:------------|\n| " + sub + " | Sub | active | 2026-12-31 |", 1)
+                      if "|:---|:------|:-------|:------------|" in text else text + f"\n| {sub} | Sub | active | 2026-12-31 |\n", encoding="utf-8")
+    rc, out, err = mem(wa, "new", "--type", "decision", "--title", "Branch decision", "--source", "branch",
+                       "--topic", sub, "--at", "20260104-000001")
+    assert rc == 0, err
+    rc, out, err = mem(wa, "audit")
+    assert rc == 0, err + out
+    assert mem(wa, "index")[0] == 0
+    assert (wa / "cursor-agent-team" / "ai_workspace" / "temp" / "memory-index" / f"INDEX-{sub}.md").is_file()
+
+
+def test_index_drops_the_class_files_the_state_no_longer_needs(HOST):
+    """Over the cap the classes get files of their own; once the count falls back
+    under the cap those files are removed, so audit does not stay red."""
+    _many(HOST, {"fact": 196})
+    idx = HOST / "cursor-agent-team" / "ai_workspace" / "temp" / "memory-index"
+    assert (idx / "INDEX-facts.md").exists() and mem(HOST, "audit")[0] == 1
+    files = sorted((HOST / "cursor-agent-team" / "ai_workspace" / "memory" / "facts").glob("*.md"))
+    for f in files[10:]:
+        f.unlink()
+    mem(HOST, "index")
+    assert not (idx / "INDEX-facts.md").exists()
+    assert sorted(p.name for p in idx.iterdir()) == ["INDEX.md"]
+    rc, out, err = mem(HOST, "audit")
+    assert rc == 0 and "no findings" in out, out + err
+    assert index_text(HOST).count("- `M-") == 10
+
+
+def test_promote_fills_a_skeleton_whose_draft_moved(PARALLEL_HOST):
+    """A draft adopted into branches/<Pn>/ (and one whose file is gone) still
+    names its skeleton: by the current path, by the old path, or by --id."""
+    host, tp = PARALLEL_HOST
+    wa, out = tp.open_branch(host, "mem-promote")
+    bid = re.search(r"branch (P[0-9]+) ", out).group(1)
+    ws = wa / "cursor-agent-team" / "ai_workspace"
+    for f in ("cat_memory.py", "cat_write.py"):          # the worktree holds the committed scripts
+        shutil.copy2(SCRIPTS / f, wa / "cursor-agent-team" / "_scripts" / f)
+    old = ws / "scratchpad" / "drafts" / "d.md"
+    old.parent.mkdir(parents=True, exist_ok=True)
+    old.write_text("# draft\n\nsay one thing\n", encoding="utf-8")
+    rc, out, err = mem(wa, "promote", str(old), "--type", "lesson", "--title", "Moved draft", "--at", "20260105-000001")
+    assert rc == 0, err
+    mid = out.splitlines()[0]
+    moved = ws / "branches" / bid / "scratchpad" / "drafts" / "d.md"           # where adoption puts it
+    moved.parent.mkdir(parents=True, exist_ok=True)
+    old.rename(moved)
+    body = wa / "b.md"
+    body.write_text("The lesson, in my own words.\n", encoding="utf-8")
+    rc, out, err = mem(wa, "promote", str(moved), "--type", "lesson", "--title", "Moved draft", "--body-file", str(body))
+    assert rc == 0 and out.splitlines()[0] == mid, err
+    assert "in my own words" in mem_file(wa, mid).read_text(encoding="utf-8")
+    # the second skeleton: the old path no longer exists, and then no path does
+    rc, out, err = mem(wa, "promote", str(moved), "--type", "lesson", "--title", "Gone draft", "--at", "20260105-000002")
+    assert rc == 0 and out.splitlines()[0] == "M-20260105-000002", err
+    moved.rename(moved.with_name("renamed.md"))
+    rc, out, err = mem(wa, "promote", str(moved), "--type", "lesson", "--title", "Gone draft", "--body-file", str(body))
+    assert rc == 1 and "source file not found" in err              # nothing left to match: --id is the way
+    rc, out, err = mem(wa, "promote", str(moved), "--id", "M-20260105-000002", "--type", "lesson", "--title", "Gone draft",
+                       "--body-file", str(body))
+    assert rc == 0 and out.splitlines()[0] == "M-20260105-000002", err
+    rc, out, err = mem(wa, "promote", str(moved.with_name("renamed.md")), "--type", "fact", "--title", "Third", "--at", "20260105-000003")
+    assert rc == 0, err                                                     # a new skeleton, named by a path that is not there
+    rc, out, err = mem(wa, "promote", str(ws / "nothing.md"), "--id", "M-20260105-000003", "--type", "fact",
+                       "--title", "Third", "--body-file", str(body))
+    assert rc == 0 and out.splitlines()[0] == "M-20260105-000003", err
+    assert "in my own words" in mem_file(wa, "M-20260105-000003").read_text(encoding="utf-8")
+    rc, out, err = mem(wa, "promote", str(ws / "nothing.md"), "--id", "M-20260105-000003", "--type", "fact",
+                       "--title", "Third", "--body-file", str(body))
+    assert rc == 1 and "not an unfilled memory" in err                     # filled once: --id does not overwrite
+    assert "in my own words" in mem_file(wa, "M-20260105-000002").read_text(encoding="utf-8")
 
 
 def test_memory_in_a_branch_worktree_is_neither_adopted_nor_refused(PARALLEL_HOST):
