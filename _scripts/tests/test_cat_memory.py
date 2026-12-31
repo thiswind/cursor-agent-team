@@ -43,6 +43,12 @@ def HOST_BASE(tmp_path_factory):
     host = tmp_path_factory.mktemp("cat-memory-base") / "host"
     shutil.copytree(ROOT, host / "cursor-agent-team",
                     ignore=shutil.ignore_patterns(".git", "temp", "__pycache__", ".pytest_cache", "*.pyc"))
+    # memories that live in the product tree's own workspace are not part of the copy
+    for stale in (host / "cursor-agent-team" / "ai_workspace" / "memory").glob("*/[0-9]*-[0-9]*.md"):
+        stale.unlink()
+    closing_log = host / "cursor-agent-team" / "ai_workspace" / "notes" / "closing-log.md"
+    if closing_log.is_file():                       # a host's closing log is its own, not the fixture's
+        closing_log.unlink()
     git(host, "init", "-q", "-b", "main")
     git(host, "add", "-A")
     git(host, "commit", "-qm", "init")
