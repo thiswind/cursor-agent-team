@@ -901,14 +901,20 @@ def test_doctor_names_a_branch_worktree(tmp_path, template):
 
 
 def test_closing_commits_the_handoff_snapshot_with_the_round(tmp_path, template):
-    """Notes are memory now: the snapshot step 4 writes is committed by step 5."""
+    """Notes are memory now: the snapshot step 4 writes, the closing note and the
+    closing log with its memory-gate line (3.0.0) are committed by step 6."""
     host = make_host(tmp_path, template)
-    rc, out = run(host / CAT / "_scripts" / "closing_protocol.py", "--snapshot-title", "wrap-up",
+    rc, out = run(host / CAT / "_scripts" / "closing_protocol.py", "--note", "wrapped up",
+                  "--memory-skipped", "nothing to remember", "--snapshot-title", "wrap-up",
                   "--commit-msg", "close", cwd=host)
     assert rc == 0, out
     files = git(host, "show", "--name-only", "--format=", "HEAD").splitlines()
     snapshots = [f for f in files if "-snapshot-01.md" in f]
-    assert snapshots == files and snapshots[0].startswith(f"{CAT}/ai_workspace/notes/"), files
+    assert len(snapshots) == 1 and snapshots[0].startswith(f"{CAT}/ai_workspace/notes/"), files
+    assert f"{CAT}/ai_workspace/notes/closing-log.md" in files, files
+    log = (ws(host) / "notes" / "closing-log.md").read_text(encoding="utf-8")
+    assert "wrapped up" in log and "MEMORY-GATE: SKIP(nothing to remember)" in log
+    assert len(files) == 2, files
     assert git(host, "status", "--porcelain", "--", f"{CAT}/ai_workspace/notes") == ""
 
 

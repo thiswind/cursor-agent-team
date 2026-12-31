@@ -281,7 +281,7 @@ The first line of the body is the memory itself, in one or two sentences; what f
 
 ## Parallel sessions
 
-Sessions in different worktrees write straight into `memory/`: one file per memory and a timestamp id keep that clean. Two worktrees that supersede the same memory both change that memory's `status` line; git stops the merge, a person reconciles it, and `audit` names what is left unpaired.
+A branch worktree is a plain git worktree. Its session writes a memory at the ordinary `memory/` path: it is shared ground, one file per memory, adopted by nothing, refused by nothing, carried by merge. The index is each checkout's own cache; `cat_parallel.py` rebuilds it after merge, after sync and on a conflict. Two branches that supersede the same memory both change that memory's `status` line; git stops the second sync, a person reconciles it (keep one successor, retire the other without its `supersedes` line), and `audit` names what is left unpaired. Inside a branch the closing record, the memory-gate line included, goes under `branches/<Pn>/notes/`.
 
 **Last Updated**: 2026-12-31
 """

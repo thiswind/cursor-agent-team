@@ -107,9 +107,36 @@ def step_tree(args):
     return ok, info
 
 
+def _branch_id() -> str:
+    """Inside a parallel branch worktree (v2.7.0) the product sits in a worktree
+    on branch cat/<Pn>-<name>; the closing record is then the branch's own and
+    lives under branches/<Pn>/notes/, or merge would refuse it as a change to a
+    main-line file. -> the branch number, or "" in the main checkout."""
+    try:
+        sys.path.insert(0, str(SCRIPTS))
+        import cat_parallel as cp
+        rule = cp.TOPIC_BRANCH_RE
+    except Exception:
+        rule = re.compile(r"^cat/(P[1-9][0-9]*)-(.+)$")
+    r = subprocess.run(["git", "rev-parse", "--abbrev-ref", "HEAD"],
+                       capture_output=True, text=True, cwd=str(PRODUCT.parent))
+    m = rule.match(r.stdout.strip()) if r.returncode == 0 else None
+    return m.group(1) if m else ""
+
+
+def _note_dir() -> Path:
+    bid = _branch_id()
+    return (WORKSPACE / "branches" / bid / "notes") if bid else (WORKSPACE / "notes")
+
+
+def _note_gateway_args() -> list:
+    bid = _branch_id()
+    return ["--branch", bid] if bid else []
+
+
 def _last_note_lines(note_file: str, n: int) -> list:
     """The last n non-empty lines of the closing note, newest last."""
-    path = WORKSPACE / "notes" / note_file
+    path = _note_dir() / note_file
     if not path.is_file():
         return []
     lines = [re.sub(r"^- \[[^\]]*\] ", "", l.strip())          # drop the gateway's "[stamp] "
@@ -152,7 +179,7 @@ def step_note(args):
     # cat_write notes: --append MSG FILE (message first, then the target file)
     r = subprocess.run(
         [PY, str(SCRIPTS / "cat_write.py"), "--wait", "30", "notes",
-         "--append", args.note, note_file],
+         "--append", args.note, note_file] + _note_gateway_args(),
         capture_output=True, text=True)
     ok = r.returncode == 0
     info = (r.stdout.strip().splitlines() or [r.stderr.strip()])[0]
@@ -174,7 +201,7 @@ def step_memory(args):
         return True, "skipped (this gate line is already the last line of the closing note)"
     r = subprocess.run(
         [PY, str(SCRIPTS / "cat_write.py"), "--wait", "30", "notes",
-         "--append", line, note_file],
+         "--append", line, note_file] + _note_gateway_args(),
         capture_output=True, text=True)
     return r.returncode == 0, (r.stdout.strip().splitlines() or r.stderr.strip())[0]
 
@@ -182,7 +209,7 @@ def step_memory(args):
 def step_snapshot(args):
     if not args.snapshot_title:
         return True, "skipped (no --snapshot-title)"
-    notes = WORKSPACE / "notes"
+    notes = _note_dir()                 # the branch's own notes inside a branch worktree
     notes.mkdir(parents=True, exist_ok=True)
     today = datetime.now().strftime("%Y-%m-%d")
     existing = sorted(notes.glob(f"{today}-snapshot*.md"))
@@ -234,9 +261,8 @@ def step_commit(args):
     written = []
     if args.tree_file:
         written.append((WORKSPACE / "discussion_topics.md").relative_to(PRODUCT.parent))
-    if args.note:
-        written.append((WORKSPACE / "notes" / (args.note_file or "closing-log.md"))
-                       .relative_to(PRODUCT.parent))
+    if args.note or args.memory or args.memory_skipped:      # the note, or the gate line, or both
+        written.append((_note_dir() / (args.note_file or "closing-log.md")).relative_to(PRODUCT.parent))
     # v2.7.0: notes are agent memory and tracked, so the handoff snapshot
     # written in step 4 is committed with the round (it stayed untracked before)
     if getattr(args, "snapshot_path", None):

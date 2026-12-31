@@ -315,7 +315,7 @@ A memory is a Markdown file named `<YYYYMMDD-HHMMSS>-<short-title>.md` with the 
 ### When to write
 
 - **On the spot** — an owner's ruling, correction or confirmation is written as soon as it is given, as a `ruling`, with the date of the conversation in `sources`.
-- **At closing** — step 4 of the closing protocol (§4) asks whether anything this round is worth remembering. Rulings first, then decisions, lessons, facts. If something is, write it and pass `--memory <id>`; if nothing is, pass `--memory-skipped "REASON"` and the skip is written into the closing note. The gate is decided before any step writes anything: with neither flag the protocol does not start, and a rerun writes no line twice. Nothing is extracted from a conversation automatically.
+- **At closing** — step 4 of the closing protocol (§4) asks whether anything this round is worth remembering. Rulings first, then decisions, lessons, facts. If something is, write it and pass `--memory <id>`; if nothing is, pass `--memory-skipped "REASON"` and the skip is written into the closing note. The gate is decided before any step writes anything: with neither flag the protocol does not start, and a rerun writes no line twice. Inside a parallel branch worktree (v2.7.0) the closing note, the gate line and the snapshot are written under `branches/<Pn>/notes/`, because `notes/` at the shared path is the main line's. Nothing is extracted from a conversation automatically.
 - **From a draft or a note** — the scratchpad is working memory: searchable, not loaded. A draft or a note becomes a memory only by an explicit `promote` or `new`. Long notes stay notes and the topic tree stays a timeline: a note or a topic-tree round may cite a memory id.
 
 ### Commands
@@ -339,6 +339,19 @@ All through `python3 cursor-agent-team/_scripts/cat_memory.py` (standard library
 ### Cold start
 
 Rebuild the root index and read it; then read the sub-index of the current topic, if there is one. A memory that names a file, a version or a state is verified before it is relied on.
+
+### Parallel sessions (v2.7.0)
+
+A branch worktree is a plain git worktree. Its session writes a memory at
+the ordinary path `ai_workspace/memory/` (it is shared ground: one file per
+memory, adopted by nothing, refused by nothing, carried by merge); the
+index is that checkout's own cache and `cat_parallel.py` rebuilds it after
+merge, after sync and when it reports a conflict. Two branches that
+supersede the same memory both change that memory's status line: git
+stops the second one's sync, the person reconciles it (keep one successor,
+retire the other without its supersedes line), and `audit` names what is
+left. Inside a branch the closing record, the memory-gate line included,
+goes under `branches/<Pn>/notes/`.
 
 ### What is deliberately not built
 

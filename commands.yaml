@@ -977,8 +977,7 @@ operation_skills:
       files is the #1 discipline violation this skill exists to prevent.
     scripts:
       - file: cat_write.py
-        what: "the gateway: notes --append / topic-round / plan-status / index-rebuild / branch-topic / board-post / board-reply / journal / lock-wait-report"
-        what: "the gateway: notes --append / topic-round / plan-status / index-rebuild / journal / lock-wait-report / memory (since 3.0.0)"
+        what: "the gateway: notes --append [--branch Pn] / topic-round / plan-status / index-rebuild / branch-topic / board-post / board-reply / journal / lock-wait-report / memory (since 3.0.0)"
     rules:
       - "State-layer files are NEVER written with Write/Edit tools — always via cat_write.py"
       - "topic-round validates first (R1-R6); rejected writes never land"
@@ -991,6 +990,7 @@ operation_skills:
       - "AGENTS-GUIDE.md sec.1 discipline layer"
     history:
       - "v1.1.0 (CAT v2.7.0, 2026-12-31): three operations for parallel sessions — branch-topic (a branch topic file: same validator plus the prefix rule R7), board-post and board-reply (one file per message on the shared board)"
+      - "v1.2.1 (CAT v3.0.0, 2026-12-31): notes --branch Pn lands a parallel branch's own closing record under branches/<Pn>/notes/, so the memory gate's line never changes a main-line file"
       - "v1.2.0 (CAT v3.0.0, 2026-12-31): memory operation — one checked transaction (exclusive creates, checked replaces) that cat_memory.py uses for memory files and the generated index"
       - "v1.0.0 (2026-09-08): gateway core (global flock, journal, topic-round via validator, notes/plan-status/index-rebuild)"
 
@@ -1047,6 +1047,7 @@ operation_skills:
       - "DESIGN-SKILLIFY-005 G8 (workshop plans/)"
     history:
       - "v1.2.1 (CAT v3.0.0, 2026-12-31): the memory gate is decided before any step runs; a rerun writes no line twice and commits nothing when nothing is new"
+      - "v1.2.2 (CAT v3.0.0, 2026-12-31): inside a parallel branch worktree the closing note, the memory-gate line and the snapshot are written under branches/<Pn>/notes/ and committed with the round"
       - "v1.2.0 (CAT v3.0.0, 2026-12-31): seven steps — step 4 is the memory gate (--memory ID... or --memory-skipped REASON, written to the closing note; undecided stops the protocol); the commit step takes memory files written during the round"
       - "v1.1.0 (CAT v2.6.0, 2026-12-31): step count corrected to six — the round audit has run as step 6/6 since 2026-11-30 while this text said five"
       - "v1.0.0 (2026-09-08): five-step orchestrator"
@@ -1157,6 +1158,7 @@ operation_skills:
         what: "start / status / merge / sync / board post, reply, unread / close"
     rules:
       - "The gateway is the `cursor-agent-team-writes` skill's cat_write.py: branch-topic FILE --branch Pn, board-post, board-reply"
+      - "ai_workspace/memory/ is shared ground a branch may write: one memory per file with cat_memory.py (new, supersede), never adopted into branches/<Pn>/ and never refused by merge. cat_parallel.py rebuilds the memory index after merge (both checkouts), after sync, and when it reports a conflict on a memory; reconcile a conflicted memory by keeping one successor and retiring the other without its supersedes line"
       - "A branch writes only its own directory (branches/<Pn>/) and the board. The main topic tree and the registry are written by the main session; a branch asks for a main-line change on the board"
       - "Inside a branch worktree, write notes, drafts and ledgers under ai_workspace/branches/<Pn>/ (the same relative path the skill names, with branches/<Pn>/ in front). The shared ai_workspace/notes/ and scratchpad/ there hold the main line's files: read them, never change them. A new file written to a shared path is moved into the branch directory by the next merge, sync or status; a committed or changed one is refused with the git mv that fixes it"
       - "Write a branch topic file only through cat_write.py branch-topic; every topic ID carries the branch prefix"
@@ -1226,6 +1228,8 @@ operation_skills:
         decisions, lessons, facts. Write it and pass `--memory <id>`, or pass
         `--memory-skipped "REASON"`. Skipping is normal and is written down
         as skipped; nothing is extracted from a conversation automatically.
+        The gate is decided before any step runs; inside a parallel branch
+        worktree the record goes under `branches/<Pn>/notes/`.
       - **From a draft or a note** — the scratchpad is working memory:
         searchable, not loaded. A draft or note becomes a memory only by an
         explicit `promote`.
@@ -1241,9 +1245,11 @@ operation_skills:
       Sessions in different worktrees write straight into `memory/`; one file
       per memory keeps that clean. Two worktrees that supersede the same
       memory both change that memory's status line: git stops the merge, a
-      person reconciles it, and `audit` names what is left unpaired. Rebuild
-      the index after a merge or sync, and whenever a conflict is reported,
-      so the index stops listing a memory whose header is now unreadable.
+      person reconciles it, and `audit` names what is left unpaired.
+      `cat_parallel.py` rebuilds the index after merge and sync, and when it
+      reports a conflict, so the index stops listing a memory whose header is
+      now unreadable. Inside a branch worktree the closing protocol writes its
+      record under `branches/<Pn>/notes/`; `memory/` itself is shared ground.
     scripts:
       - file: cat_memory.py
         what: "new --type T --title T --source S [--topic] [--stale-after D] [--body | --body-file]: write one, print its id. show ID. find WORD [--type] [--topic] [--include-superseded]. supersede OLD-ID ...: write the successor, retire the old. promote PATH --type T --title T [--body-file]: a draft or note becomes a memory. index [--topic T]: rebuild the cache. audit: past stale_after, broken supersede pairs, unknown topics, duplicate titles, one id on two files, index over its cap, index on disk stale, unreadable headers"
