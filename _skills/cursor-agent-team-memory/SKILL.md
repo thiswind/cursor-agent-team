@@ -14,7 +14,12 @@ optionally `topic stale_after supersedes superseded_by reviewed`. The
 first line of the body is the memory itself. The index is a cache,
 generated into the ignored `temp/memory-index/`: `INDEX.md` lists every
 active memory in at most 200 lines and is the only one loaded by
-default; `INDEX-<topic>.md` is read when that topic is current.
+default. Under the cap it lists every active memory; over it nothing
+is dropped: the root keeps the newest of each class in turn, each class
+says how many more it has and where (`INDEX-<class>.md`, written in the
+same run with every entry and no cap), and `audit` reports the
+overflow. The header counts the memories it could not read.
+`INDEX-<topic>.md` is read when that
 
 ## The six principles
 
@@ -51,13 +56,14 @@ Sessions in different worktrees write straight into `memory/`; one file
 per memory keeps that clean. Two worktrees that supersede the same
 memory both change that memory's status line: git stops the merge, a
 person reconciles it, and `audit` names what is left unpaired. Rebuild
-the index after a merge or sync.
+the index after a merge or sync, and whenever a conflict is reported,
+so the index stops listing a memory whose header is now unreadable.
 
 ## The scripts (single source of truth)
 
 | Command | What it does |
 |---|---|
-| `python cursor-agent-team/_scripts/cat_memory.py` | new --type T --title T --source S [--topic] [--stale-after D] [--body | --body-file]: write one, print its id. show ID. find WORD [--type] [--topic] [--include-superseded]. supersede OLD-ID ...: write the successor, retire the old. promote PATH --type T --title T [--body-file]: a draft or note becomes a memory. index [--topic T]: rebuild the cache. audit: past stale_after, broken supersede pairs, unknown topics, duplicate titles, index over its cap |
+| `python cursor-agent-team/_scripts/cat_memory.py` | new --type T --title T --source S [--topic] [--stale-after D] [--body | --body-file]: write one, print its id. show ID. find WORD [--type] [--topic] [--include-superseded]. supersede OLD-ID ...: write the successor, retire the old. promote PATH --type T --title T [--body-file]: a draft or note becomes a memory. index [--topic T]: rebuild the cache. audit: past stale_after, broken supersede pairs, unknown topics, duplicate titles, one id on two files, index over its cap, index on disk stale, unreadable headers |
 
 ## Rules (hard)
 
@@ -67,7 +73,8 @@ the index after a merge or sync.
 - Every memory carries at least one source; cat_memory.py refuses one without
 - Supersede, never delete: no memory file is ever removed, and nothing is rewritten in place except by supersede (status and superseded_by) and promote (the body of a skeleton it wrote itself)
 - All writes go through cat_write.py — call them through cat_memory.py; never write or edit a memory file with the Write/Edit tools
-- The index is a cache under the ignored temp/memory-index/: never track it, never edit it, rebuild it after a merge or sync
+- The index is a cache under the ignored temp/memory-index/: never track it, never edit it, rebuild it after a merge or sync and when a conflict is reported
+- A memory and its index entries land in one gateway transaction: either both are written or neither, and a supersede whose second write fails is taken back
 
 ## References
 
@@ -77,7 +84,8 @@ the index after a merge or sync.
 ---
 <!-- Generated from commands.yaml by _scripts/build_commands.py — do not edit by hand. Edit commands.yaml and regenerate. -->
 
-**Version**: v1.0.0 (Updated: 2026-12-31)
+**Version**: v1.1.0 (Updated: 2026-12-31)
 
 **Version History**:
+- v1.1.0 (CAT v3.0.0, 2026-12-31): review of the first release — over the 200-line cap the root keeps the newest of each class in turn and every class file holds all of its entries, nothing is dropped; a memory and its index entries are one gateway transaction; the index header counts the memories it could not read; promote fills a skeleton found by source, type and title together; an id carried by two files is refused by name
 - v1.0.0 (CAT v3.0.0, 2026-12-31): first release — one memory per file in four classes, generated index capped at 200 lines, seven commands, six principles, the closing memory gate and the cold-start step

@@ -24,8 +24,9 @@ Operations (whitelist — unregistered targets are REJECTED):
   board-post       --to --subject [--body-file]   post a board message
   board-reply      ID [--body-file]               reply to a board message
   memory                       (stdin: one JSON transaction) the agent
-                               memory files and its generated index, on
-                               behalf of cat_memory.py — see op_memory
+                               memory files together with their generated
+                               index, on behalf of cat_memory.py; a write
+                               that fails is taken back — see op_memory
 
 Usage:
   python cat_write.py notes --append project-x.md "message"
@@ -668,7 +669,8 @@ def _full_md5(text: str) -> str:
 def op_memory(payload: dict, wait: float) -> dict:
     """Land a memory transaction: `creates` (must not exist) and `replaces`
     (the file must still hold the text whose md5 the caller read) in ONE
-    take under the gateway lock. Every item is checked before anything is
+    take under the gateway lock. With `rebuild_index` the memory index is
+    derived here, from the post-write state, and landed in the same take. Every item is checked before anything is
     written, so a rejected transaction changes nothing — two sessions on one
     checkout cannot both supersede the same memory."""
     errors = []
@@ -713,6 +715,34 @@ def op_memory(payload: dict, wait: float) -> dict:
                         "errors": errors[:5]})
         return {"ok": False, "errors": errors}
 
+    # The index is derived HERE, before anything lands, from what is on disk
+    # plus the memory files of this transaction, and lands in the same take.
+    # A memory write and its index therefore stand or fall together, and an
+    # index computed from an older state cannot overwrite a newer one.
+    index = {}
+    if payload.get("rebuild_index"):
+        try:
+            import cat_memory as cm                      # this checkout's _scripts/
+            pending = {rel: content for rel, _t, content in creates}
+            pending.update({rel: content for rel, _target, content, _digest in replaces})
+            index = cm.build_index_files(WORKSPACE, pending)
+        except Exception as e:
+            journal_append({"op": "memory", "label": label, "outcome": "rejected",
+                            "errors": [f"index: {e}"]})
+            return {"ok": False, "errors": [f"index could not be derived, nothing written: {e}"]}
+        try:
+            for rel, content in index.items():
+                target = _memory_target(rel)
+                if target.is_file() and target.read_text(encoding="utf-8") == content:
+                    continue                               # already current
+                if target.is_file():
+                    replaces.append((rel, target, content, _full_md5(target.read_text(encoding="utf-8"))))
+                else:
+                    creates.append((rel, target, content))
+        except ValueError as e:
+            journal_append({"op": "memory", "label": label, "outcome": "rejected", "errors": [str(e)]})
+            return {"ok": False, "errors": [f"index: {e}"]}
+
     def clash() -> list:
         out = [f"create: already exists: {rel}" for rel, target, _c in creates if target.exists()]
         out += [f"replace: {rel} changed since it was read — read it again"
@@ -726,17 +756,42 @@ def op_memory(payload: dict, wait: float) -> dict:
             journal_append({"op": "memory", "label": label, "outcome": "rejected",
                             "errors": late[:5], "wait_s": round(waited, 3)})
             return {"ok": False, "errors": late}
-        for _rel, target, content in creates:
-            target.parent.mkdir(parents=True, exist_ok=True)
-            atomic_replace(target, content)
-        for _rel, target, content, _digest in replaces:
-            atomic_replace(target, content)
+        landed_creates, landed_replaces = [], []
+        try:
+            for _rel, target, content in creates:
+                target.parent.mkdir(parents=True, exist_ok=True)
+                landed_creates.append(target)
+                atomic_replace(target, content)
+            for _rel, target, content, _digest in replaces:
+                landed_replaces.append((target, target.read_text(encoding="utf-8")))
+                atomic_replace(target, content)
+        except OSError as e:
+            # a supersede is two writes: if the second fails, the first is taken back,
+            # so no "new memory exists, old one still current" is left behind
+            taken_back = []
+            for target, old in reversed(landed_replaces):
+                try:
+                    atomic_replace(target, old)
+                    taken_back.append(target.name)
+                except OSError:
+                    pass
+            for target in reversed(landed_creates):
+                try:
+                    target.unlink()
+                    taken_back.append(target.name)
+                except OSError:
+                    pass
+            journal_append({"op": "memory", "label": label, "outcome": "rolled-back",
+                            "error": str(e), "restored": taken_back, "wait_s": round(waited, 3)})
+            return {"ok": False, "errors": [f"write failed, this transaction was taken back "
+                                            f"({len(taken_back)} file(s) restored): {e}"]}
         journal_append({"op": "memory", "label": label, "outcome": "ok",
                         "creates": [c[0] for c in creates],
                         "replaces": [r[0] for r in replaces],
                         "wait_s": round(waited, 3)})
     return {"ok": True, "label": label,
-            "message": f"{len(creates)} created, {len(replaces)} replaced"}
+            "index": {rel: content.count("\n") for rel, content in index.items()},
+            "message": f"{len(creates)} created, {len(replaces)} replaced (index included)"}
 
 
 # ---------------------------------------------------------------------------

@@ -375,8 +375,11 @@ def memory_closing_gate(cat):
     """Step 4 is not skippable: no answer stops; both answers are written down."""
     host = cat.parent
     note = cat / "ai_workspace" / "notes" / "closing-log.md"
+    before = note.read_text(encoding="utf-8") if note.exists() else ""
     rc, out = run(cat, "closing_protocol.py", "--note", "smoke: gate")
-    ok = rc == 1 and "STOPPED at step 4/7 memory" in out and '"4/7": "FAILED"' in out
+    ok = rc == 1 and "NOT STARTED" in out and '"closing": "not-started"' in out
+    # decided before anything was written: the note is exactly as it was
+    ok = ok and (note.read_text(encoding="utf-8") if note.exists() else "") == before
     rc, out = run(cat, "closing_protocol.py", "--note", "smoke: gate", "--memory-skipped", "smoke: nothing this round")
     ok = ok and rc == 0 and "MEMORY-GATE: SKIP(smoke: nothing this round)" in note.read_text(encoding="utf-8")
     # the round's memories (written earlier, never committed) go with the closing commit, even on a skip
@@ -399,7 +402,7 @@ def memory_closing_gate(cat):
     ok = ok and committed == ["cursor-agent-team/ai_workspace/notes/closing-log.md"]
     rc, out = run(cat, "cat_doctor.py", "--root", str(host))
     ok = ok and rc == 0 and "memory  : 3 memories, 1 past stale_after" in out
-    return "closing memory gate (undecided stops; skip and pass are written down; memories committed) + doctor line", ok, out.splitlines()[-1] if out else ""
+    return "closing memory gate (undecided: not started, nothing written; skip and pass are written down; memories committed) + doctor line", ok, out.splitlines()[-1] if out else ""
 
 
 def installed_memory_script(cat):
