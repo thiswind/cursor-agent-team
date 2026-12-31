@@ -1,13 +1,13 @@
-# Lessons
+# 教训（memory/lessons）
 
-Pitfalls already paid for, and what works instead. Type `lesson`, id `M-<timestamp>`.
+已经付出过代价的坑，以及管用的做法。类别是 `lesson`。本文件的路径都相对 `ai_workspace/`。
 
-| Belongs here | Does not belong here |
+| 放这里 | 不放这里 |
 |------|------|
-| "The installed copy of a script finds no workspace beside the skills: run it from the product tree" | a one-off run result; progress of the current task |
+| 「单独拷出来的脚本在技能目录里找不到工作区：从产品树里运行」 | 一次性的运行结果；当前任务的进度 |
 
-Write the way that works as the first line of the body, the pitfall after it. A lesson that names a version or a file carries `stale_after`.
+正文第一行写管用的做法，坑写在后面。提到版本、文件或现状的教训带 `stale_after`。
 
-Format and commands: `memory/README.md`.
+格式和命令见 `memory/README.md`。
 
-**Last Updated**: 2026-12-31
+**Last Updated**: 2027-01-01

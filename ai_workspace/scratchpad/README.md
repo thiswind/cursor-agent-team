@@ -1,37 +1,30 @@
-# Scratchpad
+# 工作记忆（scratchpad）
 
-Working archives under `cursor-agent-team/ai_workspace/scratchpad/`. Since
-v2.7.0 the scratchpad is agent memory and is tracked by git — ledgers,
-drafts and session notes travel with the repository. Only `scratchpad/temp/`
-(response temp files) is left out. In a parallel-session worktree a
-branch keeps its own memory under `branches/<Pn>/scratchpad/`; the shared
-directories hold the main line's files.
+`scratchpad/` 是工作记忆：习惯的账本、草稿、一次任务的笔记。本文件的路径都相对 `ai_workspace/scratchpad/`。它入库，只有 `temp/` 不入。并行会话的分叉把自己的一份放在 ai_workspace/ 根下的 `branches/<分叉号>/scratchpad/`；分叉工作树里共用的这个目录放的是主线的文件。
 
-## Six-habit archives (machine-checked)
+## 六个习惯的归档（有机检）
 
-Each habit skill writes its ledger to its own sub-directory and runs
-`python3 cursor-agent-team/_scripts/verify_mechanism.py <piece> <archive>` on it.
-The first line is always `<PIECE>-GATE: PASS` or `SKIP(理由)`.
+每个习惯把账本写进自己的子目录，写完跑 `python3 cursor-agent-team/_scripts/verify_mechanism.py <习惯> <档案>`。首行总是 `<习惯大写>-GATE: PASS` 或 `SKIP(理由)`；PASS 的档案还恰好带一行收敛行，写法见各习惯的技能。
 
-| Habit | Directory | What lands there |
-|------|------|--------|
-| read | `reads/<doc>-<YYYYMMDD>/` | `viewpoints.md` + `ledger.md` |
-| search | `searches/<topic>-<YYYYMMDD>/` | `ledger.md` + `SURVEY.md` + `INSIGHTS.md` |
-| think | `thinks/YYYY-MM-DD-<slug>.md` | meeting ledger (conclusion first) |
-| write | `writes/<text>-<YYYYMMDD>/` | drafts + `ledger.md` + intent-vs-final table |
-| need | `needs/<issue>-<YYYYMMDD>.md` | verbatim anchor → five signals → brief |
-| verify | `verify/<artifact>-<YYYYMMDD>.md` | release report (lens list, rounds, empty round, residual risks) |
+| 习惯 | 目录 | 放什么 |
+|------|------|------|------|
+| read | `reads/<文档名>-<YYYYMMDD>/` | `viewpoints.md` 和 `ledger.md` |
+| search | `searches/<课题>-<YYYYMMDD>/` | `ledger.md`、`SURVEY.md`、`INSIGHTS.md` |
+| think | `thinks/YYYY-MM-DD-<议题>.md` | 会议纪要，结论在前 |
+| write | `writes/<文本名>-<YYYYMMDD>/` | 各轮草稿、`ledger.md`、意图与成稿的对照表 |
+| need | `needs/<议题>-<YYYYMMDD>.md` | 原话封存、五信号、三缺口、诉求书 |
+| verify | `verify/<产物名>-<YYYYMMDD>.md` | 放行报告：镜头清单、轮次、空轮、残余风险 |
 
-Create the sub-directory when you first need it; a fresh checkout does not pre-seed them.
+机检也接受 `deliberation`，它是 `think` 的别名。六个习惯的子目录用到时再建；下面五个目录是预建的。
 
-## Other
+## 其他
 
-| What | Path | Format |
-|------|------|--------|
-| Notes | `notes/` | `note_[topic]_YYYYMMDD.md` |
-| Scripts | `scripts/` | `script_*.py` |
-| Analysis | `analysis/` | `analysis_*.md` |
-| Drafts | `drafts/` | prose drafts (writer / discuss masks) |
-| Temp | `temp/` | `temp_*` |
+| 东西 | 目录 | 说明 |
+|------|------|------|
+| 一次任务的笔记 | `notes/` | 跨会话的深度笔记放 ai_workspace/ 根下的 `notes/`，见主说明的「笔记放两处」 |
+| 临时脚本 | `scripts/` | |
+| 分析结果 | `analysis/` | |
+| 文稿草稿 | `drafts/` | writer 面具和 discuss 面具用的 |
+| 临时文件 | `temp/` | 不入库 |
 
-**Last Updated**: 2026-12-01
+**Last Updated**: 2027-01-01

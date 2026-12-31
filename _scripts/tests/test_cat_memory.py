@@ -645,12 +645,11 @@ def test_scaffold_creates_memory_with_a_readme_each(tmp_path):
     for d in ("memory", "memory/rulings", "memory/decisions", "memory/facts", "memory/lessons"):
         assert (ws / d).is_dir(), d
     readme = (ws / "memory" / "README.md").read_text(encoding="utf-8")
-    # memory/README.md is Chinese since the materials rewrite; the class READMEs
-    # stay English until their own pass
+    # all five READMEs are Chinese since the materials rewrite
     assert "## 六条原则" in readme and "先核对再用" in readme and "取代而不删" in readme
     for cls, kind in (("rulings", "ruling"), ("decisions", "decision"), ("facts", "fact"), ("lessons", "lesson")):
         t = (ws / "memory" / cls / "README.md").read_text(encoding="utf-8")
-        assert f"Type `{kind}`" in t and "Does not belong here" in t and "memory/README.md" in t
+        assert f"类别是 `{kind}`" in t and "不放这里" in t and "memory/README.md" in t
     # the README (Chinese since the materials rewrite) no longer carries a memory
     # section; it sends the reader to memory/README.md, which the next lines read
     assert "见 `memory/README.md`" in (ws / "README.md").read_text(encoding="utf-8")
