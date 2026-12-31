@@ -68,14 +68,13 @@ CAT 装进宿主仓有两种形态。体检能认出这两种，其他情况见�
 
 升级分两步，顺序不能反。先更新产品树，再对宿主用的每一层各跑一次安装器。安装器只做第二步：它从产品树里读文件，复制到宿主上自己平台的那一层，再写安装记录。它不会更新产品树自身的版本，只在里面做两件事：补上 `ai_workspace/` 里缺的文件，以及处理嵌套的 `.gitignore`，后者见「状态层入库」一节末段。只跑一个安装器时，宿主上其他平台的技能、规则和命令还停在旧版本，有人报告过 `.cursor/` 那一层停在旧版的情况。
 
-1. 先读目标发行版的 `cursor-agent-team/CHANGELOG.md`，看它改了什么。
-2. 子模块形态：在 `cursor-agent-team/` 里先 `git fetch --tags`，再用 `git log --oneline HEAD..<目标 tag>` 列出当前提交到目标 tag 之间的提交。普通目录形态：比对当前的 `VERSION` 文件和目标发行版的 `VERSION` 文件。
-3. 动手之前跑一次体检：`python3 cursor-agent-team/_scripts/cat_doctor.py`，确认形态完好。
-4. 更新产品树。普通目录把文件换成目标发行版的文件。子模块在 `cursor-agent-team/` 里 `git checkout` 到目标 tag，再回宿主仓提交新的指针。
-5. 宿主用了几层，就各跑一次安装器，命令见「安装器与落点」一节的表。
-6. 读安装器的状态层说明，决定哪些尚未入库的记忆要提交，用 `_scripts/commit_workspace.py` 带明确的文件路径提交它们。嵌套的 `.gitignore` 带本地改动时，把安装器点名的行注释掉。子模块形态下，这些提交做在 `cursor-agent-team/` 自己的仓库里：把环境变量 `CAT_HOST_ROOT` 指向 `cursor-agent-team/`，路径相对它来写。
-7. 再跑一次体检，再跑一遍 `python3 cursor-agent-team/_scripts/cat_smoke.py`。
-8. 用 `python3 cursor-agent-team/_scripts/cat_write.py topic-round <文件>` 在话题树里追加一轮升级记录，那个文件里是整棵新的话题树；然后提交。子模块形态下同样提交在 `cursor-agent-team/` 里。
+1. 子模块形态：在 `cursor-agent-team/` 里先 `git fetch --tags`，用 `git log --oneline HEAD..<目标 tag>` 列出当前提交到目标 tag 之间的提交，再用 `git show <目标 tag>:CHANGELOG.md` 读目标发行版的变更记录，看它改了什么。普通目录形态：比对当前的 `VERSION` 文件和目标发行版的 `VERSION` 文件，读目标发行版的 `CHANGELOG.md`（上游仓库里看），看它改了什么。
+2. 动手之前跑一次体检：`python3 cursor-agent-team/_scripts/cat_doctor.py`，确认形态完好。
+3. 更新产品树。普通目录把文件换成目标发行版的文件。子模块在 `cursor-agent-team/` 里 `git checkout` 到目标 tag，再回宿主仓提交新的指针。
+4. 宿主用了几层，就各跑一次安装器，命令见「安装器与落点」一节的表。
+5. 读安装器的状态层说明，决定哪些尚未入库的记忆要提交，用 `_scripts/commit_workspace.py` 带明确的文件路径提交它们。嵌套的 `.gitignore` 带本地改动时，把安装器点名的行注释掉。子模块形态下，这些提交做在 `cursor-agent-team/` 自己的仓库里：把环境变量 `CAT_HOST_ROOT` 指向 `cursor-agent-team/`，路径相对它来写。
+6. 再跑一次体检，再跑一遍 `python3 cursor-agent-team/_scripts/cat_smoke.py`。
+7. 用 `python3 cursor-agent-team/_scripts/cat_write.py topic-round <文件>` 在话题树里追加一轮升级记录，那个文件里是整棵新的话题树；然后提交。子模块形态下同样提交在 `cursor-agent-team/` 里。
 
 从更早的发行版升上来之后，宿主会碰到三件以前没有的事。一是盘上原有的笔记和草稿从被忽略变成可以入库，怎么处理见「状态层入库」一节末段。二是收尾多了一道记忆闸门。收尾一开始先看 `--memory` 和 `--memory-skipped` 这两个选项给了没有；都没给时，收尾不会开始，什么都不会写。会话必须选一个。三是主检出里可能开着分叉工作树，它们放在主检出的目录里面。带两个 f 的 `git clean -ffdx` 会把它们连同里面的东西一起删掉，带一个 f 的 `git clean -fdx` 会跳过它们；要跑前者，先等这些分叉都关闭。
 
