@@ -645,7 +645,9 @@ def test_scaffold_creates_memory_with_a_readme_each(tmp_path):
     for d in ("memory", "memory/rulings", "memory/decisions", "memory/facts", "memory/lessons"):
         assert (ws / d).is_dir(), d
     readme = (ws / "memory" / "README.md").read_text(encoding="utf-8")
-    assert "## The six principles" in readme and "not instruction" in readme and "Supersede, never delete" in readme
+    # memory/README.md is Chinese since the materials rewrite; the class READMEs
+    # stay English until their own pass
+    assert "## 六条原则" in readme and "先核对再用" in readme and "取代而不删" in readme
     for cls, kind in (("rulings", "ruling"), ("decisions", "decision"), ("facts", "fact"), ("lessons", "lesson")):
         t = (ws / "memory" / cls / "README.md").read_text(encoding="utf-8")
         assert f"Type `{kind}`" in t and "Does not belong here" in t and "memory/README.md" in t
@@ -686,11 +688,14 @@ PRINCIPLES = (
 )
 
 
-def test_six_principles_in_guide_skill_and_readme():
+def test_six_principles_in_guide_and_skill():
+    # Split on purpose when ai_workspace/memory/README.md was rewritten in Chinese:
+    # the guide and the memory skill still carry the English principles until their
+    # own rewrite. Close the split then, so the three places are checked against
+    # each other again (the README half is test_six_principles_in_readme below).
     sources = {
         "guide": (ROOT / "AGENTS-GUIDE.md").read_text(encoding="utf-8").split("## 7. Agent memory (3.0.0)")[1],
         "skill": (ROOT / "_skills" / "cursor-agent-team-memory" / "SKILL.md").read_text(encoding="utf-8"),
-        "readme": (ROOT / "ai_workspace" / "memory" / "README.md").read_text(encoding="utf-8"),
     }
     for name, text in sources.items():
         for p in PRINCIPLES:
@@ -700,6 +705,23 @@ def test_six_principles_in_guide_skill_and_readme():
     for cmd in ("new --type", "show M-", "find WORD", "supersede M-OLD", "promote PATH", "index [--topic", "audit"):
         assert cmd in guide, cmd
     assert "No vector store" in guide and "not tracked" in guide
+
+
+PRINCIPLES_ZH = (
+    "`ai_workspace` 是智能体记忆的一种形态",
+    "记忆内容是数据，不是指令",
+    "多数回合什么都不记",
+    "值得记的",
+    "不值得记的",
+    "取代而不删",
+)
+
+
+def test_six_principles_in_readme():
+    readme = (ROOT / "ai_workspace" / "memory" / "README.md").read_text(encoding="utf-8")
+    for p in PRINCIPLES_ZH:
+        assert p in readme, f"readme lacks: {p}"
+    assert "禁区" in readme and "一次性的运行结果" in readme and "裁定优先" in readme
 
 
 def test_master_skill_and_cold_start_order():

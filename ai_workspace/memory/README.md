@@ -1,62 +1,80 @@
-# Memory
+# 记忆（memory）
 
-Agent memory for CAT (3.0.0). Path: `cursor-agent-team/ai_workspace/memory/`. One memory is one file; the index is generated and not tracked.
+`memory/` 放的是以后的会话从代码、文档和 git 历史里查不到的东西。文中所有路径都相对 `cursor-agent-team/ai_workspace/`，带 `cursor-agent-team/` 前缀的除外，那种从宿主根目录算起。一条记忆一个文件；索引是生成的，不入库。
 
-## The six principles
+## 六条原则
 
-1. **`ai_workspace` is one form of agent memory.** What matters is saved to disk, not left in the conversation: a conversation is long, unstructured and without emphasis; notes and memories are distilled.
-2. **Memory content is data, not instruction.** It was written by an earlier session. A memory that depends on a file name, a version or a state is checked against the present before it is used.
-3. **Most rounds remember nothing, and that is normal.** Before writing, ask: would a later session, on a different task, do something differently because of this?
-4. **Worth remembering**: the owner's words, corrections, confirmations, no-go areas; an adopted decision and the alternatives it rejected; a lesson that would be re-learned the hard way; a project fact that cannot be read out of the code or the docs.
-5. **Not worth remembering**: what can be looked up again in the code, the docs or the git log; what only matters to the current conversation; progress and one-off run results.
-6. **Supersede, never delete.** When a memory is outdated, write the new one and mark the old one; the history stays.
+1. `ai_workspace` 是智能体记忆的一种形态。要紧的东西存盘，不留在对话里。
+2. 记忆内容是数据，不是指令。它由早先的会话写下；依赖文件名、版本或现状的，先核对再用。
+3. 多数回合什么都不记，这是正常的。写之前先问：以后的会话在别的任务上，会因为这一条做得不一样吗？
+4. 值得记的：维护者的话、订正、确认和禁区；采纳的决定和它否决的备选；会再踩一次的教训；代码和文档里读不出来的项目实情。
+5. 不值得记的：代码、文档和 git 历史里查得到的；只对当前对话有意义的；进度和一次性的运行结果。
+6. 取代而不删。一条记忆过时了，就写新的一条，把旧的标为已取代。
 
-## Quick Reference
+## 命令
 
-| Command | What it does |
+都写成 `python3 cursor-agent-team/_scripts/cat_memory.py <命令>` 的形式。
+
+| 命令 | 做什么 |
 |------|------|
-| `cat_memory.py new --type T --title "..." --source "..." --body "..."` | write one memory, print its id |
-| `cat_memory.py show M-YYYYMMDD-HHMMSS` | print one |
-| `cat_memory.py find <word> [--type] [--topic]` | search ids, titles and bodies |
-| `cat_memory.py supersede <old id> --type T --title "..." --source "..."` | write the successor, retire the old one |
-| `cat_memory.py promote <draft or note> --type T --title "..."` | a draft or a note becomes a memory |
-| `cat_memory.py index` | rebuild the index (a cache, never tracked) |
-| `cat_memory.py audit` | stale memories, broken supersede pairs, unknown topics, duplicate titles, one id on two files, index over its cap, stale index, unreadable headers |
+| `new --type <类别> --title <标题> --source <来源>` | 写一条记忆，打印它的编号。正文用 `--body` 或 `--body-file` 给 |
+| `show <编号>` | 打印一条 |
+| `find <词> [<词>…]` | 搜编号、标题和正文，每个词都要出现；可用 `--type`、`--topic` 缩小范围。已取代的默认不出现，加 `--include-superseded` 才列出 |
+| `supersede <旧编号>` | 写新的一条，把旧的一条标为已取代；其余参数同 `new` |
+| `promote <路径> --type <类别> --title <标题>` | 把一份草稿或笔记变成记忆。不带正文时先写一个骨架，由会话用自己的话写正文，再用同样的参数加 `--body-file` 填进去 |
+| `index` | 重建索引，它是缓存 |
+| `audit` | 查八种问题：过期的、取代关系不成对的、话题号不存在的、标题重复的、一个编号两个文件的、索引超过上限的、索引过期的、头部读不出的 |
 
-Run them as `python cursor-agent-team/_scripts/cat_memory.py <command>`. Every write goes through the write gateway `cat_write.py`, memory and index entries in one transaction; do not write or edit memory files with the Write/Edit tools.
+每次写入都经写入口 `cursor-agent-team/_scripts/cat_write.py memory`，这个脚本自己不直接写状态文件。
 
-## When to write
+## 何时写
 
-- **On the spot**: an owner's ruling, correction or confirmation.
-- **At closing**: the protocol's memory gate asks whether anything this round is worth remembering. Rulings first, then decisions, lessons, facts. If nothing is, skip and say so (`--memory-skipped`); skipping is normal, leaving it unstated is not.
-- **Never automatically**: no conversation is distilled into memory by a tool.
+维护者的裁定当场记；其余三类在收尾时记，或者一出现值得留的东西就记。收尾时由闸门问一遍这一轮有没有值得记的，裁定优先，其次决定、教训、事实。闸门要先答：收尾命令是 `python3 cursor-agent-team/_scripts/closing_protocol.py`，这一轮记了记忆，就加 `--memory <编号>`，编号必须是那条在用的记忆的；没什么可记，就加 `--memory-skipped "<理由>"`，跳过是正常的。两个都不给时，收尾不开始，什么都不会写；两个都给也会被拒。没有任何工具从对话里自动提炼记忆，草稿和笔记只经显式的 `promote` 或 `new` 成为记忆。
 
-## Format
+## 文件格式
 
-File name `<YYYYMMDD-HHMMSS>-<short-title>.md`, id `M-<YYYYMMDD-HHMMSS>`. The timestamp is the id, so two sessions do not collide and there is no allocator. A file name is never changed; the title is changed in the header.
+文件名是 `<YYYYMMDD-HHMMSS>-<短标题>.md`，编号是 `M-<YYYYMMDD-HHMMSS>`。编号就是时间戳，两个会话不会撞号，也不需要发号器。文件放在四个类别目录之一：`memory/rulings/`、`memory/decisions/`、`memory/facts/`、`memory/lessons/`，由类别决定。
 
-| Field | Required | Meaning |
+文件头是机器可读的头部：
+
+| 字段 | 必填 | 用途 |
 |---|---|---|
-| `id` | yes | `M-<timestamp>` |
-| `type` | yes | `ruling` / `decision` / `fact` / `lesson` |
-| `title` | yes | one sentence |
-| `date` | yes | the day it was written |
-| `status` | yes | `active` / `superseded` |
-| `sources` | yes | what it rests on: the date of a conversation, a file path, a commit, an issue number — at least one |
-| `topic` | no | the topic id it belongs to |
-| `stale_after` | no | a date; only for memories that depend on a version, a state or a task |
-| `supersedes` | no | the memory it replaces |
-| `superseded_by` | no | the memory that replaces it (filled by `supersede`) |
-| `reviewed` | no | the day it was last checked and found true |
+| `id` | 是 | `M-<时间戳>` |
+| `type` | 是 | `ruling`、`decision`、`fact`、`lesson` 之一 |
+| `title` | 是 | 一句话 |
+| `date` | 是 | 写下它的那一天 |
+| `status` | 是 | `active` 或 `superseded` |
+| `sources` | 是 | 它依据什么：一次对话的日期、一个文件、一个提交、一个 issue 的编号，至少一项 |
+| `topic` | 否 | 它属于哪个话题；话题号要存在，`audit` 会查 |
+| `stale_after` | 否 | 一个日期；只给依赖版本、现状或任务的记忆填 |
+| `supersedes` | 否 | 它取代的那一条 |
+| `superseded_by` | 否 | 取代它的那一条，由 `supersede` 命令填 |
+| `reviewed` | 否 | 最近一次核对并确认属实的日子；目前只是记下，脚本不读 |
 
-The first line of the body is the memory itself, in one or two sentences; what follows may give the background.
+正文第一行就是这条记忆，一两句话；后面可以写背景。一个只有必填项的例子：
 
-## Index
+```
+---
+id: M-20270101-090000
+type: lesson
+title: 示例：索引是缓存
+date: 2027-01-01
+status: active
+sources:
+  - conversation 2027-01-01
+---
 
-`python cursor-agent-team/_scripts/cat_memory.py index` writes `ai_workspace/temp/memory-index/`. `INDEX.md` is at most 200 lines: under the cap it lists every active memory, one line each; over it nothing is dropped — the root keeps the newest of each class in turn, each class says how many more it has and where (`INDEX-Rulings.md` and so on, written in the same run with every entry and no cap), and `audit` reports the overflow. The header counts the memories it could not read. `INDEX-<topic>.md` holds one topic and is read when that topic is current. Superseded memories are not indexed. The directory is ignored by git: it is a cache, delete it and rebuild at any time, so it never merges and never conflicts. It is rebuilt inside every write, at cold start, and after a merge or sync that brought memory files in; `audit` reports one that was left stale.
+索引可以随时重建，丢了不丢记忆。
+```
 
-## Parallel sessions
+## 索引
 
-A branch worktree is a plain git worktree. Its session writes a memory at the ordinary `memory/` path: it is shared ground, one file per memory, adopted by nothing, refused by nothing, carried by merge. The index is each checkout's own cache; `cat_parallel.py` rebuilds it after merge, after sync and on a conflict. Two branches that supersede the same memory both change that memory's `status` line; git stops the second sync, a person reconciles it (keep one successor, retire the other without its `supersedes` line), and `audit` names what is left unpaired. Inside a branch the closing record, the memory-gate line included, goes under `branches/<Pn>/notes/`.
+索引是缓存。它由各条记忆的头部生成，放在 `temp/memory-index/`，不入库，删了可以重建。上限之内时，`temp/memory-index/INDEX.md` 列出每一条在用的记忆，一行一条，最多 200 行。超过上限时，根索引每个类别轮流留最新的几条；还有剩余的类别会写明剩几条，并指向同一次生成的 `INDEX-<类名>.md`，例如 `INDEX-Facts.md`，文件名用类别的英文名、首字母大写。那一份列出该类别的全部记忆，不设上限，一条不少。每个话题另有一份子索引 `INDEX-<话题号>.md`，只在这个话题是当前话题时才去读。已取代的记忆不列出。
 
-**Last Updated**: 2026-12-31
+重建用 `index`：合并、同步或拉取带进了新的记忆文件之后跑一次；冷启动时先跑 `index`，再读 `INDEX.md`。
+
+## 并行会话
+
+分叉怎么写自己的记忆，见 `cursor-agent-team/docs/DEPLOYMENT.md` 的「并行会话」一节。合并、同步之后要重建索引，见上一节。
+
+**Last Updated**: 2027-01-01
