@@ -180,7 +180,7 @@ The WorkBuddy skills under `_workbuddy/skills/` are generated from the host-agno
 
 **Upgrade**: `git submodule update --remote cursor-agent-team`, then run the installer of each host you use again. One line per host.
 
-**Health check**: `python3 cursor-agent-team/_scripts/cat_doctor.py` checks five things: deployment form, version, ignore policy, orphan directories, and whether each host's installed layer matches the product tree. Run it after an upgrade; it names any layer still behind.
+**Health check**: `python3 cursor-agent-team/_scripts/cat_doctor.py` checks five things: deployment form, version, ignore policy, layout consistency, and whether each host's installed layer matches the product tree. Run it after an upgrade; it names any layer still behind.
 
 Uninstall: `python3 cursor-agent-team/uninstall.py --platform trae_cn` (or `cursor`, `claude_code`, `workbuddy`). It touches only the files on the install record.
 
