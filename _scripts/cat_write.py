@@ -726,34 +726,6 @@ def op_memory(payload: dict, wait: float) -> dict:
                         "errors": errors[:5]})
         return {"ok": False, "errors": errors}
 
-    # The index is derived HERE, before anything lands, from what is on disk
-    # plus the memory files of this transaction, and lands in the same take.
-    # A memory write and its index therefore stand or fall together, and an
-    # index computed from an older state cannot overwrite a newer one.
-    index = {}
-    if payload.get("rebuild_index"):
-        try:
-            import cat_memory as cm                      # this checkout's _scripts/
-            pending = {rel: content for rel, _t, content in creates}
-            pending.update({rel: content for rel, _target, content, _digest in replaces})
-            index = cm.build_index_files(WORKSPACE, pending)
-        except Exception as e:
-            journal_append({"op": "memory", "label": label, "outcome": "rejected",
-                            "errors": [f"index: {e}"]})
-            return {"ok": False, "errors": [f"index could not be derived, nothing written: {e}"]}
-        try:
-            for rel, content in index.items():
-                target = _memory_target(rel)
-                if target.is_file() and target.read_text(encoding="utf-8") == content:
-                    continue                               # already current
-                if target.is_file():
-                    replaces.append((rel, target, content, _full_md5(target.read_text(encoding="utf-8"))))
-                else:
-                    creates.append((rel, target, content))
-        except ValueError as e:
-            journal_append({"op": "memory", "label": label, "outcome": "rejected", "errors": [str(e)]})
-            return {"ok": False, "errors": [f"index: {e}"]}
-
     def clash() -> list:
         out = [f"create: already exists: {rel}" for rel, target, _c in creates if target.exists()]
         out += [f"replace: {rel} changed since it was read — read it again"
@@ -761,12 +733,41 @@ def op_memory(payload: dict, wait: float) -> dict:
                 if not target.is_file() or _full_md5(target.read_text(encoding="utf-8")) != digest]
         return out
 
+    index = {}
     with gateway(wait) as waited:
         late = clash()                      # re-check under the lock
         if late:
             journal_append({"op": "memory", "label": label, "outcome": "rejected",
                             "errors": late[:5], "wait_s": round(waited, 3)})
             return {"ok": False, "errors": late}
+        # The index is derived HERE, under the lock and before anything lands,
+        # from what is on disk plus the memory files of this transaction, and
+        # lands in the same take. A memory write and its index therefore stand
+        # or fall together, and an index computed from an older state cannot
+        # overwrite a newer one. Index files the current state no longer
+        # needs (a class file left over from above the cap) are removed.
+        stale_index = []
+        if payload.get("rebuild_index"):
+            try:
+                import cat_memory as cm                      # this checkout's _scripts/
+                pending = {rel: content for rel, _target, content in creates}
+                pending.update({rel: content for rel, _target, content, _digest in replaces})
+                index = cm.build_index_files(WORKSPACE, pending)
+                for rel, content in index.items():
+                    target = _memory_target(rel)
+                    if target.is_file() and target.read_text(encoding="utf-8") == content:
+                        continue                               # already current
+                    if target.is_file():
+                        replaces.append((rel, target, content, _full_md5(target.read_text(encoding="utf-8"))))
+                    else:
+                        creates.append((rel, target, content))
+                for old in (WORKSPACE / "temp" / "memory-index").glob("INDEX-*.md"):
+                    if old.is_file() and old.relative_to(WORKSPACE).as_posix() not in index:
+                        stale_index.append(old)
+            except Exception as e:
+                journal_append({"op": "memory", "label": label, "outcome": "rejected",
+                                "errors": [f"index: {e}"], "wait_s": round(waited, 3)})
+                return {"ok": False, "errors": [f"index could not be derived, nothing written: {e}"]}
         landed_creates, landed_replaces = [], []
         try:
             for _rel, target, content in creates:
@@ -796,6 +797,11 @@ def op_memory(payload: dict, wait: float) -> dict:
                             "error": str(e), "restored": taken_back, "wait_s": round(waited, 3)})
             return {"ok": False, "errors": [f"write failed, this transaction was taken back "
                                             f"({len(taken_back)} file(s) restored): {e}"]}
+        for old in stale_index:
+            try:
+                old.unlink()
+            except OSError:
+                pass
         journal_append({"op": "memory", "label": label, "outcome": "ok",
                         "creates": [c[0] for c in creates],
                         "replaces": [r[0] for r in replaces],

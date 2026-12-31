@@ -213,6 +213,13 @@ def step_snapshot(args):
     notes.mkdir(parents=True, exist_ok=True)
     today = datetime.now().strftime("%Y-%m-%d")
     existing = sorted(notes.glob(f"{today}-snapshot*.md"))
+    for old in existing:                     # a rerun reuses the snapshot it already wrote
+        try:
+            if old.read_text(encoding="utf-8").splitlines()[0].strip() == f"# {args.snapshot_title}".strip():
+                args.snapshot_path = old
+                return True, f"reused {old.relative_to(PRODUCT.parent)} (already written by an earlier run)"
+        except (OSError, UnicodeDecodeError):
+            continue
     path = notes / f"{today}-snapshot-{len(existing) + 1:02d}.md"
     body = (
         f"# {args.snapshot_title}\n\n"
