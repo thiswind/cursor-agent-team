@@ -83,9 +83,14 @@ python3 cursor-agent-team/_scripts/cat_parallel.py close                  # 工�
 
 ### Verification
 
-- 全套测试 __PYTEST__（`python3 -m pytest`，在名为 `cursor-agent-team/` 的检出里跑）。
-- 漂移门：`build_commands.py --check` 40 个产物一致；`convert_rules_trae_cn.py --check` Trae 规则与 `.mdc` 源一致；`build_workbuddy.py --check` 36 个产物与 `_skills/` 一致；`cat_smoke.py` 通过。仓库里逐字节相同的脚本副本（`cat_doctor.py`、`cat_write.py`、`cat_smoke.py` 等）经比对全部一致。
-- **零上下文实测（发版门槛）**：`/tmp` 下新建目录，拷入产品树（含入库的 `ai_workspace/` 模板），首次提交后用各自的安装器装 Trae CN 与 Claude Code 两层；每轮每层派一个不带任何上下文的新子智能体，只给目录路径，只用盘上的文件走完：读 AGENTS / 规则与 `AGENTS-GUIDE.md`，逐条走引用路径；六条习惯 need / read / search / think / write / verify 各跑一次直到机检 valid；记下一条裁定后带 `--memory` 收尾，再带 `--memory-skipped` 收尾一次，冷启动用 `cat_memory.py index` 与 `find` 找到那条裁定；`cat_parallel.py start` 开分叉，写一轮分叉话题、发一条留言、建一条记忆、`merge`、`sync`、回一条留言、`close`；跑 `cat_doctor.py` 与 `cat_smoke.py`。一轮通过的标准是两层都首跑一次过、中间没有修复。__ROUNDS__
+- 全套测试 441 passed（`python3 -m pytest`，在名为 `cursor-agent-team/` 的检出里跑，v2.6.0 为 334）。测试里含两套双工作树演练：并行会话从开分叉到收尾；分叉里建记忆并取代主线记忆后的合并与同步。
+- 漂移门：`build_commands.py --check` 40 个产物一致；`convert_rules_trae_cn.py --check` Trae 规则与 `.mdc` 源一致；`build_workbuddy.py --check` 36 个产物与 `_skills/` 一致；`cat_smoke.py` 18/18。逐字节相同的脚本副本经比对全部一致。
+- 代码评审：两个功能分支各经两轮独立评审，必修项全部修掉后才合并。
+- **零上下文实测（未跑完，胡老师 2026-12-31 叫停）**：`/tmp` 下新建目录、装 Trae CN 与 Claude Code 两层，由不带上下文的新会话只凭盘上文件走完整流程（路径走查、六条习惯、记忆的记与找、两次收尾、并行全流程、体检与冒烟）。实际跑到：
+  - 第 1 轮由两个 Claude 会话走两层，查出约 45 处文本与脚本的没过，已全部修掉。
+  - 计数的第 1 轮里，Trae CN 层改由真实的 Trae CLI（`traecli exec`）会话走，首跑一次过，并报出 3 处会误导读者的文本，已修掉；Claude Code 层同一轮的结果未采信。
+  - 门槛要求的「连续两轮两层一次过」**没有完成**：这种测试每轮消耗大量额度，维护者判断不值得，改由日常真实使用来发现问题。已知因此未验证的部分：Claude Code 层在新文本下的完整走查、两层各再来一轮干净的复验。
+- **维护者的新口径**：CAT 的主要用户是维护者本人，日常在真实项目里的使用就是测试；以后发版只跑上面这些离线检查，不再把零上下文多轮实测当发版门槛。
 
 ## [2.6.0] - 2026-12-31
 
