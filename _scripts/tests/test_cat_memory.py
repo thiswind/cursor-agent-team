@@ -649,7 +649,9 @@ def test_scaffold_creates_memory_with_a_readme_each(tmp_path):
     for cls, kind in (("rulings", "ruling"), ("decisions", "decision"), ("facts", "fact"), ("lessons", "lesson")):
         t = (ws / "memory" / cls / "README.md").read_text(encoding="utf-8")
         assert f"Type `{kind}`" in t and "Does not belong here" in t and "memory/README.md" in t
-    assert "## Memory (3.0.0)" in (ws / "README.md").read_text(encoding="utf-8")
+    # the README (Chinese since the materials rewrite) no longer carries a memory
+    # section; it sends the reader to memory/README.md, which the next lines read
+    assert "见 `memory/README.md`" in (ws / "README.md").read_text(encoding="utf-8")
     # READMEs are refreshed at install; a memory written by a session never is
     g_run = sys.modules["generate_ai_workspace"].run
     (ws / "memory" / "README.md").write_text("stale\n", encoding="utf-8")

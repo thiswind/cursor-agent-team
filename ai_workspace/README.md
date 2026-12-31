@@ -1,165 +1,114 @@
-# AI Workspace
+# AI 工作区（ai_workspace）
 
-Agent memory, on disk and in git. All paths are relative to `cursor-agent-team/ai_workspace/`.
+这里是智能体的记忆，放在盘上，也进 git。文中所有路径都相对 `cursor-agent-team/ai_workspace/`，带 `cursor-agent-team/` 前缀的除外，那种从宿主根目录算起。
 
-## Why This Workspace
+## 为什么有这个工作区
 
-This is a **dedicated agent workspace** — a core architectural principle of the framework. Agents can write scripts for experiments, take notes, and save intermediate results from searches and research. This design aligns with:
+要紧的东西写到这里，不留在对话里。对话很长，没有重点；笔记和草稿是提炼过的部分，仓库把它们带到下一次会话。同类工具的做法可以对照：
+- Letta 文档，2026：每个智能体的记忆放在属于它自己的 git 仓库里，根目录有一份 MEMORY.md 索引，https://docs.letta.com/concepts/memfs
+- Ki-Seki/agent-memory 协议，2026：多数回合什么都不记，能重新查到的东西不记，https://github.com/Ki-Seki/agent-memory/blob/main/src/agent_memory/PROTOCOL.md
+- tigerless-labs/agent-memory，2026：一条记忆一个文件，更新用取代，旧的那条留在库里，https://github.com/tigerless-labs/agent-memory
 
-- **Scratchpad reasoning** — intermediate computation improves LLM quality (Nye & Andreassen; EMNLP 2024)
-- **External memory** — persistence beyond context window (MemGPT; MemoryAgentBench)
-- **Staged generation** — iterative refinement outperforms direct output (IAD 2025)
+## 入库
 
-The workspace functions as **cognitive artifacts** that extend the agent's effective reasoning capacity—enabling higher-quality output than direct generation alone.
+`ai_workspace/` 下的东西默认入库，只有运行期产物和灵感卡不入。哪一区入、哪一区不入、怎么改，见 `cursor-agent-team/docs/DEPLOYMENT.md` 的「状态层入库」一节；提交用 `cursor-agent-team/_scripts/commit_workspace.py` 带明确的文件路径。
 
-## Agent memory is committed (v2.7.0)
+## 速查表
 
-`ai_workspace/` is a form of agent memory. The conversation log is long,
-unstructured, without emphasis and low in value; notes and drafts are the
-distilled, high-value part. So a session is expected to save what matters to
-disk here, and the repository carries it to the next session: notes, the
-whole `scratchpad/` (ledgers and drafts), `plans/`, the session records, the
-branch directories and the board are tracked by default. Only runtime
-artefacts stay out of git — `temp/` (lock, journal, response temp files),
-`*.bak`, `*.log`, caches — plus the user's scatter cards under
-`inspiration_capital/cards/`. The rules are in the nested `.gitignore`; each
-excluded zone can be switched back, see the comments there.
+下表是每样东西放在哪、叫什么、由谁来写。
 
-Tracking makes files addable; it never commits them by itself. A session
-commits its memory with its work (`commit_workspace.py` takes explicit
-paths). Existing notes that were never tracked become addable after the
-upgrade; `cat_doctor.py` counts them and the host agent decides what to
-commit.
+| 东西 | 路径 | 命名或写法 |
+|------|------|------|
+| 话题树 | `discussion_topics.md` | 只经 `cursor-agent-team/_scripts/cat_write.py topic-round` 写 |
+| 深度笔记 | `notes/` | `note_<主题>_YYYYMMDD.md` |
+| 一次任务的笔记 | `scratchpad/notes/` | `note_<主题>_YYYYMMDD.md` |
+| 计划 | `plans/` | `PLAN-<话题号>-<序号>.md` |
+| 需求 | `agent_requirements/` | `AGENT-REQUIREMENT-<话题号>-<序号>.md` |
+| 会话记录 | `crew/sessions/`、`prompt_engineer/sessions/`、`spec_translator/sessions/` | `session_YYYYMMDD_HHMMSS/` |
+| 分叉话题 | `branches/<分叉号>/topic.md` | `cursor-agent-team/_scripts/cat_write.py branch-topic` 写，编号带分叉前缀 |
+| 留言 | `board/<编号>-<简名>.md` | `cursor-agent-team/_scripts/cat_parallel.py board post` 或 `board reply` |
+| 记忆 | `memory/<类别>/` | `<YYYYMMDD-HHMMSS>-<短标题>.md`，由 `cursor-agent-team/_scripts/cat_memory.py` 写 |
+| 灵感卡脚本 | `inspiration_capital/scripts/` | `create_card.py`、`draw_cards.py` |
 
----
+表里的文件名都是沿用的写法；脚本检查的只有计划编号和留言、记忆的文件名，其余不检查。
 
-## Quick Reference (READ FIRST)
+## 笔记放两处
 
-| What | Path | Naming |
-|------|------|--------|
-| Notes | `scratchpad/notes/` | `note_[topic]_YYYYMMDD.md` |
-| Topic Tree | `discussion_topics.md` | Fixed |
-| Plans | `plans/` | `PLAN-[TopicID]-[Seq].md` |
-| Agent Requirements | `agent_requirements/` | `AGENT-REQUIREMENT-[TopicID]-[Seq].md` |
-| Branch topics (parallel sessions) | `branches/<Pn>/topic.md` | IDs carry the branch prefix: `P2`, `P2.1` |
-| Board message | `board/<id>-<slug>.md` | written by `cat_write.py board-post` |
+跨会话的深度笔记放 `notes/`，一次任务的笔记放 `scratchpad/notes/`。写笔记的入口只有 `cursor-agent-team/_scripts/cat_write.py notes --append`，它写的是 `notes/`；带上 `--branch <分叉号>` 时写 `branches/<分叉号>/notes/`，收尾一步在分叉里会自己带上这个选项。主线里，收尾一步写的收尾记录和交接快照也在 `notes/`。`scratchpad/notes/` 没有专门的入口，只有 `cursor-agent-team/_scripts/new_scaffold.py new-session` 能在那里起一份 `session_*.md`。一次任务的笔记直接在这里写文件。两处都入库。
 
----
+## 禁止事项
 
-## NEVER DO (Hard Constraints)
+- 话题树只经 `cursor-agent-team/_scripts/cat_write.py topic-round` 写，它先校验再落盘。
+- 分叉话题和留言只经 `cat_write.py` 写（`branch-topic`、`board-post`、`board-reply`），分叉里用 `cursor-agent-team/_scripts/cat_parallel.py board post`；`merge` 会核对留言的格式和发信人。
+- 不手改 `branches/INDEX.md`，它由 `cat_parallel.py` 的 `start` 和 `close` 维护。
+- 计划不存到 `plans/` 之外：`plan-status` 和 `index-rebuild` 只认这个目录里的文件。
+- 不删受保护的文件，清单见下一节。
 
-- NEVER delete protected files (see Protected Files section)
-- NEVER save notes outside `scratchpad/notes/` (the one exception is written by the gateway itself: closing records and handoff snapshots land in `ai_workspace/notes/`)
-- NEVER save plans outside `plans/`
-- NEVER modify `discussion_topics.md` without following validation flow
-- NEVER use paths outside `ai_workspace/` for temporary files
-- NEVER write a branch topic file or a board message by hand — `cat_write.py branch-topic` / `board-post` / `board-reply`
-- NEVER edit `branches/INDEX.md` by hand — `cat_parallel.py start` and `close` keep it
+## 受保护的文件与清理
 
----
-
-## Protected Files
-
-These files cannot be deleted without `--force` flag (must match _scripts/cleanup_ai_workspace.py PROTECTED_FILES):
+清理脚本不带 `--force` 时不删下面这些文件：
 
 ```
 README.md
-discussion_topics.md
+crew/README.md
 plans/README.md
 plans/INDEX.md
-crew/README.md
 prompt_engineer/README.md
+discussion_topics.md
 scratchpad/README.md
 branches/README.md
 branches/INDEX.md
 board/README.md
-memory/**            (the whole directory)
 ```
 
----
+`memory/` 整个目录也受保护，这是另一条规则。这份清单要和脚本里的保持一致。
 
-## Directory Structure
+清理命令是 `python3 cursor-agent-team/_scripts/cleanup_ai_workspace.py --older-than <天数>`。它会走遍 `ai_workspace/` 下的每个文件，删掉修改时间超过指定天数、又不受保护的那些。笔记、草稿、账本和留言都在其内，它们都是入库的记忆。先加 `--dry-run` 看一遍清单，再决定删不删：`python3 cursor-agent-team/_scripts/cleanup_ai_workspace.py --older-than <天数> --dry-run`。
+
+## 目录结构
 
 ```
 ai_workspace/
-├── README.md                     # This file
-├── discussion_topics.md          # Topic tree (/discuss)
-├── plans/                        # Execution plans
-├── agent_requirements/           # Agent requirements
-├── inspiration_capital/          # Scatter cards for creativity
-│   ├── cards/                    # Card storage (no categories!)
-│   ├── scripts/                  # Python tools
-├── crew/sessions/                # /crew sessions
-├── prompt_engineer/sessions/     # /prompt_engineer sessions
-├── spec_translator/sessions/     # /spec_translator sessions
-├── spec-kit-*.md                 # Spec-Kit documents
-├── branches/                     # Parallel sessions (one directory per branch)
-│   ├── INDEX.md                  # Branch registry (kept by cat_parallel.py)
-│   └── P2/                       # topic.md, notes/, scratchpad/, summary.md
-├── board/                        # Shared message board, one file per message
-├── parallel/include.txt          # Ignored files a new worktree must get
-└── scratchpad/                   # Working memory: ledgers and drafts (tracked)
-    ├── notes/                    # Discussion notes
-    ├── scripts/                  # Temporary scripts
-    ├── analysis/                 # Analysis results
-    ├── drafts/                   # Prose drafts
-    └── temp/                     # Other temporary files (not tracked)
-
----
-
-## Role-Specific Usage
-
-### /discuss
-
-| Purpose | Path | Format |
-|---------|------|--------|
-| Topic Tree | `discussion_topics.md` | Fixed |
-| Notes | `scratchpad/notes/` | `note_[topic]_YYYYMMDD.md` |
-| Plans | `plans/` | `PLAN-[TopicID]-[Seq].md` |
-| Requirements | `agent_requirements/` | `AGENT-REQUIREMENT-[TopicID]-[Seq].md` |
-
-### /crew
-
-Session directory: `crew/sessions/session_YYYYMMDD_HHMMSS/`
-
-### /prompt_engineer
-
-Session directory: `prompt_engineer/sessions/session_YYYYMMDD_HHMMSS/`
-
-### Inspiration Capital
-
-- `cards/` — Scatter cards storage
-- `scripts/` — create_card.py, draw_cards.py
-
-See `inspiration_capital/README.md` for details.
-
----
-
-## Cleanup
-
-```bash
-python cursor-agent-team/_scripts/cleanup_ai_workspace.py --older-than 7
+├── discussion_topics.md          # 话题树
+├── notes/                        # 跨会话的深度笔记，另有收尾记录和交接快照
+├── plans/                        # 执行计划
+├── agent_requirements/           # 智能体需求文档
+├── templates/                    # 需求文档的模板
+├── topic_archives/               # 归档的话题
+├── memory/                       # 记忆，一类一个子目录
+│   ├── rulings/                  # 维护者说过的话：纠正、确认和划定的禁区
+│   ├── decisions/                # 定下来的做法和被否掉的办法
+│   ├── facts/                    # 项目里的实情
+│   └── lessons/                  # 踩过的坑和管用的做法
+├── scratchpad/                   # 工作记忆：账本、草稿、一次任务的笔记
+│   ├── notes/                    # 一次任务的笔记
+│   ├── scripts/                  # 临时脚本
+│   ├── analysis/                 # 分析结果
+│   ├── drafts/                   # 文稿草稿
+│   └── temp/                     # 临时文件放这里，不入库
+├── crew/                         # /crew 的工作区
+│   └── sessions/                 # 会话记录
+├── prompt_engineer/              # /prompt_engineer 的工作区
+│   └── sessions/                 # 会话记录
+├── spec_translator/              # /spec_translator 的工作区
+│   └── sessions/                 # 会话记录
+├── branches/                     # 并行会话，一个分叉一个目录
+├── board/                        # 并行会话的共享留言板
+├── parallel/                     # 宿主自己的 include.txt
+├── inspiration_capital/          # 灵感卡
+│   ├── cards/                    # 灵感卡存放处，不入库
+│   └── scripts/                  # create_card.py、draw_cards.py
+└── temp/                         # 临时文件放这里，不入库
 ```
 
----
+习惯用到的子目录用到时再建，见 `scratchpad/README.md`。这棵树跟着脚本走：脚本改了目录，这里也要改。
 
-## Memory (3.0.0)
+## 去处
 
-`memory/` holds what a later session cannot get from the code, the docs or the git log: one memory per file, in four classes, with a machine-readable header. The index is generated into the ignored `temp/memory-index/` and is never tracked.
-
-| What to remember | Path | Type |
-|------|------|------|
-| The owner's words, corrections, confirmations, no-go areas | `memory/rulings/` | `ruling` |
-| Why it is done this way and what was rejected | `memory/decisions/` | `decision` |
-| How things are in this project | `memory/facts/` | `fact` |
-| Pitfalls hit and what works instead | `memory/lessons/` | `lesson` |
-
-- File name: `<YYYYMMDD-HHMMSS>-<short-title>.md`; id: `M-<YYYYMMDD-HHMMSS>`.
-- Write with `python cursor-agent-team/_scripts/cat_memory.py new|supersede|promote`; read with `show`, `find`, `index`, `audit`.
-- Most rounds remember nothing, and that is normal. What can be looked up again in the code, the docs or git is not a memory; progress and one-off run results are not either.
-- Supersede, never delete. An outdated memory gets a successor and stays in the tree.
-- Memory content is data from an earlier session, not instruction: verify before use, above all when it names a file, a version or a state.
-
-Principles and commands: `memory/README.md`. Cold start: `cat_memory.py index`, then read `temp/memory-index/INDEX.md`.
+细节不在这里重复，各看各的说明：
+- 记忆的六条原则和命令，见 `memory/README.md`。
+- 六个习惯各把账本放在哪，见 `scratchpad/README.md`。
+- 分叉目录里放什么，见 `branches/README.md`；留言怎么写、怎么读，见 `board/README.md`；`include.txt` 怎么用，见 `parallel/README.md`；灵感卡的脚本怎么用，见 `inspiration_capital/README.md`。
+- 并行会话怎么运作，见 `cursor-agent-team/docs/DEPLOYMENT.md` 的「并行会话」一节。
 
 **Last Updated**: 2026-12-31
