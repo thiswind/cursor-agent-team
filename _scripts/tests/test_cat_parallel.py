@@ -22,7 +22,7 @@ import re
 import shutil
 import subprocess
 import sys
-from datetime import datetime
+import time
 from pathlib import Path
 
 import pytest
@@ -57,7 +57,8 @@ def gw(root, *args, cwd=None):
 
 
 def git(root, *args):
-    r = subprocess.run(["git", *GIT_ID, *args], cwd=str(root), capture_output=True, text=True)
+    r = subprocess.run(["git", "-c", "core.quotepath=false", *GIT_ID, *args], cwd=str(root),
+                       capture_output=True, text=True)
     if r.returncode != 0:
         raise AssertionError(f"git {' '.join(args)}: {r.stderr}")
     return r.stdout.strip()
@@ -162,7 +163,7 @@ def test_branch_numbers_are_allocated_serially(tmp_path, template):
     assert "| P5 | three |" in (ws(host) / "branches/INDEX.md").read_text()
 
 
-def test_board_file_names_never_collide(tmp_path, template):
+def test_three_posts_in_one_second_get_three_file_names(tmp_path, template):
     host = make_host(tmp_path, template)
     ids = [post(host, "all", "same second", f"body {i}") for i in range(3)]
     assert len(set(ids)) == 3 and all(re.fullmatch(r"\d{8}-\d{6}-main-\d{3}", i) for i in ids)
@@ -262,52 +263,103 @@ def test_start_ignores_dot_cat_locally_not_in_the_host_gitignore(tmp_path, templ
     assert "cat" not in (host / ".gitignore").read_text()
 
 
-def test_literal_memory_paths_resolve_into_the_branch_directory(tmp_path, template):
+def test_shared_memory_paths_are_adopted_into_the_branch_directory(tmp_path, template):
+    """A session follows the path a skill names (ai_workspace/notes/,
+    scratchpad/needs/). The main line's files there stay readable; the
+    branch's own new files are carried into branches/<Pn>/ by the next
+    cat_parallel command. No link, no repository setting is involved."""
     host = make_host(tmp_path, template)
-    # the main line already has memory at the shared paths
     (ws(host) / "scratchpad" / "needs").mkdir(parents=True, exist_ok=True)
     (ws(host) / "notes" / "main-note.md").write_text("from main\n", encoding="utf-8")
     (ws(host) / "scratchpad" / "needs" / "main-ledger.md").write_text("main ledger\n", encoding="utf-8")
     commit(host, "main memory")
+    before_ext = (host / ".git/config").read_text()
     wt, _ = open_branch(host, "alpha")
     W = ws(wt)
-    # a skill that names the literal path lands in the branch directory
-    needs = W / "scratchpad" / "needs"
-    needs.mkdir(parents=True, exist_ok=True)
-    (needs / "issue-20261231.md").write_text("branch ledger\n", encoding="utf-8")
-    (W / "notes" / "closing-log.md").write_text("branch note\n", encoding="utf-8")
-    drafts = W / "scratchpad" / "drafts"
-    drafts.mkdir(parents=True, exist_ok=True)
-    (drafts / "d.md").write_text("draft\n", encoding="utf-8")
-    assert (W / "branches/P2/scratchpad/needs/issue-20261231.md").is_file()
-    assert (W / "branches/P2/notes/closing-log.md").is_file()
-    assert (W / "branches/P2/scratchpad/drafts/d.md").is_file()
-    # the shared copies are out of this worktree, readable under temp/
-    assert not (W / "notes" / "main-note.md").exists()
-    assert (W / "temp" / "base-memory" / CAT / "ai_workspace" / "notes" / "main-note.md").is_file()
-    commit(wt, "branch memory")
-    assert git(wt, "status", "--porcelain") == ""
-    # the branch's own commits add memory under branches/P2/ only; no link enters the index
-    changed = git(wt, "diff", "--name-only", "main...HEAD").splitlines()
-    assert f"{CAT}/ai_workspace/branches/P2/scratchpad/needs/issue-20261231.md" in changed, changed
-    assert not [c for c in changed if c.endswith("/notes") or "/scratchpad/needs" in c and "/branches/" not in c], changed
-    assert not [l for l in git(wt, "ls-tree", "-r", "HEAD").splitlines() if l.startswith("120000") and "/branches/" not in l]
-    assert par(wt, "merge", cwd=wt)[0] == 0
-    base_files = git(host, "ls-files", "--", f"{CAT}/ai_workspace").splitlines()
+    assert (W / "notes" / "main-note.md").read_text() == "from main\n"      # readable
+    config = (host / ".git/config").read_text()
+    assert "worktreeConfig" not in config and "extensions" not in config
+    assert (host / ".git/config").read_text() == before_ext
+    # a skill names the literal path; the session writes there
+    (W / "scratchpad/needs").mkdir(parents=True, exist_ok=True)
+    (W / "scratchpad/needs/issue-20261231.md").write_text("branch ledger\n", encoding="utf-8")
+    (W / "notes/closing-log.md").write_text("branch note\n", encoding="utf-8")
+    (W / "scratchpad/drafts").mkdir(parents=True, exist_ok=True)
+    (W / "scratchpad/drafts/d.md").write_text("draft\n", encoding="utf-8")
+    rc, out = par(wt, "status", cwd=wt)
+    assert rc == 0 and "adopted 3" in out, out
+    B = W / "branches/P2"
+    assert (B / "scratchpad/needs/issue-20261231.md").read_text() == "branch ledger\n"
+    assert (B / "notes/closing-log.md").read_text() == "branch note\n"
+    assert (B / "scratchpad/drafts/d.md").read_text() == "draft\n"
+    assert not (W / "notes/closing-log.md").exists()
+    # git is a plain worktree here: add by path works, nothing is hidden
+    git(wt, "add", f"{CAT}/ai_workspace/branches/P2/notes/closing-log.md")
+    (W / "scratchpad/drafts").mkdir(exist_ok=True)
+    (W / "scratchpad/drafts/second.md").write_text("second\n", encoding="utf-8")
+    (W / "scratchpad/invented").mkdir()
+    (W / "scratchpad/invented/x.md").write_text("x\n", encoding="utf-8")
+    git(wt, "add", "-A")                                    # committed at the shared paths by mistake
+    git(wt, "commit", "-q", "-m", "memory at shared paths")
+    rc, out = par(wt, "merge", cwd=wt)
+    assert rc == 0 and "moved 2 file(s) this branch added" in out, out   # merge carries additions home
+    assert not (W / "scratchpad/invented/x.md").exists()
+    base_files = set(git(host, "ls-files", "--", f"{CAT}/ai_workspace").splitlines())
     assert f"{CAT}/ai_workspace/branches/P2/scratchpad/needs/issue-20261231.md" in base_files
     assert f"{CAT}/ai_workspace/branches/P2/notes/closing-log.md" in base_files
-    assert f"{CAT}/ai_workspace/branches/P2/scratchpad/drafts/d.md" in base_files
-    # nothing changed at the shared paths in the base
+    assert f"{CAT}/ai_workspace/branches/P2/scratchpad/invented/x.md" in base_files
     assert git(host, "status", "--porcelain") == ""
+    assert not any(f"{CAT}/ai_workspace/scratchpad/invented/" in f or f"{CAT}/ai_workspace/scratchpad/drafts/second" in f
+                   for f in base_files)
     assert (ws(host) / "notes" / "main-note.md").read_text() == "from main\n"
     assert not (ws(host) / "notes" / "closing-log.md").exists()
-    # a stray directory the agent invents is adopted on the next run
-    stray = W / "scratchpad" / "invented-dir"
-    stray.mkdir()
-    (stray / "f.png.md").write_text("figure note\n", encoding="utf-8")
-    assert par(wt, "status", cwd=wt)[0] == 0
-    assert stray.is_symlink()
-    assert (W / "branches/P2/scratchpad/invented-dir/f.png.md").is_file()
+    assert (ws(host) / "scratchpad/needs/main-ledger.md").read_text() == "main ledger\n"
+
+
+def test_changing_a_main_line_memory_file_is_refused_with_the_reason(tmp_path, template):
+    host = make_host(tmp_path, template)
+    (ws(host) / "notes").mkdir(parents=True, exist_ok=True)
+    (ws(host) / "notes/main-note.md").write_text("from main\n", encoding="utf-8")
+    commit(host, "main memory")
+    wt, _ = open_branch(host, "alpha")
+    (ws(wt) / "notes/main-note.md").write_text("edited by the branch\n", encoding="utf-8")
+    commit(wt, "edit")
+    before = git(host, "rev-parse", "HEAD")
+    rc, out = par(wt, "merge", cwd=wt)
+    assert rc == 1 and "shared memory zone" in out and "另存为新文件" in out, out
+    assert git(host, "rev-parse", "HEAD") == before
+
+
+def test_merge_refuses_changes_at_shared_paths_with_non_ascii_names(tmp_path, template):
+    """git quotes a path with non-ASCII characters unless core.quotepath is
+    off; with the default on, every startswith() used to miss (review)."""
+    host = make_host(tmp_path, template)
+    env_quote = dict(os.environ, GIT_CONFIG_COUNT="1", GIT_CONFIG_KEY_0="core.quotepath",
+                     GIT_CONFIG_VALUE_0="true")                      # git's default; the machine may differ
+    (ws(host) / "notes").mkdir(parents=True, exist_ok=True)
+    (ws(host) / "notes/中文笔记-草稿.md").write_text("from main\n", encoding="utf-8")
+    commit(host, "main memory")
+    wt, _ = open_branch(host, "alpha")
+    (ws(wt) / "notes/中文笔记-草稿.md").write_text("changed by the branch\n", encoding="utf-8")
+    (ws(wt) / "crew/sessions").mkdir(parents=True, exist_ok=True)
+    (ws(wt) / "crew/sessions/会话").mkdir(parents=True, exist_ok=True)
+    (ws(wt) / "crew/sessions/会话/h.md").write_text("x\n", encoding="utf-8")
+    (ws(wt) / "branches/P3").mkdir(parents=True, exist_ok=True)
+    (ws(wt) / "branches/P3/偷改.md").write_text("x\n", encoding="utf-8")
+    (ws(wt) / "branches/P2/okay.md").write_text("x\n", encoding="utf-8")     # the branch's own: fine
+    (wt / "space file 中文.txt").write_text("x\n", encoding="utf-8")          # outside ai_workspace: fine
+    git(wt, "add", "-A")
+    git(wt, "commit", "-q", "-m", "violations")
+    before = git(host, "rev-parse", "HEAD")
+    r = subprocess.run([sys.executable, "-B", str(wt / CAT / "_scripts" / "cat_parallel.py"), "merge"],
+                       cwd=wt, capture_output=True, text=True, env=env_quote)
+    assert r.returncode == 1, r.stdout + r.stderr
+    out = r.stdout
+    assert "notes/中文笔记-草稿.md" in out and "shared memory zone" in out
+    assert "crew/sessions/会话/h.md" in out
+    assert "branches/P3/偷改.md" in out and "another branch" in out
+    assert "branches/P2/okay.md" not in out and "space file" not in out
+    assert git(host, "rev-parse", "HEAD") == before
 
 
 def test_merge_refuses_uncommitted_changes(tmp_path, template):
@@ -404,20 +456,166 @@ def test_board_refusals(tmp_path, template):
     assert [p.name for p in (ws(host) / "board").glob("*.md")] == ["README.md"]   # nothing landed
 
 
-def test_close_refuses_until_the_branch_is_clean(tmp_path, template):
+def _ready_to_close(wt):
+    """Bring a branch to the state where close may remove it."""
+    (ws(wt) / "branches/P2/summary.md").write_text("# P2 — summary\n\ndone.\n", encoding="utf-8")
+    git(wt, "add", "-A")
+    git(wt, "commit", "-q", "-m", "summary")
+
+
+def test_close_refuses_until_the_branch_is_clean_and_then_closes(tmp_path, template):
     host = make_host(tmp_path, template)
     wt, _ = open_branch(host, "alpha")
     (ws(wt) / "branches/P2/scratchpad/drafts").mkdir(parents=True, exist_ok=True)
     (ws(wt) / "branches/P2/scratchpad/drafts/wip.md").write_text("wip\n", encoding="utf-8")
     rc, out = par(wt, "close", cwd=wt)
-    assert rc == 1 and "uncommitted files" in out and "summary.md" in out
-    assert wt.is_dir() and "active" in (ws(host) / "branches/INDEX.md").read_text()
+    assert rc == 1 and "untracked" in out and "summary.md" in out and "wip.md" in out, out
+    assert wt.is_dir() and "| active |" in (ws(host) / "branches/INDEX.md").read_text()
     commit(wt, "wip")
     rc, out = par(wt, "close", cwd=wt)
-    assert rc == 1 and "unmerged commits" in out
+    assert rc == 1 and "unmerged commits" in out and wt.is_dir()
     assert par(wt, "merge", cwd=wt)[0] == 0
     rc, out = par(wt, "close", cwd=wt)
     assert rc == 1 and "summary.md" in out and wt.is_dir()
+    _ready_to_close(wt)
+    assert par(wt, "merge", cwd=wt)[0] == 0
+    rc, out = par(wt, "close", cwd=wt)
+    assert rc == 0, out
+    assert not wt.exists() and "| closed |" in (ws(host) / "branches/INDEX.md").read_text()
+
+
+@pytest.mark.parametrize("kind", ["ignored", "untracked", "edited-copy", "uncommitted"])
+def test_close_never_discards_what_is_not_committed_and_merged(tmp_path, template, kind):
+    """Review must-fix 1: close used to run `git worktree remove` on a
+    worktree that still held ignored files. Uncommitted, untracked and
+    ignored files all stop it; --force is the only way past and it lists
+    what goes."""
+    host = make_host(tmp_path, template)
+    wt, _ = open_branch(host, "alpha")
+    _ready_to_close(wt)
+    assert par(wt, "merge", cwd=wt)[0] == 0
+    stray = ws(wt) / "scratchpad/自建目录"
+    stray.mkdir(parents=True)
+    target = stray / "x.md"
+    if kind == "ignored":
+        (host / ".git/info/exclude").write_text(f"{CAT}/ai_workspace/scratchpad/自建目录/\n", encoding="utf-8")
+        target.write_text("a note nobody committed\n", encoding="utf-8")
+    elif kind == "untracked":
+        target.write_text("a note nobody committed\n", encoding="utf-8")
+    elif kind == "edited-copy":
+        target = wt / ".claude/settings.local.json"
+        target.parent.mkdir(parents=True, exist_ok=True)
+        target.write_text('{"permissions": [{"host": "127.0.0.1:9000", "allow": true}]}\n', encoding="utf-8")
+    else:
+        target = ws(wt) / "branches/P2/summary.md"
+        target.write_text("# P2\n\nchanged after the merge\n", encoding="utf-8")
+    before = target.read_text()
+    rc, out = par(wt, "close", cwd=wt)
+    assert rc == 1, out
+    assert "cannot close yet" in out and target.name in out, out
+    assert wt.is_dir() and target.read_text() == before        # nothing was touched
+    rc, out = par(wt, "close", "--force", cwd=wt)
+    assert rc == 0 and "will be discarded" in out and target.name in out, out
+    assert not wt.exists()
+    assert not target.exists()
+
+
+def test_close_passes_over_runtime_files_and_untouched_copies(tmp_path, template):
+    host = make_host(tmp_path, template)
+    wt, _ = open_branch(host, "alpha")
+    _ready_to_close(wt)
+    assert par(wt, "merge", cwd=wt)[0] == 0
+    for rel in ("cursor-agent-team/ai_workspace/temp/cat_write.lock",
+                "cursor-agent-team/ai_workspace/temp/cat_write_journal/journal-2026-12.jsonl",
+                "cursor-agent-team/_scripts/__pycache__/x.cpython-312.pyc", ".DS_Store"):
+        p = wt / rel
+        p.parent.mkdir(parents=True, exist_ok=True)
+        p.write_text("runtime\n", encoding="utf-8")
+    assert (wt / ".trae/commands/crew.md").is_file()           # copied by start, unchanged
+    rc, out = par(wt, "close", cwd=wt)
+    assert rc == 0, out
+    assert not wt.exists()
+
+
+def test_two_sessions_starting_at_once_get_different_numbers(tmp_path, template):
+    """Review must-fix 2: two starts at once used to take the same number
+    and one rollback emptied the registry."""
+    host = make_host(tmp_path, template)
+    script = host / CAT / "_scripts" / "cat_parallel.py"
+    procs = [subprocess.Popen([sys.executable, "-B", str(script), "start", "--name", n], cwd=host,
+                              stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True)
+             for n in ("alpha", "beta", "gamma")]
+    outs = [p.communicate(timeout=300)[0] for p in procs]
+    codes = [p.returncode for p in procs]
+    assert codes == [0, 0, 0], list(zip(codes, outs))
+    reg = (ws(host) / "branches/INDEX.md").read_text(encoding="utf-8")
+    rows = sorted(re.findall(r"^\| (P\d+) \| (\w+) \| (cat/\S+) \| main \| active \|", reg, re.M))
+    # order is the order the lock was taken; the numbers are what must not collide
+    assert [r[0] for r in rows] == ["P2", "P3", "P4"] and len({r[1] for r in rows}) == 3, reg
+    assert all(r[2] == f"cat/{r[0]}-{r[1]}" for r in rows), reg
+    names = {r[0]: r[1] for r in rows}
+    for bid, name in names.items():
+        assert (host / ".cat/worktrees" / f"{bid}-{name}").is_dir()
+    assert git(host, "log", "--format=%s").count("cat: start branch") == 3
+    assert git(host, "status", "--porcelain") == ""
+    assert not (host / ".git/cat-parallel.lock").exists()
+    rc, out = par(host, "status", cwd=host)
+    assert rc == 0 and all(f"| {n} |" in out or n in out for n in ("alpha", "beta", "gamma")), out
+    for bid, name in names.items():
+        w = host / ".cat/worktrees" / f"{bid}-{name}"
+        assert par(w, "close", "--force", cwd=w)[0] == 0, name
+
+
+def test_a_name_git_refuses_takes_no_branch_number(tmp_path, template):
+    host = make_host(tmp_path, template)
+    for bad in ("a..b", "a b", "a/b", "a.lock", "-x", "P7", "x" * 41, "a//b", "a~b"):
+        rc, out = run(host / CAT / "_scripts" / "cat_parallel.py", "start", f"--name={bad}", cwd=host)
+        assert rc == 1 and "unusable branch name" in out, (bad, out)
+    assert not (ws(host) / "branches/INDEX.md").exists()
+    assert not (host / ".cat").exists()
+    assert git(host, "status", "--porcelain") == ""
+    rc, out = par(host, "start", "--name", "fine", cwd=host)
+    assert rc == 0 and "branch P2 (fine) opened" in out, out
+
+
+def test_spaces_and_chinese_end_to_end(tmp_path, template):
+    """A host path with a space and Chinese characters, a Chinese branch
+    name, Chinese file names, through every command."""
+    base = tmp_path / "项目 with space"
+    base.mkdir()
+    host = make_host(base, template)
+    rc, out = par(host, "start", "--name", "登录 改造".replace(" ", "_"), cwd=host)
+    assert rc == 0, out
+    wt = host / ".cat/worktrees/P2-登录_改造"
+    assert wt.is_dir()
+    branch_round(wt, "P2", "子任务", "第二轮")
+    (ws(wt) / "scratchpad/needs").mkdir(parents=True, exist_ok=True)
+    (ws(wt) / "scratchpad/needs/需求-20261231.md").write_text("中文台账\n", encoding="utf-8")
+    (ws(wt) / "notes/中文 笔记.md").write_text("中文笔记\n", encoding="utf-8")
+    rc, out = par(wt, "merge", cwd=wt)
+    assert rc == 1 and "uncommitted" in out, out                    # adopted, now uncommitted
+    assert (ws(wt) / "branches/P2/scratchpad/needs/需求-20261231.md").read_text() == "中文台账\n"
+    assert (ws(wt) / "branches/P2/notes/中文 笔记.md").is_file()
+    post(wt, "all", "中文留言", "正文\n")
+    commit(wt, "中文: 第一步")
+    rc, out = par(wt, "merge", cwd=wt)
+    assert rc == 0, out
+    assert "基分支 main 已推进到分叉 P2" in out
+    files = git(host, "ls-files", "--", f"{CAT}/ai_workspace/branches").splitlines()
+    assert f"{CAT}/ai_workspace/branches/P2/notes/中文 笔记.md" in files
+    assert f"{CAT}/ai_workspace/branches/P2/scratchpad/needs/需求-20261231.md" in files
+    assert "[P2.1] 子任务" in (ws(host) / "branches/P2/topic.md").read_text(encoding="utf-8")
+    rc, out = par(wt, "sync", cwd=wt)
+    assert rc == 0 and "已是最新" in out
+    rc, out = run(wt / CAT / "_scripts" / "cat_doctor.py", cwd=wt)
+    assert rc == 0 and "branch worktree of P2 (登录_改造)" in out, out
+    (ws(wt) / "branches/P2/summary.md").write_text("# 小结\n\n完成。\n", encoding="utf-8")
+    commit(wt, "中文: 小结")
+    assert par(wt, "merge", cwd=wt)[0] == 0
+    rc, out = par(wt, "close", cwd=wt)
+    assert rc == 0, out
+    assert not wt.exists() and git(host, "status", "--porcelain") == ""
+    assert "| P2 | 登录_改造 | cat/P2-登录_改造 | main | closed |" in (ws(host) / "branches/INDEX.md").read_text()
 
 
 # ------------------------------------------------------------------- drill --
@@ -646,6 +844,10 @@ def test_installer_brings_a_pristine_old_gitignore_up_and_keeps_an_edited_one(tm
         for kept in ("ai_workspace/temp/", "ai_workspace/sessions/", "ai_workspace/inspiration_capital/cards/**"):
             assert kept in now
         assert "brought up to the v2.7.0 policy" in out
+        rc, dout = run(host / CAT / "_scripts" / "cat_doctor.py", cwd=host)
+        assert "policy=memory-v2.7" in dout and "[WARN" not in dout, dout
+        rc, out2 = run(host / CAT / "install_claude_code.py", cwd=host)     # second run says the same
+        assert "v2.7.0 policy (agent memory tracked)" in out2
     # the memory count is printed either way, and nothing was committed
     assert "note/scratchpad file(s) on disk are not tracked yet" in out
     assert git(host, "log", "--format=%s") == "init"
@@ -677,6 +879,11 @@ def test_doctor_warns_when_the_nested_gitignore_predates_v2_7(tmp_path, template
     assert rc == 0, out
     assert "policy=whitelist-v0.24" in out and "predates v2.7.0" in out
     assert "ignored by the nested .gitignore" in out
+    # a host that un-comments a zone on purpose has made a decision: no warning
+    (host / CAT / ".gitignore").write_text(
+        old.replace("ai_workspace/notes/", "# ai_workspace/notes/"), encoding="utf-8")
+    rc, out = run(host / CAT / "_scripts" / "cat_doctor.py", cwd=host)
+    assert rc == 0 and "[WARN" not in out, out
 
 
 def test_doctor_names_a_branch_worktree(tmp_path, template):
@@ -685,7 +892,7 @@ def test_doctor_names_a_branch_worktree(tmp_path, template):
     rc, out = run(wt / CAT / "_scripts" / "cat_doctor.py", cwd=wt)
     assert rc == 0, out
     assert "form    : plain-dir" in out
-    assert "parallel: branch worktree of P2 (alpha)" in out and "resolve to" in out
+    assert "parallel: branch worktree of P2 (alpha)" in out and "memory goes under" in out
     res = json.loads(run(wt / CAT / "_scripts" / "cat_doctor.py", "--json", cwd=wt)[1])
     assert res["ok"] and res["parallel"] == {"linked": True, "branch": "P2", "open_worktrees": 0,
                                              "detail": res["parallel"]["detail"]}
@@ -700,7 +907,8 @@ def test_closing_commits_the_handoff_snapshot_with_the_round(tmp_path, template)
                   "--commit-msg", "close", cwd=host)
     assert rc == 0, out
     files = git(host, "show", "--name-only", "--format=", "HEAD").splitlines()
-    assert files == [f"{CAT}/ai_workspace/notes/{datetime.now():%Y-%m-%d}-snapshot-01.md"], files
+    snapshots = [f for f in files if "-snapshot-01.md" in f]
+    assert snapshots == files and snapshots[0].startswith(f"{CAT}/ai_workspace/notes/"), files
     assert git(host, "status", "--porcelain", "--", f"{CAT}/ai_workspace/notes") == ""
 
 

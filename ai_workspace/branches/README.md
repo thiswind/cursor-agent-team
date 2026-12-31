@@ -10,9 +10,12 @@ writes the registry.
 | `notes/`, `scratchpad/` | The branch's memory, tracked and carried by merge | the session, through the ordinary paths |
 | `summary.md` | A few lines for the sessions that come after; `close` asks for it | the session |
 
-Inside the branch's worktree the ordinary `ai_workspace/notes/` and
-`ai_workspace/scratchpad/<habit>/` are links into this directory, so the path
-every skill names already lands here. The main topic tree is written by the
-main session only; a branch asks for a main-line change on the board.
+Write your memory here: `branches/<Pn>/notes/`, `branches/<Pn>/scratchpad/…`.
+The shared `ai_workspace/notes/` and `scratchpad/` in the worktree hold the
+main line's files — read them, do not change them. A new file written there
+by mistake is moved into this directory by the next `cat_parallel.py merge`,
+`sync` or `status`; a changed or committed one is refused by `merge`, with
+the `git mv` that fixes it. The main topic tree is written by the main
+session only; a branch asks for a main-line change on the board.
 
 **Last Updated**: 2026-12-31

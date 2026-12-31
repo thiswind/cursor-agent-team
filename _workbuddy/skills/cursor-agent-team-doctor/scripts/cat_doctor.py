@@ -159,6 +159,16 @@ def check_version(cat_root: Path):
             "detail": detail, "warning": warn}
 
 
+# md5 of the nested .gitignore as shipped from v0.24.0 to v2.6.0 (same map
+# as _install_utils.NESTED_GITIGNORE_PRISTINE_MD5; this file ships alone in
+# the installed layers, so it carries its own copy)
+OLD_NESTED_GITIGNORE_MD5 = frozenset((
+    "52658b88fbb479b058fab3ef0aa65a5f", "6bd14f6c445816b49da7ae6bc7d7ef30",
+    "e8ba38b9ecfb43e01bb5c0e1100505ff", "42d97c71f5f32d22d50eed8d222e27c8",
+    "d1a73d93702377928056ef48a6b4f7cf", "86696fc9f1ca98198caab904bc5cb01d",
+))
+
+
 def check_ignore(host_root: Path, cat_dir_name="cursor-agent-team"):
     """State-layer tracking check (v0.24.0 whitelist default)."""
     ws = host_root / cat_dir_name / "ai_workspace"
@@ -176,8 +186,8 @@ def check_ignore(host_root: Path, cat_dir_name="cursor-agent-team"):
         active = [l.strip() for l in gi.splitlines() if l.strip() and not l.lstrip().startswith("#")]
         memory_ignored = ("ai_workspace/notes/" in active or "ai_workspace/**" in active
                           or any(l.startswith("ai_workspace/scratchpad/*") for l in active))
-        if "agent memory, tracked" in gi:
-            policy = "memory-v2.7"
+        if "agent memory, tracked" in gi or "v2.7.0: agent memory is tracked" in gi:
+            policy = "memory-v2.7"                  # shipped, or brought up to it in place
         elif "CAT STATE LAYER" in gi:
             policy = "whitelist-v0.24"
         elif "ai_workspace/**" in gi:
@@ -189,7 +199,14 @@ def check_ignore(host_root: Path, cat_dir_name="cursor-agent-team"):
     untracked = _untracked_memory(host_root, cat_dir_name, ("notes", "scratchpad"))
     status = "ok" if n > 0 else ("warn" if policy == "legacy-ignore-all" else "critical")
     warning = None
-    if memory_ignored and policy != "legacy-ignore-all":
+    # a warning only for a file nobody touched: an older pristine one (md5).
+    # A host that un-commented a zone on purpose, or a file the installer
+    # rewrote, is a decision, not an oversight.
+    pristine_old = False
+    if memory_ignored and policy not in ("legacy-ignore-all", "memory-v2.7") and nested_ignore.is_file():
+        import hashlib
+        pristine_old = hashlib.md5(nested_ignore.read_bytes()).hexdigest() in OLD_NESTED_GITIGNORE_MD5
+    if pristine_old:
         warning = ("the nested .gitignore predates v2.7.0: it still excludes notes/ or scratchpad/ "
                    "(agent memory is tracked since v2.7.0) — replace it with the shipped file")
     detail = f"{n} state files tracked; .gitignore policy={policy}"
@@ -224,8 +241,8 @@ def check_parallel(host_root: Path, cat_dir_name="cursor-agent-team"):
     branch = run_git(host_root, "rev-parse", "--abbrev-ref", "HEAD") or ""
     m = re.match(r"^cat/(P[1-9][0-9]*)-(.+)$", branch)
     if linked and m:
-        detail = (f"branch worktree of {m.group(1)} ({m.group(2)}); notes/ and scratchpad/ here "
-                  f"resolve to {cat_dir_name}/ai_workspace/branches/{m.group(1)}/")
+        detail = (f"branch worktree of {m.group(1)} ({m.group(2)}); its memory goes under "
+                  f"{cat_dir_name}/ai_workspace/branches/{m.group(1)}/")
     elif linked:
         detail = "a linked worktree that is not a CAT branch worktree"
     else:

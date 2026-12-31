@@ -404,6 +404,7 @@ NESTED_GITIGNORE_PRISTINE_MD5 = {
     "86696fc9f1ca98198caab904bc5cb01d": "v0.24.0",
 }
 MEMORY_MARKER = "agent memory, tracked"
+UPGRADED_MARKER = "v2.7.0: agent memory is tracked"   # written by the in-place upgrade below
 OLD_MEMORY_RULES = ("ai_workspace/scratchpad/*", "!ai_workspace/scratchpad/README.md", "ai_workspace/notes/")
 NEW_RUNTIME_RULES = ("ai_workspace/scratchpad/temp/", "ai_workspace/branches/*/scratchpad/temp/")
 MEMORY_ZONES = ("notes", "scratchpad")
@@ -435,14 +436,14 @@ def state_layer_policy(submodule_dir):
     active = [l.strip() for l in text.splitlines() if l.strip() and not l.lstrip().startswith("#")]
     excludes_memory = "ai_workspace/notes/" in active or \
         "ai_workspace/scratchpad/*" in active
-    if MEMORY_MARKER in text and not excludes_memory:
+    if (MEMORY_MARKER in text or UPGRADED_MARKER in text) and not excludes_memory:
         return "current", "nested .gitignore: v2.7.0 policy (agent memory tracked)"
     version = NESTED_GITIGNORE_PRISTINE_MD5.get(hashlib.md5(raw).hexdigest())
     if excludes_memory and version:
         out = []
         for line in text.splitlines():
             if line.strip() in OLD_MEMORY_RULES:
-                out.append("# v2.7.0: agent memory is tracked — uncomment a line to keep that zone untracked")
+                out.append(f"# {UPGRADED_MARKER} — uncomment a line to keep that zone untracked")
                 out.append("# " + line)
             else:
                 out.append(line)

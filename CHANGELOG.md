@@ -33,12 +33,14 @@ python3 cursor-agent-team/_scripts/cat_parallel.py close                  # 工�
 - 分叉话题文件 `ai_workspace/branches/<Pn>/topic.md`：格式与主话题树相同，走同一个校验器（R1–R6 照用），新增 **R7**：分叉话题文件里只能出现本分叉前缀的编号（`P2`、`P2.1`、`P2.1.3`），别的分叉或主线的编号一律拒绝。主话题树的编号提取规则原样不动。
 - 共享留言板 `ai_workspace/board/`：入库，一条留言一个文件（`<时间戳>-<发件方>-<序号>-<slug>.md`，文件名永不相撞），回复也是单独的文件，`refs` 指向原留言。每次 `merge`、`sync`、`status` 与冷启动都会打印未读留言。
 - 写入门 `cat_write.py` 新增三个操作：`branch-topic FILE --branch Pn`、`board-post`、`board-reply`。分叉话题文件与留言都经写入门，没有旁路。
-- **路径重定向**：分叉工作树里，技能本来就写的 `ai_workspace/notes/`、`ai_workspace/scratchpad/<habit>/` 各目录是指向 `branches/<Pn>/` 的链接（工作树设了 sparse-checkout，共用位置的内容不落盘；每个工作树有自己的 `core.excludesFile`，链接对 `git status` 与 `git add -A` 不可见）。会话照技能里的路径写，文件就落在分叉目录里。**六个习惯技能、面具与生成器里写死的路径一个字没改**，主检出里的含义也不变。主线自己的笔记与台账在分叉里不落盘，只读副本放在 `ai_workspace/temp/base-memory/`，`sync` 时刷新。建不了重定向的环境（例如 `core.worktree` 已设置的仓库、不能建符号链接的文件系统）`start` 会明说，此时按路径写到 `branches/<Pn>/` 下，`merge` 照样拦截写到共用位置的文件。
+- **记忆的位置**：分叉的笔记、草稿、台账写在 `branches/<Pn>/` 下。分叉工作树是普通的 git 工作树：不设 sparse-checkout，不放链接，不改任何仓库配置，每个 git 命令在里面的行为与主检出一致；共用位置 `notes/`、`scratchpad/` 里是主线的文件，可读，不可改。会话若按技能里的路径把**新**文件写到了共用位置，下一次 `merge`、`sync`、`status` 会把它挪进分叉目录并说明（`adopt` 可随时手动做）；已经提交在共用位置的新文件同样被挪走并提交这次移动；改了主线原有文件的，`merge` 拒绝并说明原因。**六个习惯技能、面具与生成器里写死的路径一个字没改**，主检出里的含义也不变。
+- **`start` 与 `close` 有仓库级互斥锁**（`.git/cat-parallel.lock`，一个目录）：分叉号的分配要读登记表再提交，两个会话同时 `start` 时拿到的号不会相同。建工作树失败时分叉号收回，登记表按基分支上的版本还原。
+- **`close` 的清单**：移除工作树前列出里面一切没提交、没合并的东西——改过的、未跟踪的、被忽略的文件都算；只放过运行期产物（`ai_workspace/temp/`、缓存）和 `start` 拷进来后没人动过的副本。有一样就不动，`--force` 是唯一的越过方式，并且先打印要丢弃的清单。
 - 合并前的校验：`merge` 先要求工作树干净，把基分支合进分叉（冲突就停在这个工作树里，留给会话解决），再校验合入后的树——分叉话题文件、每条留言的格式、以及分叉只改了 `branches/<Pn>/` 与 `board/`（主话题树、登记表、别的分叉的目录、共用的记忆位置一律拒绝）——最后在主检出里快进基分支。任何一步不过，基分支不动。
 - `close` 查三样：未提交的文件、未合并的提交、是否写了 `summary.md`（留给后续会话的几句结论）。有一样没清就不动；`--force` 才丢弃未提交文件（未合并的提交留在分支上，不删）。分叉目录留在历史里，登记表标 `closed` 并提交。
 - 新技能 `cursor-agent-team-parallel`（`commands.yaml` 的 operation skill，生成进 Trae CN 层与 Claude Code 层；WorkBuddy 生成树同步）。主技能（skill v1.4.0）冷启动顺序加第 6、7 项（登记表与未读留言；在 `.cat/worktrees/` 下即并行会话）与并行条款；`AGENTS-GUIDE.md` 新增 §6 并行会话；`SUBAGENT-DISPATCH.md` §5 说明「一个编排者加子智能体」与「一会话一工作树」两种并行并存。
 - 文档：`docs/DEPLOYMENT.md` §8（`start` 对仓库做了什么）、§2（入库规则）。两版 README 各加一段指向指南。
-- **明确的边界**：留言不是即时的（对方 `merge` 之后、你 `sync` 才到）；子模块形态不支持（`start` 直接拒绝）；不自动合并、不动别人的工作树；`start` 会在宿主 `.git/config` 打开 `extensions.worktreeConfig`（git 给单个工作树独立设置需要它，2.20 以前的 git 读不了这样的仓库）。
+- **明确的边界**：留言不是即时的（对方 `merge` 之后、你 `sync` 才到）；子模块形态不支持（`start` 直接拒绝）；不自动合并、不动别人的工作树；需要 git 2.20 或更新，`start` 对更旧的可执行文件直接拒绝；主检出里不要在有分叉开着时跑 `git clean -fdx`，分叉工作树就在它的目录里。带空格和中文的路径、中文分叉名全程可用。
 
 ### Changed — ai_workspace 是智能体记忆：notes 与 scratchpad 默认入库
 
@@ -48,7 +50,7 @@ python3 cursor-agent-team/_scripts/cat_parallel.py close                  # 工�
 - `cat_doctor.py`：`ignore` 一行报出未跟踪的记忆文件数，嵌套规则仍排除记忆时给出 `[WARN]`；新增 `parallel` 一行（当前是否分叉工作树、主检出里开着几个）。三份同源副本同步。
 - `closing_protocol.py`：第 4 步写的交接快照现在随第 5 步一起提交（笔记入库以前它只能留在盘上）。
 - `cleanup_ai_workspace.py` 的保护清单加入 `scratchpad/README.md`、`branches/README.md`、`branches/INDEX.md`、`board/README.md`（README 里的清单同步）。
-- `generate_ai_workspace.py`：脚手架新建 `branches/`、`board/`、`parallel/` 与三个 README、`parallel/include.txt`；根 README 写明「智能体记忆入库」这条原则；清理旧符号链接时放过指向 `branches/` 的分叉链接。
+- `generate_ai_workspace.py`：脚手架新建 `branches/`、`board/`、`parallel/` 与三个 README、`parallel/include.txt`；根 README 写明「智能体记忆入库」这条原则。
 - 文档：`AGENTS-GUIDE.md`、`docs/DEPLOYMENT.md`、`ai_workspace/README.md` 中称 notes「私密」「默认排除」、称 scratchpad「易失」的句子全部改掉；原则在 `AGENTS-GUIDE.md` §3 与 `ai_workspace/README.md` 各陈述一次。
 
 ### Fixed — 订正两处与实况不符的说法

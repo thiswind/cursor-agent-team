@@ -17,10 +17,11 @@ Parallel is an optional mode. The main session opens one branch per parallel ses
 
 - The gateway is the `cursor-agent-team-writes` skill's cat_write.py: branch-topic FILE --branch Pn, board-post, board-reply
 - A branch writes only its own directory (branches/<Pn>/) and the board. The main topic tree and the registry are written by the main session; a branch asks for a main-line change on the board
-- Inside a branch worktree, use the paths every skill already names (ai_workspace/notes/, scratchpad/<habit>/): they resolve to branches/<Pn>/. Write a branch topic file only through cat_write.py branch-topic; every topic ID carries the branch prefix
+- Inside a branch worktree, write notes, drafts and ledgers under ai_workspace/branches/<Pn>/ (the same relative path the skill names, with branches/<Pn>/ in front). The shared ai_workspace/notes/ and scratchpad/ there hold the main line's files: read them, never change them. A new file written to a shared path is moved into the branch directory by the next merge, sync or status; a committed or changed one is refused with the git mv that fixes it
+- Write a branch topic file only through cat_write.py branch-topic; every topic ID carries the branch prefix
 - Finish a step: git commit, then merge. Start the next one: sync. merge validates first and leaves the base where it was on uncommitted changes, a failed validation or a conflict
 - close removes a worktree only when nothing is left in it: no uncommitted file, no unmerged commit, and a summary.md written
-- Not supported: the git submodule form (start refuses it). Where the path redirect cannot be built, write memory under branches/<Pn>/ by path; merge still guards the shared zones
+- Not supported: the git submodule form (start refuses it). Never run git clean -fdx or -fdx-like cleanup in the main checkout while branches are open: their worktrees live under .cat/worktrees/ inside it
 - SUBAGENT-DISPATCH.md's orchestrator-plus-sub-agents mode is unchanged: a sub-agent shares its orchestrator's worktree, a parallel session has its own
 
 ## References

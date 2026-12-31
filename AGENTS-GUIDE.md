@@ -77,7 +77,7 @@ All scripts live under `cursor-agent-team/_scripts/` (stdlib-only unless noted; 
 | `cleanup_ai_workspace.py` | Safe deletion inside workspace | `--pattern x --older-than 7` + `--dry-run` | Deletes (protected list enforced); **logs to `temp/cleanup.log` even in dry-run** |
 | `cleanup_topic_tree_temp.py` | Whitelist cleanup of validation temps | (no flags) / `--dry-run` | Deletes whitelisted temp files only |
 | `cat_write.py` | The single write gateway (notes, topic round, plan status, branch topic file, board message) | `cat_write.py notes --append f.md "msg"`; `topic-round FILE`; `branch-topic FILE --branch P2`; `board-post` / `board-reply` | flock-serialized, validated, atomic, journaled under `temp/` |
-| `cat_parallel.py` (v2.7.0) | Parallel sessions: one worktree per session | `start --name <n>`; `status`; `merge`; `sync`; `board post\|reply\|unread`; `close` | `start` commits the registry and adds a worktree under `.cat/worktrees/`; `merge` fast-forwards the base only after validation |
+| `cat_parallel.py` (v2.7.0) | Parallel sessions: one worktree per session | `start --name <n>`; `status`; `merge`; `sync`; `board post\|reply\|unread`; `adopt`; `close` | `start` commits the registry and adds a worktree under `.cat/worktrees/`; `merge` fast-forwards the base only after validation; `close` removes a worktree only when nothing of yours is left in it |
 
 ### Boot & persona
 
@@ -243,20 +243,23 @@ tracked and moves by merge.
 main topic tree and the registry `branches/INDEX.md` are written by the main
 session only; a branch that needs a main-line change asks on the board.
 
-**The paths you already use resolve.** Inside a branch worktree,
-`ai_workspace/notes/` and `ai_workspace/scratchpad/<habit>/` are links into
-`branches/<Pn>/` — write where every skill tells you to write and it lands in
-the branch directory. The main line's own notes and ledgers are not on disk
-there; read them under `ai_workspace/temp/base-memory/` (a read-only copy
-that `sync` refreshes). Where the links cannot be built, `start` says so:
-write under `branches/<Pn>/` by path, and `merge` still refuses anything
-written to a shared location.
+**Where your memory goes.** Write notes, drafts and ledgers under
+`ai_workspace/branches/<Pn>/` — the relative path the skill names, with
+`branches/<Pn>/` in front. The shared `ai_workspace/notes/` and
+`scratchpad/` in your worktree hold the main line's files: read them, never
+change them. If you write a new file to a shared path by habit, the next
+`merge`, `sync` or `status` moves it into the branch directory and tells you
+(`adopt` does it on demand); a file you already committed there is moved
+and the move committed by the same commands. A main-line file you changed is
+refused by `merge` with the reason: save it as a new file of your own.
 
 **Step rhythm.** Finish a step: `git commit`, then `merge` — it validates the
 branch (topic file, board format, nothing outside the branch's own paths) and
 moves the base to it. `merge` refuses and leaves the base where it was on
 uncommitted changes, a failed validation or a conflict; a conflict is left in
 the branch worktree for the session to resolve. Before the next step: `sync`.
+Several sessions may `start` at once: allocation is locked per repository, so
+two of them never take the same number.
 `status` lists every branch with ahead/behind, uncommitted files and unread
 messages. Every `merge`, `sync`, `status` and the cold start print the unread
 board messages.
@@ -264,10 +267,17 @@ board messages.
 **Limits.** Messages are not instant: one reaches its readers after the
 writer's `merge` and their `sync`. The git submodule form is not supported
 (`start` refuses it). Nothing is merged automatically and no other session's
-worktree is touched. `start` turns on `extensions.worktreeConfig` in the
-host's `.git/config` (git needs it to give one worktree its own settings).
-`close` removes a worktree only when nothing is left in it: no uncommitted
-file, no unmerged commit, a `summary.md` written.
+worktree is touched.
+`close` removes a worktree only when nothing of yours is left in it: no
+uncommitted, untracked or ignored file, no unmerged commit, a `summary.md`
+written. It lists what it finds and stops; `--force` is the only way past and
+it prints what it is about to discard.
+
+**Two warnings.** Never run `git clean -fdx` in the main checkout while
+branches are open: their worktrees live under `.cat/worktrees/` inside it and
+would be deleted with everything in them. And plain git works inside a branch
+worktree (`git add -A`, `git add <path>`, `git commit -a`, `git stash`);
+`git` needs 2.20 or later for the parallel mode.
 
 This is a second way to parallelise beside `SUBAGENT-DISPATCH.md`: there an
 orchestrator dispatches sub-agents that share its checkout; here independent
