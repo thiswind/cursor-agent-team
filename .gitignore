@@ -31,7 +31,7 @@ ai_workspace/**/*.log
 ai_workspace/inspiration_capital/cards/**
 
 # --- switching a memory zone back to untracked ---------------------------
-# Delete is not enough: git keeps following files already committed.
+# Uncommenting alone is not enough: git keeps following files already committed.
 # Uncomment the line, then run  git rm --cached -r <zone>  once.
 # ai_workspace/notes/
 # ai_workspace/scratchpad/*      (keep !ai_workspace/scratchpad/README.md below)

@@ -82,7 +82,7 @@ record under `branches/<Pn>/notes/`; `memory/` itself is shared ground.
 
 ## References
 
-- AGENTS-GUIDE.md §6 (agent memory: principles, when to remember, commands)
+- AGENTS-GUIDE.md §7 (agent memory: principles, when to remember, commands)
 - ai_workspace/memory/README.md (format, fields, index) and the README of each class directory
 
 ---

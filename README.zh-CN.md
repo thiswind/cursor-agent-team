@@ -136,7 +136,7 @@ CAT 把这条线写进了规则：
 
 必须活过这次会话的东西，都落在磁盘上的 `ai_workspace/` 里：话题树、计划、笔记、草稿。这是模型和子智能体共用的同一份状态，谁要接手都读它，不靠谁的记忆。并行派活时，任何两个子智能体不拥有同一个文件的写权限；话题树只有派活的那个模型能写。话题树、计划勾选和笔记追加走同一个脚本 `cat_write.py`：一把锁，先写临时文件再替换，每次写入记一行日志；话题树换版之前还要先过校验器。
 
-彼此独立的会话也可以并行：每个会话一个 git 工作树、一份自己的分叉话题文件，靠随合并流动的共享留言板协调（`cat_parallel.py start`）。这是可选项：只用一个会话时照旧在主检出里工作，什么都没变。规则见 `AGENTS-GUIDE.md` §6。
+彼此独立的会话也可以并行：每个会话一个 git 工作树、一份自己的分叉话题文件，靠随合并流动的共享留言板协调（`cat_parallel.py start`）。这是可选项：只用一个会话时照旧在主检出里工作，什么都没变。规则见 `AGENTS-GUIDE.md` §6。后续会话没法从代码、文档和 git 历史里读出来的东西，记在 `ai_workspace/memory/`，一条记忆一个文件（`_scripts/cat_memory.py`）；规则见 `AGENTS-GUIDE.md` §7。
 
 在 Trae CN、Cursor 和 Claude Code 三个宿主上，每个面具也是一条斜杠命令，想直接用哪个就敲哪个：`/crew`、`/discuss`、`/writer`、`/prompt_engineer`、`/spec_translator`、`/workflow`。在 WorkBuddy 上，同样的面具是 skill，直接以 `/cursor-agent-team-<面具名>` 调用。
 
@@ -173,7 +173,7 @@ python3 cursor-agent-team/install.py --ide workbuddy    # WorkBuddy
 | Trae CN | `.trae/skills/`、`.trae/rules/`、`.trae/commands/`，以及宿主根目录 `AGENTS.md` 里的一段路由规则 |
 | Cursor | `.cursor/commands/`、`.cursor/rules/` |
 | Claude Code | `.claude/skills/`、`.claude/commands/`、`.claude/rules/` |
-| WorkBuddy | `.workbuddy/skills/`（18 个 skill：主路由 + 六面具 + 六习惯 + 操作 skill），每个都带 `agent_created: true` 和 WorkBuddy 路由提示 |
+| WorkBuddy | `.workbuddy/skills/`（19 个 skill：主路由 + 六面具 + 六习惯 + 操作 skill），每个都带 `agent_created: true` 和 WorkBuddy 路由提示 |
 
 每个安装器只重写自己平台的那一层，并以 `AGENTS.md` 或规则文件的形式给模型一份常驻的入口说明。WorkBuddy 没有 `alwaysApply` 规则目录，也没有独立的命令文件——路由靠每个 skill 的 `description`，`/<skill 名>` 直接调用。WorkBuddy 的认知产物落在 `cursor-agent-team/ai_workspace/` 及其话题树，**绝不**写进 `.workbuddy/memory/`，这样读同一会话的其他宿主智能体不会丢信息。Windows 上把 `python3` 换成 `py -3`。
 
@@ -208,4 +208,4 @@ python3 -m venv .venv
 
 之后的维护命令和测试套都用 `.venv/bin/python` 运行。Windows 上这个路径是 `.venv\Scripts\python`。
 
-当前版本 **v2.6.0**，改动记录见 [CHANGELOG.md](CHANGELOG.md)。项目的方向说明见 [DIRECTION.md](DIRECTION.md)。
+当前版本 **v3.0.0**，改动记录见 [CHANGELOG.md](CHANGELOG.md)。项目的方向说明见 [DIRECTION.md](DIRECTION.md)。

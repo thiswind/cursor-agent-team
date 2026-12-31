@@ -1262,7 +1262,7 @@ operation_skills:
       - "The index is a cache under the ignored temp/memory-index/: never track it, never edit it, rebuild it after a merge or sync and when a conflict is reported"
       - "A memory and its index entries land in one gateway transaction: either both are written or neither, and a supersede whose second write fails is taken back"
     references:
-      - "AGENTS-GUIDE.md §6 (agent memory: principles, when to remember, commands)"
+      - "AGENTS-GUIDE.md §7 (agent memory: principles, when to remember, commands)"
       - "ai_workspace/memory/README.md (format, fields, index) and the README of each class directory"
     history:
       - "v1.1.0 (CAT v3.0.0, 2026-12-31): review of the first release — over the 200-line cap the root keeps the newest of each class in turn and every class file holds all of its entries, nothing is dropped; a memory and its index entries are one gateway transaction; the index header counts the memories it could not read; promote fills a skeleton found by source, type and title together; an id carried by two files is refused by name"
