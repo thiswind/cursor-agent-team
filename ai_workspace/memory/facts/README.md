@@ -1,13 +1,13 @@
-# Facts
+# 事实（memory/facts）
 
-How things are in this project, when that cannot be read out of the code or the docs. Type `fact`, id `M-<timestamp>`.
+项目里的实情，代码和文档里读不出来的那些。类别是 `fact`。本文件的路径都相对 `ai_workspace/`。
 
-| Belongs here | Does not belong here |
+| 放这里 | 不放这里 |
 |------|------|
-| "The fleet host on that machine is upgraded by rsync, not by the installer" | what a file, a test or `git log` already says |
+| 「这个仓库的发布每周做一次」「集成测试要连着内网才跑得起来」 | 一个文件、一项测试或 git 历史里已经写着的东西 |
 
-A fact that depends on a version or a state carries `stale_after`; `audit` lists the ones past that date.
+依赖版本或现状的事实带 `stale_after`；`audit` 会列出到期的那些。
 
-Format and commands: `memory/README.md`.
+格式和命令见 `memory/README.md`。
 
-**Last Updated**: 2026-12-31
+**Last Updated**: 2027-01-01

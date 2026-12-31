@@ -1,13 +1,13 @@
-# Rulings
+# 裁定（memory/rulings）
 
-What the owner said: words, corrections, confirmations, no-go areas. Type `ruling`, id `M-<timestamp>`.
+维护者说过的话：纠正、确认和划定的禁区。类别是 `ruling`。本文件的路径都相对 `ai_workspace/`。
 
-| Belongs here | Does not belong here |
+| 放这里 | 不放这里 |
 |------|------|
-| "Ask before each step", "never rewrite the READMEs", "this term is wrong, use that one" | what the owner did not say: your own analysis, until it is adopted |
+| 「改之前先问」「这个词不对，用那个」「这一块不要动」 | 维护者没说过的：你自己的分析，在被采纳之前 |
 
-Write it on the spot, in the owner's sense and in your own words, with the date of the conversation in `sources`. When a ruling is replaced, supersede it; do not delete it.
+裁定当场记，用维护者的意思、用你自己的话写，`sources` 里写上对话的日期。一条裁定被新的取代时用 `supersede`，不要删。
 
-Format and commands: `memory/README.md`.
+格式和命令见 `memory/README.md`。
 
-**Last Updated**: 2026-12-31
+**Last Updated**: 2027-01-01

@@ -1,13 +1,13 @@
-# Decisions
+# 决定（memory/decisions）
 
-Why it is done this way, and which alternatives were rejected. Type `decision`, id `M-<timestamp>`.
+为什么这样做，以及否掉了哪些别的做法。类别是 `decision`。本文件的路径都相对 `ai_workspace/`。
 
-| Belongs here | Does not belong here |
+| 放这里 | 不放这里 |
 |------|------|
-| An adopted decision, its reason, the options it turned down | a proposal nobody adopted; the plan of a task in progress (that is `plans/`) |
+| 一条被采纳的决定、它的理由、它否掉的备选 | 没被采纳的提案；进行中的任务计划，那放 `plans/` |
 
-A decision's body is not rewritten once it is written. A decision that no longer holds gets a successor: `cat_memory.py supersede <old id>`.
+一条决定的正文写好后不再改写。决定不再成立时，写一条新的接替它：`supersede <旧编号>`。
 
-Format and commands: `memory/README.md`.
+格式和命令见 `memory/README.md`。
 
-**Last Updated**: 2026-12-31
+**Last Updated**: 2027-01-01

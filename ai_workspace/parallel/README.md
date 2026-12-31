@@ -1,17 +1,9 @@
-# Parallel Sessions
+# 并行会话（parallel）
 
-Optional mode (v2.7.0): one git worktree per parallel session, opened by the
-main session with `python3 cursor-agent-team/_scripts/cat_parallel.py start
---name <name>`. Each branch gets a number (`P2`) and its own directory
-`branches/<Pn>/` — topic file, notes, scratchpad, and a short `summary.md`
-for the sessions that come after. The shared message board is `board/`.
+这个目录里只有宿主自己的 `include.txt`。本文件的路径都相对 `ai_workspace/`。
 
-`include.txt` is the host's own list, one path per line relative to the host
-root, of files that git ignores but a new worktree needs (a local `.env`
-file, for instance). `start` copies each into the worktree. It is empty by
-default. Install layers (`.claude/`, `.trae/`) are copied without being
-listed.
+并行会话是可选的工作方式。主会话用 `python3 cursor-agent-team/_scripts/cat_parallel.py start --name <名字>` 给每个并行会话开一个工作树，每个分叉自己的东西放在 `branches/<分叉号>/`，留言板在 `board/`。怎么运作见 `cursor-agent-team/docs/DEPLOYMENT.md` 的「并行会话」一节。
 
-Read-only in here: `branches/INDEX.md` is kept by `cat_parallel.py`.
+`include.txt` 列的是 git 忽略、但新工作树需要的文件，比如本地的 `.env`。一行一个路径，相对宿主根目录；从 `#` 起到行尾是注释；可以是目录。`start` 开分叉时把列出的每一项拷进新工作树，主检出里没有的会提示一句、跳过去。它默认是空的。宿主根目录下的安装层（`.claude/`、`.trae/` 等）不用列：宿主没有跟踪它们时，`start` 会自己拷。
 
-**Last Updated**: 2026-12-31
+**Last Updated**: 2027-01-01
