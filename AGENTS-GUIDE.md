@@ -137,8 +137,8 @@ State lives in `cursor-agent-team/ai_workspace/`: topic tree (timeline) + `notes
 
 One command (v0.24.0) — `closing_protocol.py` orchestrates the seven steps,
 skipping absent arguments and stopping at the first failure with a recovery
-hint. Step 4, the memory gate (3.0.0), is the one step that is never skipped:
-it has to be answered with `--memory ID...` or `--memory-skipped "REASON"`:
+hint. The memory gate (3.0.0) is decided before any step runs and written in
+step 4: it has to be answered with `--memory ID...` or `--memory-skipped "REASON"`;
 
 ```bash
 python3 _scripts/closing_protocol.py \
@@ -315,12 +315,12 @@ A memory is a Markdown file named `<YYYYMMDD-HHMMSS>-<short-title>.md` with the 
 ### When to write
 
 - **On the spot** — an owner's ruling, correction or confirmation is written as soon as it is given, as a `ruling`, with the date of the conversation in `sources`.
-- **At closing** — step 4 of the closing protocol (§4) asks whether anything this round is worth remembering. Rulings first, then decisions, lessons, facts. If something is, write it and pass `--memory <id>`; if nothing is, pass `--memory-skipped "REASON"` and the skip is written into the closing note. Nothing is extracted from a conversation automatically.
+- **At closing** — step 4 of the closing protocol (§4) asks whether anything this round is worth remembering. Rulings first, then decisions, lessons, facts. If something is, write it and pass `--memory <id>`; if nothing is, pass `--memory-skipped "REASON"` and the skip is written into the closing note. The gate is decided before any step writes anything: with neither flag the protocol does not start, and a rerun writes no line twice. Nothing is extracted from a conversation automatically.
 - **From a draft or a note** — the scratchpad is working memory: searchable, not loaded. A draft or a note becomes a memory only by an explicit `promote` or `new`. Long notes stay notes and the topic tree stays a timeline: a note or a topic-tree round may cite a memory id.
 
 ### Commands
 
-All through `python3 cursor-agent-team/_scripts/cat_memory.py` (standard library only). Every write goes through the `cat_write.py` gateway — do not write or edit a memory file with the Write/Edit tools.
+All through `python3 cursor-agent-team/_scripts/cat_memory.py` (standard library only). Every write goes through the `cat_write.py` gateway, and a memory lands together with its index entries in one transaction: either both are written or neither — do not write or edit a memory file with the Write/Edit tools.
 
 | Command | What it does | Refuses when |
 |---|---|---|
@@ -330,11 +330,11 @@ All through `python3 cursor-agent-team/_scripts/cat_memory.py` (standard library
 | `supersede M-OLD --type T --title "..." --source "..." [--body ...]` | writes the successor and marks the old one `superseded` with `superseded_by` | the old one does not exist or is already `superseded` |
 | `promote PATH --type T --title "..." [--body-file F]` | a draft or note becomes a memory: the skeleton is written with the source pointing at the original file, then the session states the memory in its own words (run the command again with `--body-file`) | the original file does not exist |
 | `index [--topic ID]` | rebuilds the index | — |
-| `audit` | past `stale_after`; supersede pairs that do not hold on both sides; a `topic` that names no existing topic; duplicate titles; the index over its cap | — |
+| `audit` | past `stale_after`; supersede pairs that do not hold on both sides; a `topic` that names no existing topic; duplicate titles; one id on two files; the index over its cap; an index on disk that differs from a fresh one; headers that cannot be read | — |
 
 ### The index is a cache
 
-`cat_memory.py index` writes `ai_workspace/temp/memory-index/`, which is ignored by git. `INDEX.md` lists every active memory, one line each, at most 200 lines; it is the only memory text loaded by default. `INDEX-<topic>.md` holds one topic and is read when that topic is current. Superseded memories are not indexed. Delete the directory and rebuild at any time: nothing is lost and there is nothing to merge. The index is rebuilt at cold start, after every write of `cat_memory.py`, and after anything that brings memory files in from elsewhere (a merge, a sync).
+`cat_memory.py index` writes `ai_workspace/temp/memory-index/`, which is ignored by git. `INDEX.md` is at most 200 lines and is the only memory text loaded by default. Under the cap it lists every active memory, one line each. Over the cap nothing is dropped: the root keeps the newest memories of each class in turn, each class says how many more it has and where (`INDEX-rulings.md` and so on, written in the same run with every entry and no cap), and `audit` reports the overflow. The header counts the memories it could not read. `INDEX-<topic>.md` holds one topic and is read when that topic is current. Superseded memories are not indexed. Delete the directory and rebuild at any time: nothing is lost and there is nothing to merge. The index is rebuilt at cold start, inside every write of `cat_memory.py` (the same transaction as the memory), and after anything that brings memory files in from elsewhere (a merge, a sync, a pull); `audit` reports an index that was left stale.
 
 ### Cold start
 

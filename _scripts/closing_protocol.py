@@ -13,7 +13,10 @@ stopping at the first failure with a recovery hint:
                           session answers in one of two ways: --memory ID...
                           (written with cat_memory.py) or --memory-skipped
                           REASON. Either answer is written to the closing
-                          note (via cat_write); no answer stops here
+                          note (via cat_write). The gate is DECIDED before
+                          any step runs: with no answer nothing has been
+                          written when the protocol stops, so a rerun with
+                          the answer writes no second note
   5. snapshot           : refresh the handoff snapshot note (create only if
                           --snapshot-title given)
   6. commit             : run commit_workspace.py (add -f + assert + commit);
@@ -32,6 +35,7 @@ Exit codes: 0 all ok, 1 any step failed (see output for recovery hint).
 import argparse
 import json
 import os
+import re
 import subprocess
 import sys
 from datetime import datetime
@@ -103,6 +107,29 @@ def step_tree(args):
     return ok, info
 
 
+def _last_note_lines(note_file: str, n: int) -> list:
+    """The last n non-empty lines of the closing note, newest last."""
+    path = WORKSPACE / "notes" / note_file
+    if not path.is_file():
+        return []
+    lines = [re.sub(r"^- \[[^\]]*\] ", "", l.strip())          # drop the gateway's "[stamp] "
+             for l in path.read_text(encoding="utf-8").splitlines() if l.strip()]
+    return lines[-n:]
+
+
+def gate_precheck(args) -> list:
+    """Decide the memory gate BEFORE any step writes anything: a pure check
+    of the arguments plus the existence (and uniqueness, and active state)
+    of the ids. -> [] when the gate is answered, else the errors."""
+    sys.path.insert(0, str(SCRIPTS))
+    try:
+        import cat_memory as cm
+    except Exception as e:  # pragma: no cover
+        return [f"cat_memory.py could not be imported: {e}"]
+    _ok, line = cm.gate_line(args.memory, args.memory_skipped, WORKSPACE)
+    return [] if _ok else line
+
+
 def step_verify(args):
     if not args.verify_file:
         return True, "skipped (no --verify-file)"
@@ -120,6 +147,8 @@ def step_note(args):
     if not args.note:
         return True, "skipped (no --note)"
     note_file = args.note_file or "closing-log.md"
+    if args.note.strip() in _last_note_lines(note_file, 2):     # itself, or itself + the gate line
+        return True, "skipped (this note is already the last line: a rerun writes nothing twice)"
     # cat_write notes: --append MSG FILE (message first, then the target file)
     r = subprocess.run(
         [PY, str(SCRIPTS / "cat_write.py"), "--wait", "30", "notes",
@@ -139,11 +168,10 @@ def step_memory(args):
         import cat_memory as cm
     except Exception as e:  # pragma: no cover
         return False, [f"cat_memory.py could not be imported: {e}"]
-    ok, line = cm.gate_line(args.memory, args.memory_skipped, WORKSPACE)
-    if not ok:
-        return False, line + ["Fix: cat_memory.py new --type ... --title ... --source ... "
-                              "--body ..., then pass --memory <id>; or --memory-skipped \"REASON\"."]
+    _ok, line = cm.gate_line(args.memory, args.memory_skipped, WORKSPACE)
     note_file = args.note_file or "closing-log.md"
+    if _last_note_lines(note_file, 2) and _last_note_lines(note_file, 1)[0] == line:
+        return True, "skipped (this gate line is already the last line of the closing note)"
     r = subprocess.run(
         [PY, str(SCRIPTS / "cat_write.py"), "--wait", "30", "notes",
          "--append", line, note_file],
@@ -169,6 +197,13 @@ def step_snapshot(args):
     path.write_text(body, encoding="utf-8")
     args.snapshot_path = path
     return True, f"wrote {path.relative_to(PRODUCT.parent)}"
+
+
+def _uncommitted(path) -> bool:
+    """Is this file (relative to the host root) new or changed?"""
+    r = subprocess.run(["git", "status", "--porcelain", "--", str(path)],
+                       capture_output=True, text=True, cwd=str(PRODUCT.parent))
+    return r.returncode != 0 or bool(r.stdout.strip())
 
 
 def _memory_uncommitted() -> list:
@@ -209,6 +244,8 @@ def step_commit(args):
     # memory files are tracked state (3.0.0): a ruling written on the spot
     # during the round is committed with the round, whether or not --memory names it
     written += _memory_uncommitted()
+    # a rerun of a closing whose lines were already written leaves nothing new to commit
+    written = [w for w in written if _uncommitted(w)]
     if not written:
         return True, ("skipped (nothing written this round: no --tree-file, no --note, "
                       "no --snapshot-title, no --memory)")
@@ -305,6 +342,20 @@ def main() -> int:
         ("6/7 commit", lambda: step_commit(args)),
         ("7/7 round-audit", lambda: step_round_audit(args)),
     ]
+    # The memory gate is decided first, before any step writes anything: a
+    # session that has not answered it stops with nothing written, and the
+    # rerun with the answer does not write the note twice.
+    gate_errors = gate_precheck(args)
+    if gate_errors:
+        for e in gate_errors:
+            print(f"    {e}")
+        print("[closing] NOT STARTED: the memory gate is not answered and nothing was written. "
+              "Fix: cat_memory.py new --type ... --title ... --source ... --body ..., then pass "
+              "--memory <id>; or --memory-skipped \"REASON\".")
+        print(json.dumps({"closing": "not-started", "steps": {"4/7 memory": "undecided"}},
+                         ensure_ascii=False))
+        return 1
+
     report = {}
     for name, fn in steps:
         ok = run_step(name, fn)

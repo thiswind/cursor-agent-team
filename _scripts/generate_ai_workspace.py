@@ -245,9 +245,9 @@ Agent memory for CAT (3.0.0). Path: `cursor-agent-team/ai_workspace/memory/`. On
 | `cat_memory.py supersede <old id> --type T --title "..." --source "..."` | write the successor, retire the old one |
 | `cat_memory.py promote <draft or note> --type T --title "..."` | a draft or a note becomes a memory |
 | `cat_memory.py index` | rebuild the index (a cache, never tracked) |
-| `cat_memory.py audit` | stale memories, broken supersede pairs, unknown topics, duplicate titles, index over its cap |
+| `cat_memory.py audit` | stale memories, broken supersede pairs, unknown topics, duplicate titles, one id on two files, index over its cap, stale index, unreadable headers |
 
-Run them as `python cursor-agent-team/_scripts/cat_memory.py <command>`. Every write goes through the write gateway `cat_write.py`; do not write or edit memory files with the Write/Edit tools.
+Run them as `python cursor-agent-team/_scripts/cat_memory.py <command>`. Every write goes through the write gateway `cat_write.py`, memory and index entries in one transaction; do not write or edit memory files with the Write/Edit tools.
 
 ## When to write
 
@@ -277,7 +277,7 @@ The first line of the body is the memory itself, in one or two sentences; what f
 
 ## Index
 
-`python cursor-agent-team/_scripts/cat_memory.py index` writes `ai_workspace/temp/memory-index/`: `INDEX.md` lists every active memory, one line each, at most 200 lines; `INDEX-<topic>.md` holds one topic and is read when that topic is current. Superseded memories are not indexed. The directory is ignored by git: it is a cache, delete it and rebuild at any time, so it never merges and never conflicts. Rebuild it at cold start, after every write, and after a merge or sync that brought memory files in.
+`python cursor-agent-team/_scripts/cat_memory.py index` writes `ai_workspace/temp/memory-index/`. `INDEX.md` is at most 200 lines: under the cap it lists every active memory, one line each; over it nothing is dropped — the root keeps the newest of each class in turn, each class says how many more it has and where (`INDEX-rulings.md` and so on, written in the same run with every entry and no cap), and `audit` reports the overflow. The header counts the memories it could not read. `INDEX-<topic>.md` holds one topic and is read when that topic is current. Superseded memories are not indexed. The directory is ignored by git: it is a cache, delete it and rebuild at any time, so it never merges and never conflicts. It is rebuilt inside every write, at cold start, and after a merge or sync that brought memory files in; `audit` reports one that was left stale.
 
 ## Parallel sessions
 
