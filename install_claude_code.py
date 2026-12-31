@@ -47,9 +47,11 @@ SKILL_DIRS = [
     ("_skills/cursor-agent-team-think", ".claude/skills/cursor-agent-team-think"),
     ("_skills/cursor-agent-team-write", ".claude/skills/cursor-agent-team-write"),
     ("_skills/cursor-agent-team-verify", ".claude/skills/cursor-agent-team-verify"),
-    # parallel sessions (v2.7.0): the one operation skill the Claude Code
-    # layer carries, because both layers support worktree branches
+    # parallel sessions (v2.7.0): an operation skill the Claude Code layer
+    # carries, because both layers support worktree branches
     ("_skills/cursor-agent-team-parallel", ".claude/skills/cursor-agent-team-parallel"),
+    # agent memory (3.0.0): the one operation skill this layer installs
+    ("_skills/cursor-agent-team-memory", ".claude/skills/cursor-agent-team-memory"),
 ]
 
 

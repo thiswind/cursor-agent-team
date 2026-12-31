@@ -51,6 +51,8 @@ SKILL_FILES = [
     ("_skills/cursor-agent-team-dispatch", ".trae/skills/cursor-agent-team-dispatch"),
     # parallel sessions (v2.7.0)
     ("_skills/cursor-agent-team-parallel", ".trae/skills/cursor-agent-team-parallel"),
+    # agent memory (3.0.0)
+    ("_skills/cursor-agent-team-memory", ".trae/skills/cursor-agent-team-memory"),
 ]
 
 COMMAND_FILES = [
