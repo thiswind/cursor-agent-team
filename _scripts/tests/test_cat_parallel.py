@@ -943,3 +943,89 @@ def test_the_installed_parallel_copy_runs_from_the_host_layer(tmp_path, template
     wt = host / ".cat/worktrees/P2-from-layer"
     rc, out = run(copy, "status", cwd=wt)                 # the MAIN checkout's copy, cwd in the worktree
     assert rc == 0 and "you are here" in out, out
+
+
+def test_close_passes_over_scratchpad_temp_in_the_branch_directory(tmp_path, template):
+    """Re-review N1: the skills write response temp files to scratchpad/temp/
+    (18 places name it), so a branch has branches/<Pn>/scratchpad/temp/ and
+    an ordinary session must be able to close without --force. A file
+    anywhere else in the branch directory still stops close."""
+    host = make_host(tmp_path, template)
+    wt, _ = open_branch(host, "alpha")
+    _ready_to_close(wt)
+    assert par(wt, "merge", cwd=wt)[0] == 0
+    for rel in ("branches/P2/scratchpad/temp/session.response_last.md",
+                "scratchpad/temp/scratch.md"):
+        p = ws(wt) / rel
+        p.parent.mkdir(parents=True, exist_ok=True)
+        p.write_text("runtime\n", encoding="utf-8")
+    rc, out = par(wt, "close", cwd=wt)
+    assert rc == 0, out
+    assert not wt.exists()
+
+
+def test_close_still_stops_on_a_file_outside_the_runtime_list(tmp_path, template):
+    host = make_host(tmp_path, template)
+    wt, _ = open_branch(host, "alpha")
+    _ready_to_close(wt)
+    assert par(wt, "merge", cwd=wt)[0] == 0
+    for rel in ("branches/P2/scratchpad/temp/ok.md", "branches/P2/notes/未提交 笔记.md",
+                "branches/P2/scratchpad/temperature/kept.md"):     # "temp" only as a whole segment
+        p = ws(wt) / rel
+        p.parent.mkdir(parents=True, exist_ok=True)
+        p.write_text("x\n", encoding="utf-8")
+    rc, out = par(wt, "close", cwd=wt)
+    assert rc == 1 and "cannot close yet" in out, out
+    assert "未提交 笔记.md" in out and "temperature/kept.md" in out and "temp/ok.md" not in out, out
+    assert wt.is_dir()
+
+
+def test_adoption_commit_takes_only_the_moved_files(tmp_path, template):
+    """Re-review N2: the move commit used to be made without a pathspec and
+    swept in whatever the session had staged."""
+    host = make_host(tmp_path, template)
+    wt, _ = open_branch(host, "alpha")
+    (ws(wt) / "notes").mkdir(parents=True, exist_ok=True)
+    (ws(wt) / "notes/misplaced.md").write_text("mine\n", encoding="utf-8")
+    git(wt, "add", f"{CAT}/ai_workspace/notes/misplaced.md")
+    git(wt, "commit", "-q", "-m", "at the shared path")
+    head = git(wt, "rev-parse", "HEAD")
+    (wt / "other.txt").write_text("unrelated, staged by the session\n", encoding="utf-8")
+    (wt / "also-untracked.txt").write_text("unrelated, not even added\n", encoding="utf-8")
+    git(wt, "add", "other.txt")
+    staged_before = set(git(wt, "diff", "--cached", "--name-only").splitlines())
+    assert staged_before == {"other.txt"}
+    rc, out = par(wt, "adopt", cwd=wt)
+    assert rc == 0 and "moved 1 file(s)" in out, out
+    commit = git(wt, "log", "-1", "--format=%s")
+    assert commit == "cat: move new memory of P2 into its branch directory", commit
+    files = git(wt, "show", "--name-status", "--no-renames", "--format=", "HEAD").splitlines()
+    assert files == [f"A\t{CAT}/ai_workspace/branches/P2/notes/misplaced.md",
+                     f"D\t{CAT}/ai_workspace/notes/misplaced.md"], files       # the move, and nothing else
+    # the session's staged file is exactly as it was: staged, not committed
+    assert set(git(wt, "diff", "--cached", "--name-only").splitlines()) == {"other.txt"}
+    assert (wt / "other.txt").read_text() == "unrelated, staged by the session\n"
+    assert (wt / "also-untracked.txt").exists()
+    assert git(wt, "ls-tree", "HEAD", "--", "other.txt") == ""
+    assert git(wt, "ls-tree", "HEAD", f"{CAT}/ai_workspace/notes/misplaced.md") == ""
+    assert "mine\n" == git(wt, "show", f"HEAD:{CAT}/ai_workspace/branches/P2/notes/misplaced.md") + "\n"
+
+
+def test_an_edited_copy_is_told_from_the_original_by_content(tmp_path, template):
+    """Same size and mtime as the copy start made, different content: close
+    must see it as the user's file."""
+    host = make_host(tmp_path, template)
+    wt, _ = open_branch(host, "alpha")
+    _ready_to_close(wt)
+    assert par(wt, "merge", cwd=wt)[0] == 0
+    target = wt / ".trae/commands/crew.md"
+    st = target.stat()
+    text = target.read_text(encoding="utf-8")
+    edited = text.replace("Phase", "Phaze")                  # same length
+    assert len(edited) == len(text)
+    target.write_text(edited, encoding="utf-8")
+    os.utime(target, ns=(st.st_atime_ns, st.st_mtime_ns))
+    assert target.stat().st_size == st.st_size and int(target.stat().st_mtime) == int(st.st_mtime)
+    rc, out = par(wt, "close", cwd=wt)
+    assert rc == 1 and "copied then edited" in out and "crew.md" in out, out
+    assert wt.is_dir()
