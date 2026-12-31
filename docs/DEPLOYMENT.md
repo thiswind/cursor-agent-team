@@ -26,7 +26,7 @@ excludes only runtime artefacts:
 
 | Zone | Tracked? | Why |
 |---|---|---|
-| `discussion_topics.md`, `plans/**`, `constraints/**`, workspace `README.md` | ✅ yes | The cross-session memory — this IS the point of CAT |
+| `discussion_topics.md`, `plans/**`, workspace `README.md` | ✅ yes | The cross-session memory — this IS the point of CAT |
 | `notes/` | ✅ yes (since v2.7.0; excluded before) | Agent memory. The earlier reason for excluding it — notes may quote private material (FR-0015) — is withdrawn: the owner ruled that notes belong in the repository. A host mirrored to a public remote excludes them on purpose (§5) |
 | `scratchpad/**` — habit ledgers, drafts, session notes | ✅ yes (since v2.7.0; excluded before) | Agent memory: the six habits' ledgers are what `verify_mechanism.py` reads, drafts are composed text |
 | `crew/sessions/**`, `prompt_engineer/sessions/**`, `spec_translator/sessions/**` | ✅ yes | Session records |
@@ -65,7 +65,7 @@ and the scratchpad tracked. If `cat_doctor.py` still reports
 
 | Platform | Installer | Installs |
 |---|---|---|
-| **Trae CN (primary)** | `install.py` (default) or `install_trae_cn.py` | `.trae/skills/` (19: router + 6 masks + 6 habits + 5 operations, `parallel` since v2.7.0, + `memory` since 3.0.0) + `.trae/rules/*.md` (cat-router + six masks) + `.trae/commands/*.md` + `AGENTS.md`; traecli-compatible |
+| **Trae CN (primary)** | `install.py` (default) or `install_trae_cn.py` | `.trae/skills/` (19: router + 6 masks + 6 habits + 6 operations: writes, closing, doctor, dispatch, `parallel` and `memory`) + `.trae/rules/*.md` (cat-router + six masks) + `.trae/commands/*.md` + `AGENTS.md`; traecli-compatible |
 | Cursor (experimental, not supported for now) | `install.py --ide cursor` | `.cursor/commands/*.md` + `.cursor/rules/*.mdc` |
 | Claude Code (side-target) | `install_claude_code.py` | `.claude/commands/*.md`, `.claude/rules/`, skills → `.claude/skills/` (15: router + 6 masks + 6 habits + `parallel` since v2.7.0 and `memory` since 3.0.0) |
 | WorkBuddy (experimental, not supported for now; since v2.6.0) | `install.py --ide workbuddy` (or `install_workbuddy.py`) | `.workbuddy/skills/` (19 skills, generated from `_skills/` into `_workbuddy/skills/` with `agent_created: true` + routing cues); no rules dir or command files |
@@ -103,7 +103,7 @@ policy), **layout** (nested .git, gitlink and `.gitmodules` entry agree), **inst
 against the product tree — is the installed layer stale?). Exit 1 on
 critical items — treat those as blockers. The doctor recognises two shapes;
 a directory that is neither is reported as `form=unknown` with the concrete
-mismatch stated, and is critical.
+mismatch stated, and is critical. After it, run `python3 cursor-agent-team/_scripts/cat_smoke.py` from the product tree: a fixed set of tasks on a throwaway workspace that answers whether the core paths still work on this version.
 
 Two lines are information, not checks (v2.7.0). The `ignore` line ends with
 how many note and scratchpad files on disk are not tracked yet, and carries
@@ -139,11 +139,11 @@ Harvested from the host-agent community ledger (2026-09):
 
 ## 6. Upgrade SOP (v0.24.0+)
 
-1. `cd <host>/cursor-agent-team && git fetch --tags && git log --oneline HEAD..v0.24.0`
+1. `cd <host>/cursor-agent-team && git fetch --tags && git log --oneline HEAD..<target tag>`
    (plain-dir hosts without git: diff `VERSION` files) — read CHANGELOG first
 2. `cat_doctor.py` — confirm the shape is intact before touching anything
 3. Update: plain-dir hosts re-run the installer (idempotent; warns before
-   overwriting local edits); submodule hosts `git checkout v0.24.0` and
+   overwriting local edits); submodule hosts `git checkout <target tag>` and
    bump the pointer. **Run the installer once per platform the host uses**
    (`install.py` for Trae CN, `install.py --ide cursor`, or
    `install_claude_code.py`): each rewrites only its own layer, so one run
@@ -217,7 +217,7 @@ warning: they are empty in a new worktree.
 the branch inside its worktree (a conflict is left there for the session to
 resolve); validates the result — the branch topic file with the same
 validator plus the prefix rule, the format of every board message, and that
-the branch changed nothing outside `branches/<Pn>/` and `board/` (not the
+the branch changed nothing outside `branches/<Pn>/`, `board/` and `memory/` (not the
 main topic tree, not the registry, not another branch's directory); then
 fast-forwards the base in the main checkout. The base moves only on success.
 

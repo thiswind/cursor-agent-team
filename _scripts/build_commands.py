@@ -114,7 +114,11 @@ def phase_body(ph, python3: bool) -> str:
 
 
 def history_footer(cmd) -> str:
-    version, date = parse_history_head(cmd["history"][0])
+    # The header names the highest version in the history, wherever it sits
+    # in the list (the closing skill lists 1.2.1 above 1.2.2).
+    heads = [parse_history_head(h) for h in cmd["history"]]
+    heads = [h for h in heads if h[0]]
+    version, date = max(heads, key=lambda h: tuple(int(x) for x in h[0].lstrip("v").split("."))) if heads else ("", "")
     lines = [f"- {h}" for h in cmd["history"]]
     return (
         f"{GENERATED_HEADER}\n\n"
@@ -520,7 +524,9 @@ def render_master_skill(commands, master) -> str:
         "mid-tier sub-agents\n"
         "3. `cursor-agent-team/ai_workspace/notes/` — handoff snapshots (the project-root "
         "`HANDOFF.md` is retired: state lives in the topic tree + notes; a legacy "
-        "HANDOFF.md, if found, is migrated per the `cat-handoff` skill)\n"
+        "\"HANDOFF.md, if found, is migrated by the `cat-handoff` skill, a separate skill "
+        "not shipped with CAT; without it, copy its still-valid content into a note "
+        "under `ai_workspace/scratchpad/notes/` and leave the file in place)\n"
         "4. `cursor-agent-team/ai_workspace/discussion_topics.md` — timeline\n"
         "5. `git log --oneline -10` — trust the disk, not memory\n"
         "6. `cursor-agent-team/ai_workspace/branches/INDEX.md` and the unread board messages "
@@ -555,9 +561,9 @@ def render_master_skill(commands, master) -> str:
         "## 4. Hard rules (non-negotiable, all masks)\n"
         "1. Workspace writes go under `cursor-agent-team/ai_workspace/` "
         "only.\n"
-        "2. The topic tree is modified only via "
-        "`python cursor-agent-team/_scripts/validate_topic_tree.py` "
-        "— never by hand.\n"
+        "2. The topic tree is never edited by hand. A round goes through the write gateway, "
+        "`python cursor-agent-team/_scripts/cat_write.py topic-round FILE`, which runs the "
+        "validator; `validate_topic_tree.py update` is that validator called by hand.\n"
         "3. Serious work products are written to files first, then "
         "summarized in chat (path pointers, not dumps).\n"
         "4. Phase markers (`phase_marker.py`) and response "
@@ -581,7 +587,8 @@ def render_master_skill(commands, master) -> str:
         "[CAT mask] Your role: <mask> "
         "(discuss/crew/prompt_engineer/spec_translator/writer/workflow)\n"
         "[CAT behavior] Read cursor-agent-team/_claude/commands/<mask>.md "
-        "(or _cursor/rules/<mask>_assistant.mdc); follow its persona and flow\n"
+        "(or _cursor/rules/<mask>_assistant.mdc — `discussion_assistant.mdc` for "
+        "discuss); follow its persona and flow\n"
         "[CAT output contract] Write outputs under "
         "cursor-agent-team/ai_workspace/ (notes/scratchpad/plans as "
         "needed); on stage completion run "

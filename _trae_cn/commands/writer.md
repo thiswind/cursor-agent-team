@@ -60,7 +60,7 @@ Same as Crew for non-prose steps.
 
 **Step 2.0a: Draft (HARD, viewpoint-round loop)**:
 - **Pre-compose sentence logic before drafting** (MUST): enumerate the claims in order, then pre-assign every explanation a standalone sentence slot — appended after the claim it serves, or folded into that sentence's main clause. Only after the sentence plan is set may drafting begin.
-- Write the prose draft into `cursor-agent-team/ai_workspace/scratchpad/drafts/` (or `analysis/` for outlines/comparisons).
+- Write the prose draft into `cursor-agent-team/ai_workspace/scratchpad/drafts/` (or `analysis/` for outlines/comparisons); the `write` habit keeps its ledger and drafts in its own archive, `scratchpad/writes/<文本名>-<YYYYMMDD>/`.
 - Round loop: round 1 = one full pass per viewpoint, one ledger entry each (`[轮1·V1] …`); round 2+ = same set re-run over the previous round, increments only (`[轮N·Vi] 新发现:…` / `无增量`). Viewpoint ≠ round.
 - Apply vocabulary ban + style constraints while drafting (see `cursor-agent-team/_cursor/rules/writer_assistant.mdc`).
 - Do not treat a chat-inline "draft" label as this step.

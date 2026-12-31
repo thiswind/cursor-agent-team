@@ -25,12 +25,12 @@ One gateway, four operations, zero direct writes. The gateway serializes concurr
 ## References
 
 - RFC-CONCURRENCY-001 (workshop plans/) — design & rulings
-- AGENTS-GUIDE.md sec.1 discipline layer
+- AGENTS-GUIDE.md sec.0 (the six habits and their gate lines)
 
 ---
 <!-- Generated from commands.yaml by _scripts/build_commands.py — do not edit by hand. Edit commands.yaml and regenerate. -->
 
-**Version**: v1.1.0 (Updated: 2026-12-31)
+**Version**: v1.2.1 (Updated: 2026-12-31)
 
 **Version History**:
 - v1.1.0 (CAT v2.7.0, 2026-12-31): three operations for parallel sessions — branch-topic (a branch topic file: same validator plus the prefix rule R7), board-post and board-reply (one file per message on the shared board)

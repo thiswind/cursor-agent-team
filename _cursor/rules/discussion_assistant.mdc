@@ -163,7 +163,7 @@ First line of the needfinding record states `NEED-GATE: PASS` (the request is va
 
 ### On PASS — abductive loop (multipass-need kernel)
 
-Record: `ai_workspace/scratchpad/needs/<id>/record.md`.
+Record: `ai_workspace/scratchpad/needs/<议题>-<YYYYMMDD>.md` (the need habit's archive).
 
 1. **原话封存**: quote the user verbatim (emotion words, metaphors, complaints included). Every later guess must trace back to this quote — it is the anchor against drift.
 2. **Five signals → fix m**: extract symptoms, purposes, tool-words (the solution-shaped shadow), analogies/metaphors, and the user's role/fears. The count of signals that leave a gap is the gap ceiling **m**; write `m = <k>` here and never raise it later (raising m is the "edit the denominator to converge" cheat — use NEED-BUDGET instead).

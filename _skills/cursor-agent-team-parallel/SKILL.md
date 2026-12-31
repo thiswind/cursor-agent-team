@@ -15,7 +15,7 @@ Parallel is an optional mode. The main session opens one branch per parallel ses
 
 ## Rules (hard)
 
-- The gateway is the `cursor-agent-team-writes` skill's cat_write.py: branch-topic FILE --branch Pn, board-post, board-reply
+- The gateway is `cursor-agent-team/_scripts/cat_write.py` (on a host that installs the `cursor-agent-team-writes` skill, its copy): branch-topic FILE --branch Pn, board-post, board-reply; a reply needs its body: --body-file F, or `-` for stdin
 - ai_workspace/memory/ is shared ground a branch may write: one memory per file with cat_memory.py (new, supersede), never adopted into branches/<Pn>/ and never refused by merge. cat_parallel.py rebuilds the memory index after merge (both checkouts), after sync, and when it reports a conflict on a memory; reconcile a conflicted memory by keeping one successor and retiring the other without its supersedes line
 - A branch writes only its own directory (branches/<Pn>/) and the board. The main topic tree and the registry are written by the main session; a branch asks for a main-line change on the board
 - Inside a branch worktree, write notes, drafts and ledgers under ai_workspace/branches/<Pn>/ (the same relative path the skill names, with branches/<Pn>/ in front). The shared ai_workspace/notes/ and scratchpad/ there hold the main line's files: read them, never change them. A new file written to a shared path is moved into the branch directory by the next merge, sync or status; a committed or changed one is refused with the git mv that fixes it

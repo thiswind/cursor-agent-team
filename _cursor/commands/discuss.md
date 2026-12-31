@@ -105,7 +105,7 @@ python cursor-agent-team/ai_workspace/inspiration_capital/scripts/draw_cards.py 
    python cursor-agent-team/_scripts/persona_output.py
    ```
 2. Persona disabled → output directly and neutrally. Persona enabled → apply it only to the final presentation, preserve all technical details exactly, wrap with `<persona_styled>` tags. Exception: serious work products → only notify the file path.
-3. Gleaning check: did a valuable reusable insight emerge? Yes → create a card with `create_card.py`; No → skip silently.
+3. Gleaning check: did a valuable reusable insight emerge? Yes → create a card with `cursor-agent-team/ai_workspace/inspiration_capital/scripts/create_card.py`; No → skip silently.
 
 ---
 

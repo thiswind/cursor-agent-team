@@ -50,13 +50,13 @@ Six masks, each = one generated command file + one persistent rules file. Masks 
 **Key hard rules common to all masks**:
 
 1. Workspace writes go under `cursor-agent-team/ai_workspace/` — never scatter temp files elsewhere.
-2. The topic tree (`ai_workspace/discussion_topics.md`) is modified **only** via `validate_topic_tree.py update` — never by hand.
+2. The topic tree (`ai_workspace/discussion_topics.md`) is never edited by hand. A round goes through the gateway, `cat_write.py topic-round FILE`, which runs the validator; `validate_topic_tree.py update --stdin` is the same validator called by hand.
 3. Serious work products are written to files first, then summarized in chat (path pointers, not dumps).
 4. Phase markers (`[Phase N DONE]`) and the response self-verification loop are machine-checked contracts — honor them in long-form responses.
 
 ## 2. Scripts Reference
 
-All scripts live under `cursor-agent-team/_scripts/` (stdlib-only unless noted; run with the host's Python ≥3.10).
+All scripts live under `cursor-agent-team/_scripts/` (stdlib-only unless noted; run with the host's Python ≥3.10). The Invoke column is written from inside that directory (`cd cursor-agent-team/_scripts`); from the host root, put `python3 cursor-agent-team/_scripts/` in front of the script name, as §4 and §5.2 do.
 
 ### Generation & verification spine
 
@@ -74,9 +74,9 @@ All scripts live under `cursor-agent-team/_scripts/` (stdlib-only unless noted; 
 | `validate_topic_tree.py` | R1–R4 rules + one-step update + auto-archive | `validate --old A --new B`; `update --stdin` (+`--dry-run`) | `update` writes topic tree + temp backup; auto-archives retired topics |
 | `update_plan_status.py` | PLAN status/INDEX bookkeeping | `update_plan_status.py PLAN-B-001 --status completed` | Writes plan file + INDEX.md |
 | `generate_ai_workspace.py` | Install-time workspace scaffolding | (no flags) / `--force` (dangerous) | Writes `ai_workspace/` — non-destructive by default (READMEs/templates refreshed, user history preserved) |
-| `cleanup_ai_workspace.py` | Safe deletion inside workspace | `--pattern x --older-than 7` + `--dry-run` | Deletes (protected list enforced); **logs to `temp/cleanup.log` even in dry-run** |
+| `cleanup_ai_workspace.py` | Safe deletion inside workspace | one selector (`--file f`, `--dir d`, `--pattern x` or `--older-than 7`) + `--dry-run`; the four selectors are mutually exclusive | Deletes (protected list enforced); **logs to `temp/cleanup.log` even in dry-run** |
 | `cleanup_topic_tree_temp.py` | Whitelist cleanup of validation temps | (no flags) / `--dry-run` | Deletes whitelisted temp files only |
-| `cat_write.py` | The single write gateway (notes, topic round, plan status, branch topic file, board message) | `cat_write.py notes --append f.md "msg"`; `topic-round FILE`; `branch-topic FILE --branch P2`; `board-post` / `board-reply` | flock-serialized, validated, atomic, journaled under `temp/` |
+| `cat_write.py` | The single write gateway (notes, topic round, plan status, branch topic file, board message) | `cat_write.py notes --append "msg" f.md` (message first, then the file); `topic-round FILE`; `branch-topic FILE --branch P2`; `board-post` / `board-reply` | flock-serialized, validated, atomic, journaled under `temp/` |
 | `cat_parallel.py` (v2.7.0) | Parallel sessions: one worktree per session | `start --name <n>`; `status`; `merge`; `sync`; `board post\|reply\|unread`; `adopt`; `close` | `start` commits the registry and adds a worktree under `.cat/worktrees/`; `merge` fast-forwards the base only after validation; `close` removes a worktree only when nothing of yours is left in it |
 
 ### Boot & persona
@@ -97,10 +97,10 @@ The workspace is CAT's core architectural bet: agent cognition externalized to d
 
 | Path (under `ai_workspace/`) | What it is | Discipline |
 |------------------------------|------------|------------|
-| `discussion_topics.md` | Timeline SSOT (topic tree) | Append-only; changes only via `validate_topic_tree.py`; R1: topic IDs never deleted |
+| `discussion_topics.md` | Timeline SSOT (topic tree) | Append-only; a round lands through the gateway's `topic-round` (§3), which runs the validator; R1: topic IDs never deleted |
 | `plans/` (`PLAN-*.md` + INDEX.md) | Unexecuted schemes, ledger-style | Append-only; status via `update_plan_status.py` |
 | `scratchpad/` | Working memory: ledgers, drafts, session notes (`notes/` `analysis/` `scripts/` `temp/` `drafts/` subdirs are scaffolded; the six habits add `needs/` `reads/` `searches/` `thinks/` `writes/` `verify/` and the masks may add `figures/` `research/` — created on first use) | Tracked and committed with the work (v2.7.0); `scratchpad/temp/` is the one part left out. Process never leaks into chat |
-| `notes/` | Deep notes `note_*.md`, closing log, handoff snapshots | Tracked (v2.7.0). The top-level `notes/` is legacy; canonical notes live in `scratchpad/notes/` — prefer the scratchpad location |
+| `notes/` | Deep notes `note_*.md`, closing log, handoff snapshots | Tracked (v2.7.0). Closing records (`notes --append`) and the handoff snapshots the closing protocol writes land here; a session's own working notes go under `scratchpad/notes/` |
 | `branches/<Pn>/` | One directory per parallel session: `topic.md` (same format and validator as the main tree, IDs prefixed `P2.`), its `notes/` and `scratchpad/`, `summary.md`; `branches/INDEX.md` is the registry | Written by that branch only; `INDEX.md` only by `cat_parallel.py` (§6) |
 | `board/` | Shared message board of parallel sessions: one file per message, a reply is a file that refs another | Only through `cat_write.py board-post` / `board-reply`; it moves by merge, it is not instant |
 | `inspiration_capital/cards/` | Scatter-card creativity bank | Flat, no categories, append-only |
@@ -111,9 +111,9 @@ The workspace is CAT's core architectural bet: agent cognition externalized to d
 ### Write discipline
 
 - **notes vs plans split**: notes = technical facts that happened; plans = schemes not yet executed. Same event can produce both, in different voices.
-- **Topic tree edits**: always `validate_topic_tree.py update --stdin`; `--old` for preservation checks should come from `git show HEAD:<path>`, never /dev/null.
+- **Topic tree edits**: through the gateway, `cat_write.py topic-round FILE` (it runs the validator under its lock). When the validator is called by hand, `--old` for preservation checks should come from `git show HEAD:<path>`, never /dev/null.
 - **Agent memory is committed (v2.7.0)**: `ai_workspace/` is a form of agent memory. The conversation log is long, unstructured and low in value; notes and drafts are the distilled part. A session is expected to save what matters to disk here instead of keeping it in the conversation, and the repository carries it to the next session. So notes, the whole `scratchpad/` (ledgers and drafts), `plans/`, the session records, `branches/**` and `board/` are tracked by default; only runtime artefacts stay out (`temp/`, `scratchpad/temp/`, `*.bak`, `*.log`, caches) and the user's scatter cards. The rules are in the nested `.gitignore`, with a commented line for each zone a host may want untracked.
-- **Tracked is not committed**: nothing under `ai_workspace/` is added to a commit by CAT on its own. A session commits its memory with its work; `commit_workspace.py` takes explicit paths and asserts per path that the file is tracked. On a host that predates v2.7.0 the notes and drafts already on disk become addable after the upgrade — `cat_doctor.py` and every installer count them, and the host agent decides which to commit.
+- **Tracked is not committed**: nothing under `ai_workspace/` is added to a commit by CAT on its own. A session commits its memory with its work; `commit_workspace.py` takes explicit file paths (a directory is refused, nothing staged) and asserts per path that the file is tracked. On a host that predates v2.7.0 the notes and drafts already on disk become addable after the upgrade — `cat_doctor.py` and every installer count them, and the host agent decides which to commit.
 - **The nested `.gitignore` is the authority**: a host's ROOT `.gitignore` cannot un-ignore what the nested file excludes, and it cannot override it; to change a zone, edit the nested file (the commented lines show how).
 
 ### Known pitfalls (machine-verified)
@@ -121,7 +121,7 @@ The workspace is CAT's core architectural bet: agent cognition externalized to d
 - **LS-type tools can drop content on large directories** — cross-check with `ls -l -t` / `tree` before concluding a dir is empty.
 - **R2 (ellipsis check) matches 略 only when standalone or in an omission phrase** (此处略/下略/从略/略去/后略...). Ordinary words containing the character (策略/战略/忽略/简略) pass since the 2026-11-30 kanban harvest; earlier builds false-positived on them.
 - **Dry-run still logs**: both cleanup scripts append to `temp/cleanup.log` even with `--dry-run`.
-- **Protected files** (never delete): workspace READMEs, topic tree, plans/INDEX.md — enforced by `cleanup_ai_workspace.py`.
+- **Protected files** (never delete): the ten files listed under "Protected Files" in `ai_workspace/README.md` (the workspace READMEs, the topic tree, `plans/INDEX.md`, `branches/INDEX.md`) and everything under `memory/` — enforced by `cleanup_ai_workspace.py`.
 
 ## 4. Session Handoff Pattern
 
@@ -141,12 +141,12 @@ hint. The memory gate (3.0.0) is decided before any step runs and written in
 step 4: it has to be answered with `--memory ID...` or `--memory-skipped "REASON"`;
 
 ```bash
-python3 _scripts/closing_protocol.py \
-    --tree-file /tmp/tree_round.md \      # 1 topic-tree round (validator-gated)
+python3 cursor-agent-team/_scripts/closing_protocol.py \
+    --tree-file cursor-agent-team/ai_workspace/scratchpad/temp/tree_round.md \  # 1 topic-tree round (through the gateway and its validator)
     --verify-file "$RESP" \               # 2 response self-verify (with --stamp)
     --note "did X" \                      # 3 closing note (via cat_write gateway)
     --memory-skipped "read-only round" \  # 4 memory gate: --memory ID... or this (3.0.0)
-    --snapshot-title "Y wrap-up" \        # 4 handoff snapshot note (create-only)
+    --snapshot-title "Y wrap-up" \        # 5 handoff snapshot note (create-only)
     --commit-msg "chore: session close"    # 6 commit_workspace.py
                                            # 7 round audit (--audit-since, warning only)
 ```
@@ -159,7 +159,10 @@ state SSOT is the topic tree + notes/) → commit (the sync point).
 **Writes to shared state go through the gateway** (v0.24.0): notes appends,
 topic-tree rounds, plan checkbox flips, INDEX rebuilds — all via
 `cat_write.py` (flock-serialized, validated, atomic, journaled). Do not
-Write/Edit state files directly.
+Write/Edit state files directly. The handoff snapshot is the one exception,
+named in its own text: the protocol writes a skeleton and the session fills
+it in with its own tools before the commit step; the gateway appends, it
+does not edit a note in place.
 
 **Parallel sessions** fall in two kinds. Sessions that share the main
 checkout: `git log` before acting; append-only edits on shared files (topic
@@ -186,8 +189,14 @@ while there are (§6).
 ### 5.2 Cold-start self-check (one command, v0.24.0)
 
 ```bash
-python3 cursor-agent-team/_scripts/cat_doctor.py
+python3 cursor-agent-team/_scripts/cat_doctor.py     # is CAT installed correctly here?
+python3 cursor-agent-team/_scripts/cat_smoke.py     # do the core paths still work on this version?
 ```
+
+`cat_smoke.py` runs a fixed set of tasks (the write gateway, the closing
+protocol, the return verifier) on a throwaway workspace it builds itself and
+prints its own count; run it from the product tree, after an upgrade or
+whenever a core path looks broken. The doctor runs first.
 
 Runs all five checks (form / version / ignore policy / layout / install
 layer) and prints
@@ -196,8 +205,8 @@ Two lines are information, not checks: the ignore line ends with how many
 note and scratchpad files on disk are not tracked yet (they are memory
 since v2.7.0; nothing is committed by itself), and the `parallel` line says
 whether this is a branch worktree (§6) and how many are open.
-It subsumes the manual two-command check this section used to teach (VERSION
-+ `git ls-files`). `cat_doctor.py` recognises two shapes, plain directory
+It subsumes the manual check this section used to teach (VERSION +
+`git ls-files`). `cat_doctor.py` recognises two shapes, plain directory
 and git submodule. A `cursor-agent-team/` directory that is neither — a nested
 `.git` with no gitlink, a `.gitmodules` entry with no gitlink, a gitlink
 whose checkout is missing — is reported as `form=unknown` with the concrete
@@ -211,10 +220,10 @@ mismatch stated, and is a critical item.
 
 ### 5.4 Upgrade SOP (v0.23.0+)
 
-1. `cd <host>/cursor-agent-team && git fetch --tags && git log --oneline HEAD..v0.24.0` — read what changed (CHANGELOG first); plain-dir hosts without a git checkout: compare VERSION files
+1. `cd <host>/cursor-agent-team && git fetch --tags && git log --oneline HEAD..<target tag>` (for example `HEAD..v3.0.0`) — read what changed (CHANGELOG first); plain-dir hosts without a git checkout: compare VERSION files
 2. Re-run the cold-start self-check (§5.2) — confirm the shape is intact before touching anything
-3. Update the copy: plain-dir hosts re-run the installer (idempotent, never deletes `ai_workspace/`; v0.24.0+ warns before overwriting locally-edited owned files); submodule hosts `git checkout v0.24.0` in the submodule and bump the pointer
-4. Re-run `python3 _scripts/build_commands.py --check` (if harness artifacts live in the host) and the test suite once
+3. Update the copy: plain-dir hosts re-run the installer (idempotent, never deletes `ai_workspace/`; v0.24.0+ warns before overwriting locally-edited owned files); submodule hosts `git checkout <target tag>` in the submodule and bump the pointer
+4. Run `cat_doctor.py`, then `python3 cursor-agent-team/_scripts/cat_smoke.py`; in the product tree, re-run `python3 _scripts/build_commands.py --check` (if harness artifacts live in the host) and the test suite once
 5. Append a topic-tree round noting the version bump (validator), and commit with `commit_workspace.py` (state files are tracked by default under the v0.24 whitelist; `add -f` only for a file inside an excluded zone)
 6. If the host's tree predates the FR-0011 template skeleton, backfill missing structure in the same round — don't defer
 
@@ -255,7 +264,7 @@ change them. If you write a new file to a shared path by habit, the next
 and the move committed by the same commands. A main-line file you changed is
 refused by `merge` with the reason: save it as a new file of your own.
 
-**Step rhythm.** Finish a step: `git commit`, then `merge` — it validates the
+**Step rhythm.** Run the copy of each script that sits in the checkout you are in: a script writes into the checkout it sits in, whatever the working directory is. Finish a step: `git commit`, then `merge` — it validates the
 branch (topic file, board format, nothing outside the branch's own paths) and
 moves the base to it. `merge` refuses and leaves the base where it was on
 uncommitted changes, a failed validation or a conflict; a conflict is left in
@@ -287,7 +296,7 @@ sessions each own a worktree. The two coexist.
 
 - `README.md` — human-facing entry
 - `SUBAGENT-DISPATCH.md` — orchestrator→sub-agent dispatch best practice (companion doc)
-- `docs/DEPLOYMENT.md` — where CAT lives and how it tracks (§6 there: what `cat_parallel.py start` does to a repository)
+- `docs/DEPLOYMENT.md` — where CAT lives and how it tracks (§8 there: what `cat_parallel.py start` does to a repository)
 - `CODE_WIKI.md`-equivalent architecture docs live in the workshop repo, not the product repo
 
 ## 7. Agent memory (3.0.0)
@@ -334,7 +343,7 @@ All through `python3 cursor-agent-team/_scripts/cat_memory.py` (standard library
 
 ### The index is a cache
 
-`cat_memory.py index` writes `ai_workspace/temp/memory-index/`, which is ignored by git. `INDEX.md` is at most 200 lines and is the only memory text loaded by default. Under the cap it lists every active memory, one line each. Over the cap nothing is dropped: the root keeps the newest memories of each class in turn, each class says how many more it has and where (`INDEX-rulings.md` and so on, written in the same run with every entry and no cap), and `audit` reports the overflow. The header counts the memories it could not read. `INDEX-<topic>.md` holds one topic and is read when that topic is current. Superseded memories are not indexed. Delete the directory and rebuild at any time: nothing is lost and there is nothing to merge. The index is rebuilt at cold start, inside every write of `cat_memory.py` (the same transaction as the memory), and after anything that brings memory files in from elsewhere (a merge, a sync, a pull); `audit` reports an index that was left stale.
+`cat_memory.py index` writes `ai_workspace/temp/memory-index/`, which is ignored by git. `INDEX.md` is at most 200 lines and is the only memory text loaded by default. Under the cap it lists every active memory, one line each. Over the cap nothing is dropped: the root keeps the newest memories of each class in turn, each class says how many more it has and where (`INDEX-Rulings.md` and so on, written in the same run with every entry and no cap), and `audit` reports the overflow. The header counts the memories it could not read. `INDEX-<topic>.md` holds one topic and is read when that topic is current. Superseded memories are not indexed. Delete the directory and rebuild at any time: nothing is lost and there is nothing to merge. The index is rebuilt at cold start, inside every write of `cat_memory.py` (the same transaction as the memory), and after anything that brings memory files in from elsewhere (a merge, a sync, a pull); `audit` reports an index that was left stale.
 
 ### Cold start
 

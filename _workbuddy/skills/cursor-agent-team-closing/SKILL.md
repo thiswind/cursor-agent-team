@@ -37,7 +37,7 @@ With neither, the protocol does not start: the gate is decided before any step w
 ---
 <!-- Generated from commands.yaml by _scripts/build_commands.py — do not edit by hand. Edit commands.yaml and regenerate. -->
 
-**Version**: v1.2.1 (Updated: 2026-12-31)
+**Version**: v1.2.2 (Updated: 2026-12-31)
 
 **Version History**:
 - v1.2.1 (CAT v3.0.0, 2026-12-31): the memory gate is decided before any step runs; a rerun writes no line twice and commits nothing when nothing is new

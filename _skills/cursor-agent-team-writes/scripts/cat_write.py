@@ -14,7 +14,8 @@ Design (owner ruling 2026-09-07 + dual-model consult 2026-09-08):
     discipline violations detectable (git history vs journal cross-check).
 
 Operations (whitelist — unregistered targets are REJECTED):
-  notes --append   FILE MSG    append one line to ai_workspace/notes/FILE
+  notes --append   MSG FILE    append the line MSG to ai_workspace/notes/FILE
+                   (the message comes first, then the file)
                    [--branch Pn]  ... to ai_workspace/branches/Pn/notes/FILE instead:
                                   inside a parallel branch worktree the closing
                                   record is the branch's own (v2.7.0 / 3.0.0)
@@ -24,15 +25,16 @@ Operations (whitelist — unregistered targets are REJECTED):
   index-rebuild                rebuild plans/INDEX.md from plan files
   branch-topic     FILE        replace a branch topic file (parallel sessions,
                                 v2.7.0) — same validator plus R7
-  board-post       --to --subject [--body-file]   post a board message
-  board-reply      ID [--body-file]               reply to a board message
+  board-post       --to --subject --body-file F   post a board message
+  board-reply      ID --body-file F             reply to a board message
+                   (the body is required: a file, or `-` for stdin)
   memory                       (stdin: one JSON transaction) the agent
                                memory files together with their generated
                                index, on behalf of cat_memory.py; a write
                                that fails is taken back — see op_memory
 
 Usage:
-  python cat_write.py notes --append project-x.md "message"
+  python cat_write.py notes --append "message" project-x.md
   python cat_write.py topic-round /tmp/tree_new.md [--force]
   python cat_write.py plan-status PLAN-V024-001 x2 done
   python cat_write.py index-rebuild
@@ -344,7 +346,9 @@ def board_slug(subject: str) -> str:
     """File-name slug from the subject: ASCII letters and digits only, at
     most 24 characters; `msg` when the subject has none (Chinese subjects)."""
     words = re.findall(r"[A-Za-z0-9]+", subject or "")
-    slug = "-".join(words).lower()[:24].strip("-")
+    slug = "-".join(words).lower()
+    if len(slug) > 24:                      # cut at a word boundary, never mid-word
+        slug = "-".join(slug[:24].split("-")[:-1])
     return slug or "msg"
 
 
@@ -442,12 +446,12 @@ def _render_board_message(mid, sender, to, when, subject, refs, body) -> str:
     return "\n".join(lines) + body + "\n"
 
 
-def _write_board_message(args, sender, to, subject, refs) -> dict:
+def _write_board_message(args, sender, to, subject, refs, body=None) -> dict:
     """Land one board file inside the gateway lock. The sequence number is
     allocated under the lock, so two writers in one checkout never take
-    the same name."""
+    the same name. `body` is read here, once: stdin can be read only once."""
     try:
-        body = _read_body(args)
+        body = body if body is not None else _read_body(args)
     except FileNotFoundError as e:
         return {"ok": False, "errors": [str(e)]}
     if not subject or not subject.strip():
@@ -490,10 +494,6 @@ def op_board_post(args) -> dict:
 
 
 def op_board_reply(args) -> dict:
-    try:
-        body = _read_body(args)
-    except FileNotFoundError as e:
-        return {"ok": False, "errors": [str(e)]}
     orig = find_board_message(args.id)
     if orig is None:
         return {"ok": False, "errors": [
