@@ -179,7 +179,7 @@ python3 cursor-agent-team/install.py --ide workbuddy    # WorkBuddy
 
 **升级**：`git submodule update --remote cursor-agent-team`，然后把你在用的那个平台的安装器再跑一遍。用几个平台就跑几行。
 
-**体检**：`python3 cursor-agent-team/_scripts/cat_doctor.py` 查五件事——部署形态、版本、忽略规则、孤儿目录、各平台安装层是否与产品树一致。升级完跑一次，它会告诉你哪一层还落后。
+**体检**：`python3 cursor-agent-team/_scripts/cat_doctor.py` 查五件事——部署形态、版本、忽略规则、布局是否自洽、各平台安装层是否与产品树一致。升级完跑一次，它会告诉你哪一层还落后。
 
 卸载：`python3 cursor-agent-team/uninstall.py --platform trae_cn`（或 `cursor`、`claude_code`、`workbuddy`）。只动安装登记在册的文件。
 

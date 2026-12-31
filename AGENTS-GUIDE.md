@@ -159,15 +159,14 @@ files (topic tree via gateway); claim files in notes/ for long tasks
 
 ## 5. Deployment Topologies & Cold-Start Self-Check
 
-> Harvested from the host-agent community ledger (2026-09, FR-0012/0013/0015/0017/0021). These are field-proven deployment practices, not requirements — adopt what matches your host's shape.
+> Harvested from the host-agent community ledger (2026-09, FR-0012/0013/0015/0017). These are field-proven deployment practices, not requirements — adopt what matches your host's shape.
 
-### 5.1 The three deployment shapes
+### 5.1 The two deployment shapes
 
 | Shape | What it looks like | Watch out for |
 |---|---|---|
 | **Plain directory** (default) | `cursor-agent-team/` is a normal tracked dir of the host repo | Since the v0.24 whitelist policy the nested `.gitignore` tracks state files by default (`discussion_topics.md`, `plans/**`, the READMEs) and excludes only the volatile zones (`temp/`, `sessions/`, `scratchpad/`, `*.bak`) and private `notes/` — a plain `git add` picks the state layer up. Commit through `_scripts/commit_workspace.py`, which asserts per path that the state files are tracked; use `git add -f` only for a file deliberately kept inside an excluded zone |
 | **Git submodule** | `cursor-agent-team` is a gitlink (mode 160000) pinned to an upstream tag | **The state layer lives in the host's tree; the submodule's own repo never receives host state** (FR-0017). Since v0.24 the nested whitelist `.gitignore` lets the tracked state files enter the host repo with a plain `git add`; commit host-side through `_scripts/commit_workspace.py`, and check with `cat_doctor.py` that the state files are tracked. A host's ROOT `.gitignore` can still exclude them — that overrides the nested file |
-| **Orphan pseudo-submodule** (v0.13 legacy) | A `cursor-agent-team/` dir whose gitlink was never registered in the parent index — an "orphan" that looks installed but is tracked by nobody | Cold-start self-check catches it (below). Remedy: re-install from a clean source, migrate state via the topic-tree backup, then retire the old dir via the host's deletion protocol |
 
 ### 5.2 Cold-start self-check (one command, v0.24.0)
 
@@ -175,12 +174,15 @@ files (topic tree via gateway); claim files in notes/ for long tasks
 python3 cursor-agent-team/_scripts/cat_doctor.py
 ```
 
-Runs all five checks (form / version / ignore policy / orphans / install
+Runs all five checks (form / version / ignore policy / layout / install
 layer) and prints
 one verdict; `--fleet ROOT...` audits several hosts, `--json` for scripts.
 It subsumes the manual two-command check this section used to teach (VERSION
-+ `git ls-files`). Orphan forms caught this way include a live v0.13 relic
-surviving since January 2026 (FR-0021).
++ `git ls-files`). `cat_doctor.py` recognises two shapes, plain directory
+and git submodule. A `cursor-agent-team/` directory that is neither — a nested
+`.git` with no gitlink, a `.gitmodules` entry with no gitlink, a gitlink
+whose checkout is missing — is reported as `form=unknown` with the concrete
+mismatch stated, and is a critical item.
 
 ### 5.3 Field-proven host practices (from the ledger)
 

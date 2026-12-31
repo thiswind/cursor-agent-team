@@ -300,15 +300,137 @@ class TestCatDoctor(TmpBase):
         form, detail = cat_doctor.detect_form(self.dir)
         self.assertEqual(form, "plain-dir")
 
-    def test_detect_orphan(self):
-        import cat_doctor
-        (self.dir / ".git").mkdir()
-        (self.dir / "cursor-agent-team").mkdir()
+    def _git(self, cwd, *args):
+        env = dict(os.environ, GIT_AUTHOR_NAME="t", GIT_AUTHOR_EMAIL="t@t",
+                   GIT_COMMITTER_NAME="t", GIT_COMMITTER_EMAIL="t@t")
+        subprocess.run(["git", "-C", str(cwd), *args], check=True,
+                       capture_output=True, env=env)
+
+    def _gitmodules_entry(self):
         (self.dir / ".gitmodules").write_text(
             '[submodule "cursor-agent-team"]\n\tpath = cursor-agent-team\n',
             encoding="utf-8")
+
+    def test_detect_gitmodules_entry_without_gitlink_is_unknown(self):
+        import cat_doctor
+        (self.dir / ".git").mkdir()                 # not a git repo: no index
+        (self.dir / "cursor-agent-team").mkdir()
+        self._gitmodules_entry()
         form, detail = cat_doctor.detect_form(self.dir)
-        self.assertEqual(form, "orphan-pseudo-submodule")
+        self.assertEqual(form, "unknown")
+        self.assertIn(".gitmodules entry", detail)
+        self.assertNotIn("FR-", detail)
+
+    def test_detect_nested_git_dir_without_gitlink_is_unknown(self):
+        import cat_doctor
+        (self.dir / ".git").mkdir()                 # not a git repo: no index
+        (self.dir / "cursor-agent-team" / ".git").mkdir(parents=True)
+        form, detail = cat_doctor.detect_form(self.dir)
+        self.assertEqual(form, "unknown")
+        self.assertIn("nested .git directory but no gitlink", detail)
+
+    def test_detect_gitlink_without_checkout_is_unknown(self):
+        """The gitlink is registered, the directory has no nested .git: the
+        doctor must not call that a submodule."""
+        import cat_doctor
+        host = self.dir
+        self._git(host, "init", "-q")
+        self._git(host, "commit", "-q", "--allow-empty", "-m", "host")
+        self._git(host, "update-index", "--add", "--cacheinfo",
+                  "160000," + "1" * 40 + ",cursor-agent-team")
+        (host / "cursor-agent-team" / "ai_workspace" / "notes").mkdir(parents=True)
+        form, detail = cat_doctor.detect_form(host)
+        self.assertEqual(form, "unknown")
+        self.assertIn("no nested .git", detail)
+
+    def test_detect_gitlink_without_directory_is_absent(self):
+        import cat_doctor
+        host = self.dir
+        self._git(host, "init", "-q")
+        self._git(host, "commit", "-q", "--allow-empty", "-m", "host")
+        self._git(host, "update-index", "--add", "--cacheinfo",
+                  "160000," + "1" * 40 + ",cursor-agent-team")
+        self.assertEqual(cat_doctor.detect_form(host)[0], "absent")
+
+    def test_doctor_reports_irregular_layouts_as_critical(self):
+        """One critical item under a plain name, naming the concrete mismatch,
+        whichever way the layout is broken."""
+        import cat_doctor
+        host = self.dir
+        self._git(host, "init", "-q")
+        self._git(host, "commit", "-q", "--allow-empty", "-m", "host")
+
+        def run():
+            return cat_doctor.doctor(host)
+
+        # nested .git directory, no gitlink
+        (host / "cursor-agent-team" / ".git").mkdir(parents=True)
+        res = run()
+        self.assertFalse(res["ok"])
+        self.assertTrue(res["criticals"][0].startswith(
+            "form=unknown (nested .git directory but no gitlink"), res["criticals"])
+        self.assertNotIn("orphans", res)
+        self.assertIn("layout", res)
+
+        # .gitmodules entry, no gitlink, no nested .git
+        (host / "cursor-agent-team" / ".git").rmdir()
+        self._gitmodules_entry()
+        res = run()
+        self.assertTrue(res["criticals"][0].startswith("form=unknown (.gitmodules entry"),
+                        res["criticals"])
+        self.assertTrue(any("no gitlink" in i for i in res["layout"]["issues"]),
+                        res["layout"])
+
+        # gitlink registered, directory missing
+        (host / "cursor-agent-team").rmdir()
+        self._git(host, "update-index", "--add", "--cacheinfo",
+                  "160000," + "1" * 40 + ",cursor-agent-team")
+        res = run()
+        self.assertEqual(res["form"], "absent")
+        self.assertFalse(res["ok"])
+
+        # gitlink registered, directory present but not checked out
+        (host / "cursor-agent-team").mkdir()
+        res = run()
+        self.assertTrue(res["criticals"][0].startswith("form=unknown (gitlink registered"),
+                        res["criticals"])
+
+    def test_doctor_two_shapes_pass(self):
+        """Plain directory and a registered submodule are the two shapes:
+        neither produces a critical item."""
+        import cat_doctor
+        host = self.dir / "host"
+        host.mkdir()
+        self._git(host, "init", "-q")
+        cat = host / "cursor-agent-team"
+        (cat / "ai_workspace").mkdir(parents=True)
+        (cat / "ai_workspace" / "discussion_topics.md").write_text(
+            "# topics\n", encoding="utf-8")
+        (cat / ".gitignore").write_text("# CAT STATE LAYER\n", encoding="utf-8")
+        (cat / "VERSION").write_text("0.0.0\n", encoding="utf-8")
+        self._git(host, "add", ".")
+        self._git(host, "commit", "-q", "-m", "plain")
+        self.assertEqual(cat_doctor.detect_form(host)[0], "plain-dir")
+        self.assertEqual(cat_doctor.check_layout(host)["issues"], [])
+        self.assertTrue(cat_doctor.doctor(host)["ok"])
+
+        # the same path as a real, registered submodule
+        upstream = self.dir / "upstream"
+        upstream.mkdir()
+        (upstream / "VERSION").write_text("0.0.0\n", encoding="utf-8")
+        self._git(upstream, "init", "-q")
+        self._git(upstream, "add", ".")
+        self._git(upstream, "commit", "-q", "-m", "upstream")
+        self._git(host, "rm", "-rq", "--cached", "cursor-agent-team")
+        for p in sorted(cat.rglob("*"), reverse=True):
+            p.unlink() if p.is_file() else p.rmdir()
+        cat.rmdir()
+        self._git(host, "-c", "protocol.file.allow=always", "submodule", "add",
+                  "-q", str(upstream), "cursor-agent-team")
+        self._git(host, "commit", "-q", "-m", "submodule")
+        self.assertEqual(cat_doctor.detect_form(host)[0], "submodule")
+        self.assertEqual(cat_doctor.check_layout(host)["issues"], [])
+        self.assertTrue(cat_doctor.doctor(host)["ok"])
 
     def test_check_version_accepts_a_retroactive_second_tag(self):
         """v2.5.0: one commit may carry two tags — v1.0.0 is also v0.22.0,
@@ -348,7 +470,7 @@ class TestCatDoctor(TmpBase):
         self.assertIsNotNone(r["warning"])
         self.assertIn("9.9.9", r["warning"])
 
-    def test_orphan_no_false_positive_on_foreign_submodule(self):
+    def test_layout_no_false_positive_on_foreign_submodule(self):
         import cat_doctor
         (self.dir / ".git").mkdir()
         (self.dir / "cursor-agent-team").mkdir()
@@ -357,7 +479,7 @@ class TestCatDoctor(TmpBase):
             '[submodule "release"]\n\tpath = release\n'
             '\turl = https://github.com/thiswind/cursor-agent-team.git\n',
             encoding="utf-8")
-        result = cat_doctor.check_orphans(self.dir)
+        result = cat_doctor.check_layout(self.dir)
         self.assertEqual(result["issues"], [])
 
     def test_validate_cli_has_strict_flag(self):

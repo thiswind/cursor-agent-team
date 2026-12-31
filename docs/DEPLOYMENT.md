@@ -5,13 +5,12 @@
 > that keep it honest. Companion to `AGENTS-GUIDE.md` (personas & session
 > patterns) — this file is about **where CAT lives and how it tracks**.
 
-## 1. The three deployment shapes
+## 1. The two deployment shapes
 
 | Shape | What it looks like | Watch out for |
 |---|---|---|
 | **Plain directory** (workshop shape) | `cursor-agent-team/` is a normal tracked dir of the host repo | Simplest and most robust; state files commit directly to the host repo |
 | **Git submodule** | `cursor-agent-team` is a gitlink (mode 160000) pinned to an upstream tag | State lives in the host's tree but the submodule's own repo never receives host state — commit host-side (the v0.24.0 whitelist makes plain `git add` work) |
-| **Orphan pseudo-submodule** (v0.13 legacy) | A `cursor-agent-team/` dir whose gitlink was never registered in the parent index | Looks installed, tracked by nobody; one cleanup pass can erase it. Detected by `cat_doctor.py`; remedy: re-install clean, migrate state via topic-tree backup, retire the old dir |
 
 Detect yours: `python3 cursor-agent-team/_scripts/cat_doctor.py` (first
 line of output is the form).
@@ -73,10 +72,12 @@ python3 cursor-agent-team/_scripts/cat_doctor.py --fleet /path/hostA /path/hostB
 
 Five checks: **form** (which shape), **version** (VERSION file vs git
 tag, dirty tree), **ignore** (is the state layer actually tracked; which
-policy), **orphans** (gitlink mismatches, v0.13 relics), **install layer**
+policy), **layout** (nested .git, gitlink and `.gitmodules` entry agree), **install layer**
 (v2.5.1: every `<host>/.<platform>/.cursor-agent-team-installed` record
 against the product tree — is the installed layer stale?). Exit 1 on
-critical items — treat those as blockers.
+critical items — treat those as blockers. The doctor recognises two shapes;
+a directory that is neither is reported as `form=unknown` with the concrete
+mismatch stated, and is critical.
 
 ## 5. Field-proven host practices
 
@@ -140,5 +141,4 @@ Rules of thumb:
 ## 8. Uninstall
 
 `uninstall.py` removes installed command/rule files and the install
-record; `ai_workspace/` is never touched. Orphaned dirs (v0.13 class)
-should be retired via the host's deletion protocol after state migration.
+record; `ai_workspace/` is never touched.

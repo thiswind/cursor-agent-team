@@ -3,12 +3,14 @@
 
 One command, five checks (AGENTS-GUIDE sec.5.2 table, machine-run):
 
-  form      : which deployment shape is this host (plain dir / submodule /
-              orphan pseudo-submodule)
+  form      : which of the two deployment shapes is this host (plain dir /
+              submodule); unknown when the directory is neither, with the
+              concrete mismatch stated (critical)
   version   : installed VERSION vs git tag/HEAD info + staleness hint
   ignore    : is the state layer tracked by git? (policy check against the
               v0.24.0 whitelist default: state TRACKED, notes excluded)
-  orphans   : nested .git leftovers / gitlink mismatch (FR-0021 class)
+  layout    : do the nested .git, the host index gitlink and the .gitmodules
+              entry agree with each other
   install   : is the installed layer (skills/rules/commands) the one the
               product tree ships now? (v2.5.1, issue #12; needs an install
               record — n/a on hosts without one)
@@ -74,7 +76,11 @@ def run_git(cwd, *args):
 
 
 def detect_form(host_root: Path, cat_dir_name="cursor-agent-team"):
-    """Return (form, detail) for the CAT installation shape."""
+    """Return (form, detail) for the CAT installation shape.
+
+    form is one of the two shapes CAT ships in — plain-dir or submodule —
+    or unknown when the directory is neither; the detail then names the
+    concrete mismatch, and doctor() reports it as a critical item."""
     cat = host_root / cat_dir_name
     if not cat.is_dir():
         return ("absent", f"no {cat_dir_name}/ directory")
@@ -95,28 +101,26 @@ def detect_form(host_root: Path, cat_dir_name="cursor-agent-team"):
                     has_gitmodules_entry = True
     host_git = host_root / ".git"
 
-    if nested_git.is_dir():
-        if host_git.is_dir() or host_git.is_file():
-            link = run_git(host_root, "ls-files", "-s", "--", cat_dir_name)
-            if link and "160000" in link:
-                return ("submodule", "gitlink 160000 present (submodule registered)")
-        if has_gitmodules_entry:
-            return ("orphan-pseudo-submodule",
-                    ".gitmodules entry + nested .git dir but no gitlink — orphan "
-                    "(FR-0021 class; host git ignores its contents)")
-        return ("nested-independent-repo",
-                "nested full .git without gitlink — treated as plain untracked dir by host git")
-
-    # no nested .git at all
-    if host_git.is_dir() or host_git.is_file():
+    def has_gitlink():
+        if not (host_git.is_dir() or host_git.is_file()):
+            return False
         link = run_git(host_root, "ls-files", "-s", "--", cat_dir_name)
-        if link and "160000" in link:
-            return ("submodule", "gitlink 160000 present but nested .git missing — "
-                    "broken submodule (run git submodule update)")
+        return bool(link) and "160000" in link
+
+    if nested_git.is_dir():
+        if has_gitlink():
+            return ("submodule", "gitlink 160000 present (submodule registered)")
+        return ("unknown",
+                "nested .git directory but no gitlink in the host index — "
+                "neither a plain directory nor a submodule")
+    if has_gitlink():
+        return ("unknown",
+                "gitlink registered but no nested .git — submodule not "
+                "checked out (run git submodule update)")
     if has_gitmodules_entry:
-        return ("orphan-pseudo-submodule",
-                ".gitmodules entry exists but neither gitlink nor nested .git — "
-                "orphan dir (FR-0021 class)")
+        return ("unknown",
+                ".gitmodules entry but neither gitlink nor nested .git — "
+                "neither a plain directory nor a submodule")
     return ("plain-dir", "no nested .git — plain tracked directory (workshop shape)")
 
 
@@ -174,7 +178,10 @@ def check_ignore(host_root: Path, cat_dir_name="cursor-agent-team"):
             "detail": f"{n} state files tracked; .gitignore policy={policy}"}
 
 
-def check_orphans(host_root: Path, cat_dir_name="cursor-agent-team"):
+def check_layout(host_root: Path, cat_dir_name="cursor-agent-team"):
+    """Layout check: do the places a submodule is recorded in agree with each
+    other — the nested .git, the gitlink in the host index, the .gitmodules
+    entry. Any disagreement means the layout is neither of the two shapes."""
     issues = []
     host_git = host_root / ".git"
     if not (host_git.is_dir() or host_git.is_file()):
@@ -190,11 +197,14 @@ def check_orphans(host_root: Path, cat_dir_name="cursor-agent-team"):
             if s.startswith("path") and "=" in s:
                 if s.split("=", 1)[1].strip() == cat_dir_name:
                     gitmodules_cat = True
+    nested_git_is_dir = (host_root / cat_dir_name / ".git").is_dir()
     if gitmodules_cat and not cat_links:
-        if not (host_root / cat_dir_name / ".git").exists():
-            issues.append(".gitmodules mentions CAT but no gitlink and no nested .git — orphan")
-    if (host_root / cat_dir_name / ".git").is_dir() and cat_links:
-        issues.append("both nested .git dir and gitlink present — ambiguous shape")
+        issues.append(".gitmodules has an entry for CAT but the host index "
+                      "has no gitlink")
+    if nested_git_is_dir and cat_links:
+        issues.append("both a nested .git directory and a gitlink present")
+    if cat_links and not (host_root / cat_dir_name / ".git").exists():
+        issues.append("gitlink registered but no nested .git")
     return {"issues": issues,
             "detail": f"gitlinks={len(cat_links)}; issues={len(issues)}"}
 
@@ -379,26 +389,28 @@ def doctor(host_root: Path, json_out=False):
     form, form_detail = detect_form(host_root)
     ver = check_version(cat_root)
     ign = check_ignore(host_root)
-    orph = check_orphans(host_root)
+    lay = check_layout(host_root)
     inst = check_install(host_root, cat_root)
 
     criticals = []
-    if form in ("orphan-pseudo-submodule", "absent"):
-        criticals.append(f"form={form}")
+    if form not in ("plain-dir", "submodule"):
+        criticals.append(f"form={form} ({form_detail})")
     if ign["status"] == "critical":
         # v2.6.0 (FR-WB-002): the label used to hard-code "(legacy ignore-all)"
         # even when the detected policy was whitelist-v0.24 and the state was
         # simply untracked (e.g. the host ignores cursor-agent-team/ wholesale).
         # Report the actual policy instead of a misleading fixed string.
         criticals.append(f"state layer not tracked (policy {ign.get('policy')})")
-    if orph["issues"]:
-        criticals.append("orphan/ambiguous shape detected")
+    # when the form is unknown, its own critical line already carries the
+    # mismatch; the layout check then only lists it in its issues
+    if lay["issues"] and form != "unknown":
+        criticals.append("irregular layout: " + "; ".join(lay["issues"]))
     if inst["status"] == "critical":
         criticals.append("install layer stale (run the installer again)")
 
     result = {
         "host": str(host_root), "form": form, "form_detail": form_detail,
-        "version": ver, "ignore": ign, "orphans": orph, "install": inst,
+        "version": ver, "ignore": ign, "layout": lay, "install": inst,
         "criticals": criticals, "ok": not criticals,
     }
 
@@ -410,7 +422,9 @@ def doctor(host_root: Path, json_out=False):
         print(f"  form    : {form} — {form_detail}")
         print(f"  version : {ver['detail']}" + (f"  [WARN {ver['warning']}]" if ver['warning'] else ""))
         print(f"  ignore  : {ign['detail']}  [{ign['status']}]")
-        print(f"  orphans : {orph['detail']}")
+        print(f"  layout  : {lay['detail']}")
+        for issue in lay["issues"]:
+            print(f"            issue: {issue}")
         if not inst["applicable"]:
             print(f"  install : {inst['detail']}  [n/a]")
         else:

@@ -5,6 +5,13 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [Unreleased]
+
+### Removed — 部署形态只保留两种：普通目录与 git submodule
+
+- `cat_doctor.py` 不再识别 orphan pseudo-submodule（v0.13 遗留形态）这一类，产品只有两种部署形态：普通目录（plain-dir）与 git submodule。第五项体检由 orphans 改名 layout，三份 `cat_doctor.py` 同步；`AGENTS-GUIDE.md`、`docs/DEPLOYMENT.md`、两版 README 与 doctor 命令文本一并改为两种形态。
+- **致宿主智能体**：本次改动合入后，`cat_doctor.py` 的形态一栏只会给出 `plain-dir`、`submodule`，或者 `form=unknown`。目录里有嵌套 `.git` 却没有 gitlink、`.gitmodules` 有条目却没有 gitlink、已登记 gitlink 却没有检出，这几种布局不再有专门的类名，一律记 `form=unknown`，括号里写明具体是哪里对不上，并算作 critical。`--json` 输出里的 `orphans` 键改名为 `layout`，文本输出里的 `orphans` 行改名为 `layout` 行；读这两个名字的脚本要跟着改。
+
 ## [2.6.0] - 2026-12-31
 
 > **致宿主智能体**：本版新增了 **Claude Code 安装层文件**，并带来第四个宿主 **WorkBuddy**。六个 Claude Code 面具命令现在带 description 头，命令列表里能看到名字和一句说明；常驻路由规则不再把自己说成某一个宿主的路由。**规则和习惯一条没变**：随安装器进来的规则、命令和 skill，改的只有路径指针和措辞，怎么判断、怎么做事照旧。你的 `ai_workspace/` 没有被动过。升级之后你的仓库会多出一条机队升级写的提交，那不是你写的，不用处理。**本版的受支持宿主只有 Trae CN 和 Claude Code**：Cursor 与 WorkBuddy 的适配代码留在树里，属于实验性、暂不支持，机队升级不会给任何项目装这两层。用到哪个宿主，就重跑哪个宿主的安装器；WorkBuddy 会话另请留意本版写入的 memory 政策（认知产物不写 `.workbuddy/memory/`）。
