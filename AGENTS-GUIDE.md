@@ -56,7 +56,7 @@ Six masks, each = one generated command file + one persistent rules file. Masks 
 
 ## 2. Scripts Reference
 
-All scripts live under `cursor-agent-team/_scripts/` (stdlib-only unless noted; run with the host's Python ≥3.10). The Invoke column is written from inside that directory (`cd cursor-agent-team/_scripts`); from the host root, put `python3 cursor-agent-team/_scripts/` in front of the script name, as §4 and §5.2 do.
+All scripts live under `cursor-agent-team/_scripts/` (stdlib-only unless noted; run with the host's Python ≥3.10). The Invoke column is written from inside `cursor-agent-team/_scripts/`, except the two `build_*.py` rows, which are written from inside `cursor-agent-team/`. From the host root, put `python3 cursor-agent-team/` in front, as §4 and §5.2 do.
 
 ### Generation & verification spine
 
@@ -71,12 +71,12 @@ All scripts live under `cursor-agent-team/_scripts/` (stdlib-only unless noted; 
 
 | Script | Purpose | Invoke | Side effects |
 |--------|---------|--------|--------------|
-| `validate_topic_tree.py` | R1–R4 rules + one-step update + auto-archive | `validate --old A --new B`; `update --stdin` (+`--dry-run`) | `update` writes topic tree + temp backup; auto-archives retired topics |
+| `validate_topic_tree.py` | R1–R6 rules + one-step update + auto-archive. The new file is the whole new tree: keep every topic ID and every old round (R1, R6), keep exactly one `Last Updated` line (R3), never replace history with an omission marker (R2) | `validate --old A --new B`; `update --stdin` (+`--dry-run`) | `update` writes topic tree + temp backup; auto-archives retired topics |
 | `update_plan_status.py` | PLAN status/INDEX bookkeeping | `update_plan_status.py PLAN-B-001 --status completed` | Writes plan file + INDEX.md |
 | `generate_ai_workspace.py` | Install-time workspace scaffolding | (no flags) / `--force` (dangerous) | Writes `ai_workspace/` — non-destructive by default (READMEs/templates refreshed, user history preserved) |
 | `cleanup_ai_workspace.py` | Safe deletion inside workspace | one selector (`--file f`, `--dir d`, `--pattern x` or `--older-than 7`) + `--dry-run`; the four selectors are mutually exclusive | Deletes (protected list enforced); **logs to `temp/cleanup.log` even in dry-run** |
 | `cleanup_topic_tree_temp.py` | Whitelist cleanup of validation temps | (no flags) / `--dry-run` | Deletes whitelisted temp files only |
-| `cat_write.py` | The single write gateway (notes, topic round, plan status, branch topic file, board message) | `cat_write.py notes --append "msg" f.md` (message first, then the file); `topic-round FILE`; `branch-topic FILE --branch P2`; `board-post` / `board-reply` | flock-serialized, validated, atomic, journaled under `temp/` |
+| `cat_write.py` | The single write gateway (notes, topic round, plan status, branch topic file, board message) | `cat_write.py notes --append "msg" f.md` (message first, then the file); `topic-round FILE`; `branch-topic FILE --branch P2`; `board-post --to main --subject S --body-file F`; `board-reply ID --body-file F` (the sender is the branch the checkout is on) | flock-serialized, validated, atomic, journaled under `temp/` |
 | `cat_parallel.py` (v2.7.0) | Parallel sessions: one worktree per session | `start --name <n>`; `status`; `merge`; `sync`; `board post\|reply\|unread`; `adopt`; `close` | `start` commits the registry and adds a worktree under `.cat/worktrees/`; `merge` fast-forwards the base only after validation; `close` removes a worktree only when nothing of yours is left in it |
 
 ### Boot & persona
@@ -112,9 +112,9 @@ The workspace is CAT's core architectural bet: agent cognition externalized to d
 
 - **notes vs plans split**: notes = technical facts that happened; plans = schemes not yet executed. Same event can produce both, in different voices.
 - **Topic tree edits**: through the gateway, `cat_write.py topic-round FILE` (it runs the validator under its lock). When the validator is called by hand, `--old` for preservation checks should come from `git show HEAD:<path>`, never /dev/null.
-- **Agent memory is committed (v2.7.0)**: `ai_workspace/` is a form of agent memory. The conversation log is long, unstructured and low in value; notes and drafts are the distilled part. A session is expected to save what matters to disk here instead of keeping it in the conversation, and the repository carries it to the next session. So notes, the whole `scratchpad/` (ledgers and drafts), `plans/`, the session records, `branches/**` and `board/` are tracked by default; only runtime artefacts stay out (`temp/`, `scratchpad/temp/`, `*.bak`, `*.log`, caches) and the user's scatter cards. The rules are in the nested `.gitignore`, with a commented line for each zone a host may want untracked.
-- **Tracked is not committed**: nothing under `ai_workspace/` is added to a commit by CAT on its own. A session commits its memory with its work; `commit_workspace.py` takes explicit file paths (a directory is refused, nothing staged) and asserts per path that the file is tracked. On a host that predates v2.7.0 the notes and drafts already on disk become addable after the upgrade — `cat_doctor.py` and every installer count them, and the host agent decides which to commit.
-- **The nested `.gitignore` is the authority**: a host's ROOT `.gitignore` cannot un-ignore what the nested file excludes, and it cannot override it; to change a zone, edit the nested file (the commented lines show how).
+- **Agent memory is committed (v2.7.0)**: `ai_workspace/` is a form of agent memory. The conversation log is long, unstructured and low in value; notes and drafts are the distilled part. A session is expected to save what matters to disk here instead of keeping it in the conversation, and the repository carries it to the next session. So notes, the whole `scratchpad/` (ledgers and drafts), `plans/`, the session records, `branches/**` and `board/` are tracked by default; only runtime artefacts stay out (`temp/`, `scratchpad/temp/`, `*.bak`, `*.log`, caches) and the user's scatter cards. The rules are in `cursor-agent-team/.gitignore` (the product's own file, nested in the host repository), with a commented line for each zone a host may want untracked.
+- **Tracked is not committed**: nothing under `ai_workspace/` is added to a commit by CAT on its own (CAT itself commits from three places only, each at the session's request: closing step 6 with `--commit-msg`, and `cat_parallel.py start` and `close`). A session commits its memory with its work; `commit_workspace.py` takes explicit file paths (a directory is refused, nothing staged) and asserts per path that the file is tracked. On a host that predates v2.7.0 the notes and drafts already on disk become addable after the upgrade — `cat_doctor.py` and every installer count them, and the host agent decides which to commit.
+- **The nested `.gitignore` is the authority**: a host's ROOT `.gitignore` cannot un-ignore what the nested file excludes, and it cannot override it; to change a zone, edit `cursor-agent-team/.gitignore` (the commented lines show how).
 
 ### Known pitfalls (machine-verified)
 
@@ -162,7 +162,7 @@ topic-tree rounds, plan checkbox flips, INDEX rebuilds — all via
 Write/Edit state files directly. The handoff snapshot is the one exception,
 named in its own text: the protocol writes a skeleton and the session fills
 it in with its own tools before the commit step; the gateway appends, it
-does not edit a note in place.
+does not edit a note in place. With `--commit-msg` the closing commits the skeleton as written: fill it in and commit it again, or leave `--snapshot-title` out and write the snapshot yourself. A rerun is recognised by its `--note` text and its gate line, so a second closing in one session needs a different `--note`.
 
 **Parallel sessions** fall in two kinds. Sessions that share the main
 checkout: `git log` before acting; append-only edits on shared files (topic
@@ -195,7 +195,7 @@ python3 cursor-agent-team/_scripts/cat_smoke.py     # do the core paths still wo
 
 `cat_smoke.py` runs a fixed set of tasks (the write gateway, the closing
 protocol, the return verifier) on a throwaway workspace it builds itself and
-prints its own count; run it from the product tree, after an upgrade or
+prints its own count; run the product tree's copy (`python3 cursor-agent-team/_scripts/cat_smoke.py`, from any directory; the copy under a skill's `scripts/` is not for running), after an upgrade or
 whenever a core path looks broken. The doctor runs first.
 
 Runs all five checks (form / version / ignore policy / layout / install
@@ -247,7 +247,7 @@ format (every ID carries the prefix — `P2`, `P2.1`; written through
 `cat_write.py branch-topic`), its notes and scratchpad, and a short
 `summary.md` for the sessions that come after. The shared message board is
 `ai_workspace/board/`: one file per message, a reply is a file that refs
-another (`cat_parallel.py board post` / `board reply`). Everything is
+another (`cat_parallel.py board post --to main --subject S --body-file F` / `board reply ID --body-file F`). Everything is
 tracked and moves by merge.
 
 **Who writes what.** A branch writes its own directory and the board. The
@@ -324,7 +324,7 @@ A memory is a Markdown file named `<YYYYMMDD-HHMMSS>-<short-title>.md` with the 
 ### When to write
 
 - **On the spot** — an owner's ruling, correction or confirmation is written as soon as it is given, as a `ruling`, with the date of the conversation in `sources`.
-- **At closing** — step 4 of the closing protocol (§4) asks whether anything this round is worth remembering. Rulings first, then decisions, lessons, facts. If something is, write it and pass `--memory <id>`; if nothing is, pass `--memory-skipped "REASON"` and the skip is written into the closing note. The gate is decided before any step writes anything: with neither flag the protocol does not start, and a rerun writes no line twice. Inside a parallel branch worktree (v2.7.0) the closing note, the gate line and the snapshot are written under `branches/<Pn>/notes/`, because `notes/` at the shared path is the main line's. Nothing is extracted from a conversation automatically.
+- **At closing** — step 4 of the closing protocol (§4) asks whether anything this round is worth remembering. Rulings first, then decisions, lessons, facts. If something is, write it and pass `--memory <id>`; if nothing is, pass `--memory-skipped "REASON"` and the skip is written into the closing note. The gate is decided before any step writes anything: with neither flag the protocol does not start, and a rerun writes no line twice (a rerun is known by its `--note` text and its gate line: a second closing in one session takes a different `--note`). Inside a parallel branch worktree (v2.7.0) the closing note, the gate line and the snapshot are written under `branches/<Pn>/notes/`, because `notes/` at the shared path is the main line's. Nothing is extracted from a conversation automatically.
 - **From a draft or a note** — the scratchpad is working memory: searchable, not loaded. A draft or a note becomes a memory only by an explicit `promote` or `new`. Long notes stay notes and the topic tree stays a timeline: a note or a topic-tree round may cite a memory id.
 
 ### Commands

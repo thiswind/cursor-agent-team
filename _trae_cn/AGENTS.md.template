@@ -17,7 +17,7 @@ the mask (see the CAT Routing section below and `.trae/rules/cat-router.md`).
 - **Spec Translator**: converts PLAN files into spec-kit documents
 
 ## Workflow
-1. **Plan**: discuss to explore and write the plan into `ai_workspace/plans/`
+1. **Plan**: discuss to explore and write the plan into `cursor-agent-team/ai_workspace/plans/`
 2. **Execute**: crew or workflow against the plan
 3. **Expand**: prompt engineer when a new role is needed
 

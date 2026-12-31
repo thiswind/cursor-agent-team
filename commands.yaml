@@ -108,9 +108,9 @@ commands:
           1. Read `cursor-agent-team/ai_workspace/discussion_topics.md`
           2. Identify whether this is a new topic or a continuation
           3. If ambiguous, ask the user to choose between 2-3 possible topics
-          4. Update the topic tree only through:
+          4. Update the topic tree only through the write gateway (the validator runs inside it):
              ```bash
-             python3 cursor-agent-team/_scripts/validate_topic_tree.py update --stdin
+             python3 cursor-agent-team/_scripts/cat_write.py topic-round <file holding the whole new tree>
              ```
           5. Minimal action rule: only read project files when the user mentions them or they are needed to answer. "Where are we?" → topic tree only.
       - n: 2
@@ -276,9 +276,9 @@ commands:
             ```
           - Use `--status paused` or `--status in_progress` instead when execution is blocked or partial.
           - If the target plan cannot be inferred, do not guess; report: `Plan status not updated: target plan could not be inferred.`
-          - If this execution changes the topic state, update `discussion_topics.md` through:
+          - If this execution changes the topic state, update `discussion_topics.md` through the write gateway (the validator runs inside it):
             ```bash
-            python3 cursor-agent-team/_scripts/validate_topic_tree.py update --stdin
+            python3 cursor-agent-team/_scripts/cat_write.py topic-round <file holding the whole new tree>
             ```
           - Record format when topic update is needed: `[Time] - /crew - [PlanID] - Execution completed (success/failed/partial)`
 
@@ -569,9 +569,9 @@ commands:
         body: |
           1. Save the three generated spec-kit documents under `cursor-agent-team/ai_workspace/`
           2. Avoid file conflicts with version suffixes like `-v2` when needed
-          3. Update `cursor-agent-team/ai_workspace/discussion_topics.md` through:
+          3. Update `cursor-agent-team/ai_workspace/discussion_topics.md` through the write gateway (the validator runs inside it):
              ```bash
-             python3 cursor-agent-team/_scripts/validate_topic_tree.py update --stdin
+             python3 cursor-agent-team/_scripts/cat_write.py topic-round <file holding the whole new tree>
              ```
       - n: 4
         title: Output
@@ -1086,7 +1086,7 @@ operation_skills:
       - "install layer stale means the skills/rules/commands under .<host>/ were copied from an older product tree: run that host's installer again, then doctor again"
       - "After an upgrade, before the first real task: doctor, then cat_smoke.py. A red smoke check means the core paths are broken on this version — report it with the failing line; do not work around the gateway by hand"
       - "The smoke set builds its own sandbox and never touches the real ai_workspace/. If it reports that it did, that is the finding"
-      - "Run cat_smoke.py from the product tree, as the table above says. The copy installed under the skill's scripts/ exits 2 from there: it finds the real workspace by its own location, and beside the skills there is none"
+      - "Run the product tree's cat_smoke.py (`python3 cursor-agent-team/_scripts/cat_smoke.py`) from any directory, as the table above says. The copy installed under the skill's scripts/ exits 2 from there: it finds the real workspace by its own location, and beside the skills there is none"
     references:
       - "AGENTS-GUIDE.md sec.5 (deployment topologies)"
       - "docs/DEPLOYMENT.md (v0.24.0; moved from the repository root to docs/ in CAT v2.5.11)"

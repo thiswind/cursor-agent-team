@@ -126,6 +126,7 @@ scratchpad/README.md
 branches/README.md
 branches/INDEX.md
 board/README.md
+memory/**            (the whole directory)
 ```
 
 ---
@@ -141,7 +142,6 @@ ai_workspace/
 ├── inspiration_capital/          # Scatter cards for creativity
 │   ├── cards/                    # Card storage (no categories!)
 │   ├── scripts/                  # Python tools
-│   └── tests/                    # Test cases
 ├── crew/sessions/                # /crew sessions
 ├── prompt_engineer/sessions/     # /prompt_engineer sessions
 ├── spec_translator/sessions/     # /spec_translator sessions
