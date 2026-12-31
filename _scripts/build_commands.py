@@ -619,7 +619,7 @@ def render_master_skill(commands, master) -> str:
         "on. Write an owner's ruling on the spot; at closing, answer the "
         "protocol's memory gate (`--memory ID...` or `--memory-skipped "
         "REASON`). The six principles, when to remember and the commands: "
-        "`AGENTS-GUIDE.md` §6 and the `cursor-agent-team-memory` skill.")
+        "`AGENTS-GUIDE.md` §7 and the `cursor-agent-team-memory` skill.")
     out.append("---\n" + history_footer({"history": master["history"]}))
     return "\n\n".join(out) + "\n"
 

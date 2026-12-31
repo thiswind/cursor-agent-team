@@ -8,7 +8,7 @@
 >
 > **Official support note**: reading persona files directly and following their behavioral mode — without slash-command injection — is an officially supported usage path (since v0.20.0).
 >
-> **Skills note** (v0.32.0 / v0.33.0): if your host surfaces skills (`.claude/skills/`, `.trae/skills/`, `.workbuddy/skills/`, or equivalent), CAT ships as `SKILL.md` packages — the `cursor-agent-team` master router, six masks, and **six habits** (`need` `read` `search` `think` `write` `verify`). The habits are **loaded by default**: nobody has to say "use multipass" or "use needfinding". Evaluate each gate yourself; **SKIP is the normal verdict** — each skill's first paragraph carries its threshold. The Trae CN layer (`install.py`, whose default is Trae CN and dispatches to `install_trae_cn.py`) carries five more, the operation skills (`writes` `closing` `doctor` `dispatch` `parallel`); the Claude Code installer ships the router, the masks, the habits, `parallel` (v2.7.0) and `memory` (3.0.0) without the other three; the WorkBuddy installer (v2.6.0) ships all 19 as skills under `.workbuddy/skills/` — it has no rules or command files, so a mask is the skill of the same name.
+> **Skills note** (v0.32.0 / v0.33.0): if your host surfaces skills (`.claude/skills/`, `.trae/skills/`, `.workbuddy/skills/`, or equivalent), CAT ships as `SKILL.md` packages — the `cursor-agent-team` master router, six masks, and **six habits** (`need` `read` `search` `think` `write` `verify`). The habits are **loaded by default**: nobody has to say "use multipass" or "use needfinding". Evaluate each gate yourself; **SKIP is the normal verdict** — each skill's first paragraph carries its threshold. The Trae CN layer (`install.py`, whose default is Trae CN and dispatches to `install_trae_cn.py`) carries six more, the operation skills (`writes` `closing` `doctor` `dispatch` `parallel` `memory`), 19 in all; the Claude Code installer ships the router, the masks, the habits and two operation skills, `parallel` (v2.7.0) and `memory` (3.0.0), 15 in all; the WorkBuddy installer (v2.6.0) ships all 19 as skills under `.workbuddy/skills/` — it has no rules or command files, so a mask is the skill of the same name.
 
 ## 0. The six habits (loaded by default — what fires when)
 
@@ -152,7 +152,7 @@ python3 _scripts/closing_protocol.py \
 ```
 
 The seven steps behind it: topic tree append (via validator) → verify → deep
-notes if new stack/pitfall → the memory gate (§6) → handoff snapshot (a dated note; the project-root
+notes if new stack/pitfall → the memory gate (§7) → handoff snapshot (a dated note; the project-root
 HANDOFF.md file itself is legacy since the 2026-08-31 all-hosts migration —
 state SSOT is the topic tree + notes/) → commit (the sync point).
 
@@ -290,7 +290,7 @@ sessions each own a worktree. The two coexist.
 - `docs/DEPLOYMENT.md` — where CAT lives and how it tracks (§6 there: what `cat_parallel.py start` does to a repository)
 - `CODE_WIKI.md`-equivalent architecture docs live in the workshop repo, not the product repo
 
-## 6. Agent memory (3.0.0)
+## 7. Agent memory (3.0.0)
 
 What a later session cannot get from the code, the docs or the git log lives in `ai_workspace/memory/` — one memory per file, four classes, a generated index. The topic tree, the plans, the notes and the scratchpad stay as they are; nothing in them moved.
 

@@ -686,7 +686,7 @@ PRINCIPLES = (
 
 def test_six_principles_in_guide_skill_and_readme():
     sources = {
-        "guide": (ROOT / "AGENTS-GUIDE.md").read_text(encoding="utf-8").split("## 6. Agent memory (3.0.0)")[1],
+        "guide": (ROOT / "AGENTS-GUIDE.md").read_text(encoding="utf-8").split("## 7. Agent memory (3.0.0)")[1],
         "skill": (ROOT / "_skills" / "cursor-agent-team-memory" / "SKILL.md").read_text(encoding="utf-8"),
         "readme": (ROOT / "ai_workspace" / "memory" / "README.md").read_text(encoding="utf-8"),
     }
@@ -1182,3 +1182,23 @@ def test_drill_inside_cat_parallel_worktrees(PARALLEL_HOST):
     facts = [l for l in index_text(host).splitlines() if "Deploy way" in l or "Superseded twice" in l]
     assert facts == [l for l in facts if "M-20260103-000001" in l] and len(facts) == 1
     assert "M-20260103-000001" in index_text(wb) and "M-20260103-000002" not in index_text(wb)
+
+
+def test_guide_section_numbers_are_unique_and_references_resolve():
+    """The memory section shipped as a second '## 6.' beside the parallel one,
+    so every 'AGENTS-GUIDE.md §6' pointer was ambiguous. Each number is used
+    once, the memory section is §7, and every §N the sources point at exists."""
+    import re
+
+    guide = (ROOT / "AGENTS-GUIDE.md").read_text(encoding="utf-8")
+    numbers = re.findall(r"^## (\d+)\.", guide, flags=re.M)
+    assert len(numbers) == len(set(numbers)), numbers
+    assert "## 6. Parallel Sessions" in guide and "## 7. Agent memory" in guide
+    pointers = set()
+    for path in [ROOT / "commands.yaml", ROOT / "README.md", ROOT / "README.zh-CN.md",
+                 ROOT / "docs" / "DEPLOYMENT.md", ROOT / "SUBAGENT-DISPATCH.md",
+                 *(ROOT / "_skills").glob("*/SKILL.md")]:
+        pointers |= set(re.findall(r"AGENTS-GUIDE\.md[^`\n]{0,12}?§(\d+)", path.read_text(encoding="utf-8")))
+    assert pointers <= set(numbers), pointers - set(numbers)
+    memory_skill = (ROOT / "commands.yaml").read_text(encoding="utf-8")
+    assert "AGENTS-GUIDE.md §7 (agent memory" in memory_skill
