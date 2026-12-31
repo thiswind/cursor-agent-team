@@ -1,7 +1,10 @@
 # Scratchpad
 
-Working archives under `cursor-agent-team/ai_workspace/scratchpad/`. Gitignored
-by the v0.24 whitelist policy — these are process records, not shared state.
+Working archives under `cursor-agent-team/ai_workspace/scratchpad/`. Since
+v2.7.0 the scratchpad is agent memory and is tracked by git — ledgers,
+drafts and session notes travel with the repository. Only `scratchpad/temp/`
+(response temp files) is left out. In a parallel-session worktree these
+directories are links into `branches/<Pn>/scratchpad/`.
 
 ## Six-habit archives (machine-checked)
 

@@ -139,6 +139,7 @@ def step_snapshot(args):
         "## Next session should\n\n- \n"
     )
     path.write_text(body, encoding="utf-8")
+    args.snapshot_path = path
     return True, f"wrote {path.relative_to(PRODUCT.parent)}"
 
 
@@ -157,8 +158,12 @@ def step_commit(args):
     if args.note:
         written.append((WORKSPACE / "notes" / (args.note_file or "closing-log.md"))
                        .relative_to(PRODUCT.parent))
+    # v2.7.0: notes are agent memory and tracked, so the handoff snapshot
+    # written in step 4 is committed with the round (it stayed untracked before)
+    if getattr(args, "snapshot_path", None):
+        written.append(args.snapshot_path.relative_to(PRODUCT.parent))
     if not written:
-        return True, "skipped (nothing written this round: no --tree-file, no --note)"
+        return True, "skipped (nothing written this round: no --tree-file, no --note, no --snapshot-title)"
     msg = args.commit_msg or f"chore: CAT session closing {datetime.now().strftime('%Y-%m-%d %H:%M')}"
     r = subprocess.run(
         [PY, str(SCRIPTS / "commit_workspace.py")] + [str(w) for w in written] + ["-m", msg],

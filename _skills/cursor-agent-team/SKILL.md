@@ -52,6 +52,8 @@ This is the owner's side of the delegation posture: the owner decides *which jud
 3. `cursor-agent-team/ai_workspace/notes/` — handoff snapshots (the project-root `HANDOFF.md` is retired: state lives in the topic tree + notes; a legacy HANDOFF.md, if found, is migrated per the `cat-handoff` skill)
 4. `cursor-agent-team/ai_workspace/discussion_topics.md` — timeline
 5. `git log --oneline -10` — trust the disk, not memory
+6. `cursor-agent-team/ai_workspace/branches/INDEX.md` and the unread board messages (`python cursor-agent-team/_scripts/cat_parallel.py board unread`) — which parallel sessions exist and what they said. In the main checkout with no branch open, the registry is absent and the board is empty: that is the ordinary single-session state, read on.
+7. If your working directory is under `.cat/worktrees/`, you are a parallel session: the registry names your branch number, and the `cursor-agent-team-parallel` skill holds the rules.
 
 ## 3. Masks: how the work is organised (habits qualify it)
 
@@ -71,6 +73,8 @@ Masks and habits are orthogonal: a mask says which seat you sit in, the habits s
 2. The topic tree is modified only via `python cursor-agent-team/_scripts/validate_topic_tree.py` — never by hand.
 3. Serious work products are written to files first, then summarized in chat (path pointers, not dumps).
 4. Phase markers (`phase_marker.py`) and response self-verification (`verify_response.py`) are machine-checked contracts.
+
+Parallel sessions (optional, v2.7.0) add one line: a session in a branch worktree writes its own branch directory (`ai_workspace/branches/<Pn>/`) and the board (`ai_workspace/board/`), never the main topic tree — it asks for a main-line change on the board. A session in the main checkout keeps every rule above as it is.
 
 ## 5. Sub-agent control mode (hard for downstream — your optional lever)
 When you (the frontier agent) dispatch sub-agents, you may put a mask on them and **enforce the CAT pipeline**. Stance toward the owner is delegated tactics (you decide how); stance toward downstream is control (you fix form and evidence).
@@ -93,9 +97,11 @@ Humans keep the `/crew`, `/discuss`, ... slash commands — every mask is still 
 ---
 <!-- Generated from commands.yaml by _scripts/build_commands.py — do not edit by hand. Edit commands.yaml and regenerate. -->
 
-**Version**: v1.3.0 (Updated: 2026-12-08)
+**Version**: v1.4.0 (Updated: 2026-12-31)
 
 **Version History**:
+- skill v1.4.0 (CAT v2.7.0, 2026-12-31): Parallel sessions. The cold-start order gains a sixth read — the branch registry and the unread board messages — and the hard rules say who writes what when a session works in a branch worktree: its own branch directory and the board, never the main topic tree. A single session in the main checkout reads the same items and finds no registry and an empty board; nothing else changed.
+- skill v1.4.0 (CAT v2.7.0, 2026-12-31): Parallel sessions. The cold-start order gains a sixth read — the branch registry and the unread board messages — and the hard rules say who writes what when a session works in a branch worktree: its own branch directory and the board, never the main topic tree. A single session in the main checkout reads the same six items and sees an empty registry; nothing else changed.
 - skill v1.3.0 (CAT v2.5.0, 2026-12-08): The regulations on the wall (§1b). Section 1 leaves the gate judgement to the model, including whether to mention a gate at all. That is right for most turns and has one cost: a trained professional still forgets a rule mid-task, and an unmentioned gate cannot be told from an unweighed one. §1b puts the regulations back on the wall, not around the wrists — no slash command, the trigger is the owner's word (走完整关口 / show the gates / doubting the previous turn): six gate lines in writing first, each PASS or SKIP(reason) with a reason that points at this request, then run every PASSed habit. Six SKIPs stay legitimate; what is forbidden is the silent skip, never the skip.
 - v1.2.0 (2026-12-01): Stance inversion (owner's directive): CAT becomes the DEFAULT stance, not an optional toolbox — the six habits are loaded by default, gates evaluated by the model itself, SKIP the normal verdict; delegation posture owner-why/agent-how; masks reframed as organisation orthogonal to habits; habit trigger table added.
 - v1.1.0 (2026-08-30): Autonomy + sub-agent control mode. CAT reframed from a discipline handbook into a power tool: the agent decides when the toolbox is worth reaching for (one-shot asks skip it); dispatching agents gain the mask-injection template to enforce the pipeline on sub-agents (outputs on disk, machine-checked evidence).

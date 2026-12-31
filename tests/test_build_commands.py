@@ -524,7 +524,7 @@ class TestSkillReferencesResolve(unittest.TestCase):
             subprocess.run([sys.executable, str(source / "install_trae_cn.py")], cwd=project, check=True, capture_output=True, text=True)
             # "cursor-agent-team*" (no hyphen) so the master skill itself is included
             installed = sorted((project / ".trae/skills").glob("cursor-agent-team*/SKILL.md"))
-            self.assertEqual(len(installed), 17, "installer did not land the full skill set")
+            self.assertEqual(len(installed), 18, "installer did not land the full skill set")   # 17 + parallel (v2.7.0)
             for sk in installed:
                 self._assert_skill_resolves(sk.parent, f"installed {sk.parent.name}")
             for h in self.HABITS:

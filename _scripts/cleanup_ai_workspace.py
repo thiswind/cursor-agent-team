@@ -60,6 +60,11 @@ PROTECTED_FILES: Set[str] = {
     "plans/INDEX.md",
     "prompt_engineer/README.md",
     "discussion_topics.md",
+    # agent memory (v2.7.0): the scratchpad guide and the branch registry
+    "scratchpad/README.md",
+    "branches/README.md",
+    "branches/INDEX.md",
+    "board/README.md",
 }
 
 # ai_workspace directory path relative to script location

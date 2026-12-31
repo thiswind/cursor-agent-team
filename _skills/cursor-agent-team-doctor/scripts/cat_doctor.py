@@ -1,14 +1,17 @@
 #!/usr/bin/env python3
 """Cat Doctor - Cold-start & deployment health check for CAT (G9).
 
-One command, five checks (AGENTS-GUIDE sec.5.2 table, machine-run):
+One command, five checks (AGENTS-GUIDE sec.5.2 table, machine-run), plus one
+informational line for the parallel mode (v2.7.0):
 
   form      : which of the two deployment shapes is this host (plain dir /
               submodule); unknown when the directory is neither, with the
               concrete mismatch stated (critical)
   version   : installed VERSION vs git tag/HEAD info + staleness hint
   ignore    : is the state layer tracked by git? (policy check against the
-              v0.24.0 whitelist default: state TRACKED, notes excluded)
+              v2.7.0 default: agent memory — notes, scratchpad, plans —
+              TRACKED, runtime artefacts excluded) and how many memory
+              files on disk are not tracked yet
   layout    : do the nested .git, the host index gitlink and the .gitmodules
               entry agree with each other
   install   : is the installed layer (skills/rules/commands) the one the
@@ -167,15 +170,72 @@ def check_ignore(host_root: Path, cat_dir_name="cursor-agent-team"):
     n = len([l for l in (tracked or "").splitlines() if l.strip()])
     nested_ignore = host_root / cat_dir_name / ".gitignore"
     policy = "unknown"
+    memory_ignored = False
     if nested_ignore.is_file():
         gi = nested_ignore.read_text(encoding="utf-8")
-        if "CAT STATE LAYER" in gi:
+        active = [l.strip() for l in gi.splitlines() if l.strip() and not l.lstrip().startswith("#")]
+        memory_ignored = ("ai_workspace/notes/" in active or "ai_workspace/**" in active
+                          or any(l.startswith("ai_workspace/scratchpad/*") for l in active))
+        if "agent memory, tracked" in gi:
+            policy = "memory-v2.7"
+        elif "CAT STATE LAYER" in gi:
             policy = "whitelist-v0.24"
         elif "ai_workspace/**" in gi:
             policy = "legacy-ignore-all"
+        else:
+            policy = "custom"
+    # v2.7.0: notes/ and scratchpad/ are memory and tracked; a nested file
+    # that still excludes them predates that (the installers say the same)
+    untracked = _untracked_memory(host_root, cat_dir_name, ("notes", "scratchpad"))
     status = "ok" if n > 0 else ("warn" if policy == "legacy-ignore-all" else "critical")
-    return {"tracked_files": n, "policy": policy, "status": status,
-            "detail": f"{n} state files tracked; .gitignore policy={policy}"}
+    warning = None
+    if memory_ignored and policy != "legacy-ignore-all":
+        warning = ("the nested .gitignore predates v2.7.0: it still excludes notes/ or scratchpad/ "
+                   "(agent memory is tracked since v2.7.0) — replace it with the shipped file")
+    detail = f"{n} state files tracked; .gitignore policy={policy}"
+    if memory_ignored:
+        detail += f"; {untracked} note/scratchpad file(s) on disk are ignored by the nested .gitignore"
+    elif untracked:
+        detail += (f"; notes/ and scratchpad/ are tracked since v2.7.0 and {untracked} file(s) "
+                   "on disk are not tracked yet (nothing is committed by itself)")
+    return {"tracked_files": n, "policy": policy, "status": status, "warning": warning,
+            "untracked_memory": untracked, "detail": detail}
+
+
+def _untracked_memory(host_root: Path, cat_dir_name: str, zones) -> int:
+    """Files on disk under the memory zones that git does not track —
+    notes and drafts that predate v2.7.0, when they were ignored."""
+    n = 0
+    for zone in zones:
+        d = host_root / cat_dir_name / "ai_workspace" / zone
+        if not d.is_dir():
+            continue
+        on_disk = sum(1 for p in d.rglob("*")
+                      if p.is_file() and not p.is_symlink() and "temp" not in p.relative_to(d).parts)
+        listed = run_git(host_root, "ls-files", "--", f"{cat_dir_name}/ai_workspace/{zone}") or ""
+        n += max(0, on_disk - len([l for l in listed.splitlines() if l.strip()]))
+    return n
+
+
+def check_parallel(host_root: Path, cat_dir_name="cursor-agent-team"):
+    """v2.7.0: is this a branch worktree of the parallel mode, and how many
+    are open? Informational — nothing here is an issue by itself."""
+    linked = (host_root / ".git").is_file()
+    branch = run_git(host_root, "rev-parse", "--abbrev-ref", "HEAD") or ""
+    m = re.match(r"^cat/(P[1-9][0-9]*)-(.+)$", branch)
+    if linked and m:
+        detail = (f"branch worktree of {m.group(1)} ({m.group(2)}); notes/ and scratchpad/ here "
+                  f"resolve to {cat_dir_name}/ai_workspace/branches/{m.group(1)}/")
+    elif linked:
+        detail = "a linked worktree that is not a CAT branch worktree"
+    else:
+        open_dirs = sorted(p.name for p in (host_root / ".cat" / "worktrees").glob("P*") if p.is_dir()) \
+            if (host_root / ".cat" / "worktrees").is_dir() else []
+        detail = (f"main checkout; {len(open_dirs)} branch worktree(s) open"
+                  + (f" ({', '.join(open_dirs)})" if open_dirs else "")
+                  + " — cat_parallel.py status lists them")
+    return {"linked": linked, "branch": m.group(1) if m else None,
+            "open_worktrees": 0 if linked else len(open_dirs), "detail": detail}
 
 
 def check_layout(host_root: Path, cat_dir_name="cursor-agent-team"):
@@ -391,6 +451,7 @@ def doctor(host_root: Path, json_out=False):
     ign = check_ignore(host_root)
     lay = check_layout(host_root)
     inst = check_install(host_root, cat_root)
+    par = check_parallel(host_root)
 
     criticals = []
     if form not in ("plain-dir", "submodule"):
@@ -411,6 +472,7 @@ def doctor(host_root: Path, json_out=False):
     result = {
         "host": str(host_root), "form": form, "form_detail": form_detail,
         "version": ver, "ignore": ign, "layout": lay, "install": inst,
+        "parallel": par,
         "criticals": criticals, "ok": not criticals,
     }
 
@@ -421,7 +483,9 @@ def doctor(host_root: Path, json_out=False):
         print(f"cat_doctor: {status}  (host: {host_root})")
         print(f"  form    : {form} — {form_detail}")
         print(f"  version : {ver['detail']}" + (f"  [WARN {ver['warning']}]" if ver['warning'] else ""))
-        print(f"  ignore  : {ign['detail']}  [{ign['status']}]")
+        print(f"  ignore  : {ign['detail']}  [{ign['status']}]"
+              + (f"  [WARN {ign['warning']}]" if ign.get("warning") else ""))
+        print(f"  parallel: {par['detail']}")
         print(f"  layout  : {lay['detail']}")
         for issue in lay["issues"]:
             print(f"            issue: {issue}")

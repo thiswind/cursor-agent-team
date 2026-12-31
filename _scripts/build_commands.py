@@ -522,7 +522,15 @@ def render_master_skill(commands, master) -> str:
         "`HANDOFF.md` is retired: state lives in the topic tree + notes; a legacy "
         "HANDOFF.md, if found, is migrated per the `cat-handoff` skill)\n"
         "4. `cursor-agent-team/ai_workspace/discussion_topics.md` — timeline\n"
-        "5. `git log --oneline -10` — trust the disk, not memory"
+        "5. `git log --oneline -10` — trust the disk, not memory\n"
+        "6. `cursor-agent-team/ai_workspace/branches/INDEX.md` and the unread board messages "
+        "(`python cursor-agent-team/_scripts/cat_parallel.py board unread`) — which parallel "
+        "sessions exist and what they said. In the main checkout with no branch open, the "
+        "registry is absent and the board is empty: that is the ordinary single-session state, "
+        "read on.\n"
+        "7. If your working directory is under `.cat/worktrees/`, you are a parallel session: "
+        "the registry names your branch number, and the `cursor-agent-team-parallel` skill "
+        "holds the rules."
     )
     out.append("## 3. Masks: how the work is organised (habits qualify it)")
     out.append(
@@ -549,7 +557,12 @@ def render_master_skill(commands, master) -> str:
         "summarized in chat (path pointers, not dumps).\n"
         "4. Phase markers (`phase_marker.py`) and response "
         "self-verification (`verify_response.py`) are machine-checked "
-        "contracts."
+        "contracts.\n\n"
+        "Parallel sessions (optional, v2.7.0) add one line: a session in a "
+        "branch worktree writes its own branch directory "
+        "(`ai_workspace/branches/<Pn>/`) and the board (`ai_workspace/board/`), "
+        "never the main topic tree — it asks for a main-line change on the "
+        "board. A session in the main checkout keeps every rule above as it is."
     )
     out.append(
         "## 5. Sub-agent control mode (hard for downstream — your "

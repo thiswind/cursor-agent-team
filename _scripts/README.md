@@ -36,6 +36,8 @@ Hard constraint validation scripts for deterministic LLM output validation.
 | `persona_output.py` | Load persona for output | `--check` |
 | `phase_marker.py` | Output canonical phase markers for workflow validation | `<phase> <done>`, `--help` |
 | `role_identity/*.py` | Role declaration | (no flags) |
+| `cat_write.py` | Single write gateway to shared state (notes, topic round, plan status, branch topic file, board message) | `notes --append`, `topic-round`, `branch-topic --branch Pn`, `board-post`, `board-reply` |
+| `cat_parallel.py` | Parallel sessions: one git worktree per session | `start --name`, `status`, `merge`, `sync`, `board post\|reply\|unread`, `close` |
 
 ## Usage Examples
 
@@ -100,6 +102,7 @@ python cursor-agent-team/_scripts/phase_marker.py --help
 
 ## Version History
 
+- **v2.7.0** (2026-12-31): Added cat_parallel.py (parallel sessions: one worktree per session) and listed cat_write.py; branch-topic, board-post and board-reply joined the gateway
 - **v2.1.0** (2026-02-28): Added phase_marker.py for workflow phase marker output (PLAN-BU-001)
 - **v2.0.0** (2026-02-03): Major refactoring - simplified documentation, removed deprecated content
 - **v1.5.0** (2026-02-01): Translated to English

@@ -137,6 +137,8 @@ When the task is vague and the sub-agent cannot ask you, it writes down its ques
 
 Anything that must outlive the session lives on disk under `ai_workspace/`: the topic tree, plans, notes, drafts. It is one shared state, the same for the model and its sub-agents, and whoever picks the work up reads it rather than relying on anyone's memory. While sub-agents run in parallel, no two of them hold write access to the same file, and only the dispatching agent writes the topic tree. The topic tree, plan checkboxes and note appends go through one script, `cat_write.py`: one lock, a temp file replaced into place, a journal line per write; a new topic tree also passes the validator before it lands.
 
+Independent sessions can also run in parallel with a git worktree each, each on its own branch topic file, coordinated through a shared board that travels by merge (`cat_parallel.py start`). It is optional: one session keeps working in the main checkout and nothing changes for it. The rules are in `AGENTS-GUIDE.md` §6.
+
 On Trae CN, Cursor and Claude Code each mask is also a slash command, for when you want to address one directly: `/crew`, `/discuss`, `/writer`, `/prompt_engineer`, `/spec_translator`, `/workflow`. On WorkBuddy the same masks are skills invoked directly as `/cursor-agent-team-<mask>`.
 
 ---
@@ -172,7 +174,7 @@ What lands on each host:
 | Trae CN | `.trae/skills/`, `.trae/rules/`, `.trae/commands/`, plus one routing block in the host root's `AGENTS.md` |
 | Cursor | `.cursor/commands/`, `.cursor/rules/` |
 | Claude Code | `.claude/skills/`, `.claude/commands/`, `.claude/rules/` |
-| WorkBuddy | `.workbuddy/skills/` (17 skills: master router + six masks + six habits + operation skills), each with `agent_created: true` and WorkBuddy routing cues |
+| WorkBuddy | `.workbuddy/skills/` (18 skills: master router + six masks + six habits + operation skills), each with `agent_created: true` and WorkBuddy routing cues |
 
 Each installer rewrites only its own host's layer. WorkBuddy has no `alwaysApply` rules directory and no standalone command files — routing is via each skill's `description`, and `/<skill-name>` invokes the skill directly. WorkBuddy's cognitive artifacts land in `cursor-agent-team/ai_workspace/` and its topic tree, **never** in `.workbuddy/memory/`, so other host agents reading the same conversation do not lose information. On Windows, replace `python3` with `py -3`.
 

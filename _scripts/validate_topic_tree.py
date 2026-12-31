@@ -11,6 +11,8 @@ Rule Description:
 - R2: Prohibit using "omit"/"..." to simplify history (keyword detection)
 - R3: Must contain "Last Updated" field (field existence check)
 - R4: Status values must be one of predefined values (enum validation, warning level)
+- R7: Branch topic files (branches/<Pn>/topic.md, parallel sessions) carry
+      only their own branch prefix: every ID is <Pn> or <Pn>.<n>[.<n>...]
 
 Usage:
     # Validate mode (original behavior)
@@ -24,6 +26,10 @@ Usage:
     # Update mode options
     python validate_topic_tree.py update --stdin --dry-run    # Preview only
     python validate_topic_tree.py update --stdin --force      # Skip validation (dangerous!)
+
+    # Branch topic file (v2.7.0 parallel sessions) — validate only; writes go
+    # through the gateway: cat_write.py branch-topic FILE --branch P2
+    python validate_topic_tree.py validate --old old.md --new new.md --branch P2
 
 Output Format (JSON):
     # Validate mode
@@ -102,7 +108,16 @@ ARCHIVE_COOLDOWN_DAYS = 3  # Archive completed topics after 3 days
 ARCHIVE_DIR = WORKSPACE_ROOT / "topic_archives"
 
 
-def extract_topic_ids(content: str) -> set:
+BRANCH_RE = re.compile(r"^P[1-9][0-9]*$")
+
+
+def branch_id_pattern(branch: str) -> str:
+    """Regex for the topic IDs of one branch: the branch number alone
+    (``P2``) or with dot-number groups under it (``P2.1``, ``P2.1.3``)."""
+    return re.escape(branch) + r"(?:\.[0-9]+)*"
+
+
+def extract_topic_ids(content: str, branch: str = None) -> set:
     """
     Extract all topic IDs from topic tree
     
@@ -114,12 +129,19 @@ def extract_topic_ids(content: str) -> set:
     - Single letter: A, B, C
     - Letter with dot notation: A.1, A.1.1
     - Letter with dash: A-BC (legacy support)
+
+    branch (v2.7.0): inside a branch topic file the IDs carry a branch
+    prefix with a number (P2, P2.1), which the main-tree patterns do not
+    match. With `branch` given, the patterns also accept the digit after
+    the letter, so that R7 can see a foreign prefix (P3.1 in the file of
+    P2). The main tree keeps its patterns unchanged.
     """
     ids = set()
+    digit = "[0-9]*" if branch else ""
     
     # Pattern 1: Table format - | ID |
     # Supports: A, A.1, A.1.1, A-BC
-    table_pattern = r'\|\s*([A-Z](?:\.[0-9]+)*(?:-[A-Z]+)?)\s*\|'
+    table_pattern = r'\|\s*([A-Z]' + digit + r'(?:\.[0-9]+)*(?:-[A-Z]+)?)\s*\|'
     for match in re.finditer(table_pattern, content):
         topic_id = match.group(1)
         # Exclude table headers
@@ -127,7 +149,7 @@ def extract_topic_ids(content: str) -> set:
             ids.add(topic_id)
     
     # Pattern 2: Bracket format - [A] or [A.1] or [A-BC]
-    bracket_pattern = r'\[([A-Z](?:\.[0-9]+)*(?:-[A-Z]+)?)\]'
+    bracket_pattern = r'\[([A-Z]' + digit + r'(?:\.[0-9]+)*(?:-[A-Z]+)?)\]'
     for match in re.finditer(bracket_pattern, content):
         topic_id = match.group(1)
         ids.add(topic_id)
@@ -135,15 +157,36 @@ def extract_topic_ids(content: str) -> set:
     return ids
 
 
-def check_r1_id_preservation(old_content: str, new_content: str) -> list:
+def check_r7_branch_prefix(content: str, branch: str) -> list:
+    """
+    R7 (v2.7.0): a branch topic file carries only its own branch prefix.
+
+    Every topic ID in branches/<branch>/topic.md must be <branch> itself
+    or <branch>.<n>[.<n>...]. A foreign ID (another branch's P3.1, or a
+    main-line A.3) is an error: two branches that both use an ID mix
+    their histories the moment the files travel by merge. Refer to a
+    main-line topic without brackets, e.g. ``- **Fork of**: A.3``.
+    """
+    if not BRANCH_RE.match(branch or ""):
+        return [f"R7 violation: not a branch id: {branch!r} (expected P<n>, e.g. P2)"]
+    own = re.compile(branch_id_pattern(branch) + r"$")
+    foreign = sorted(i for i in extract_topic_ids(content, branch) if not own.match(i))
+    if foreign:
+        return [f"R7 violation: branch {branch} topic file carries foreign topic IDs: "
+                f"{foreign} — every ID here must start with {branch}. "
+                "Refer to other topics without brackets (Fork of: A.3)"]
+    return []
+
+
+def check_r1_id_preservation(old_content: str, new_content: str, branch: str = None) -> list:
     """
     R1: All historical topic IDs must be preserved
     
     Returns:
         list: Error messages (empty if passed)
     """
-    old_ids = extract_topic_ids(old_content)
-    new_ids = extract_topic_ids(new_content)
+    old_ids = extract_topic_ids(old_content, branch)
+    new_ids = extract_topic_ids(new_content, branch)
     
     missing_ids = old_ids - new_ids
     
@@ -337,13 +380,16 @@ def _staleness_hint(new_content: str) -> str:
     return ""
 
 
-def validate_content(old_content: str, new_content: str, strict: bool = False) -> dict:
+def validate_content(old_content: str, new_content: str, strict: bool = False,
+                     branch: str = None) -> dict:
     """
     Validate topic tree update using content strings directly
     
     Args:
         old_content: Old topic tree content
         new_content: New topic tree content
+        branch: branch number (P2) when the file is a branch topic file —
+            adds R7 and reads IDs with the branch prefix (v2.7.0)
     
     Returns:
         dict: Validation result with valid, errors, warnings, and diagnostic info
@@ -358,8 +404,8 @@ def validate_content(old_content: str, new_content: str, strict: bool = False) -
     }
     
     # Extract IDs for diagnostics
-    old_ids = extract_topic_ids(old_content)
-    new_ids = extract_topic_ids(new_content)
+    old_ids = extract_topic_ids(old_content, branch)
+    new_ids = extract_topic_ids(new_content, branch)
     missing_ids = old_ids - new_ids
     
     result["old_ids"] = sorted(list(old_ids))
@@ -367,8 +413,12 @@ def validate_content(old_content: str, new_content: str, strict: bool = False) -
     result["missing_ids"] = sorted(list(missing_ids))
     
     # R1: ID preservation check
-    r1_errors = check_r1_id_preservation(old_content, new_content)
+    r1_errors = check_r1_id_preservation(old_content, new_content, branch)
     result["errors"].extend(r1_errors)
+
+    # R7 (branch topic files only): no foreign topic prefix
+    if branch:
+        result["errors"].extend(check_r7_branch_prefix(new_content, branch))
     
     # R2: Ellipsis check
     r2_errors = check_r2_no_ellipsis(new_content)
@@ -410,7 +460,8 @@ def validate_content(old_content: str, new_content: str, strict: bool = False) -
     return result
 
 
-def validate_topic_tree(old_path: str, new_path: str, strict: bool = False) -> dict:
+def validate_topic_tree(old_path: str, new_path: str, strict: bool = False,
+                         branch: str = None) -> dict:
     """
     Validate topic tree update (file-based, original interface)
     
@@ -443,7 +494,7 @@ def validate_topic_tree(old_path: str, new_path: str, strict: bool = False) -> d
         return result
     
     # Use validate_content for actual validation
-    content_result = validate_content(old_content, new_content)
+    content_result = validate_content(old_content, new_content, branch=branch)
     
     # Copy results (keep original interface without diagnostic info)
     result["valid"] = content_result["valid"]
@@ -453,9 +504,15 @@ def validate_topic_tree(old_path: str, new_path: str, strict: bool = False) -> d
     return result
 
 
-def update_topic_tree(new_content: str, dry_run: bool = False, force: bool = False, strict: bool = False) -> dict:
+def update_topic_tree(new_content: str, dry_run: bool = False, force: bool = False, strict: bool = False,
+                      target=None, branch: str = None) -> dict:
     """
     One-step topic tree update with automatic backup, validation, and commit/rollback
+
+    target / branch (v2.7.0): a branch topic file (branches/<branch>/topic.md)
+    instead of the main tree. Same rules plus R7. A branch file is never
+    auto-compressed (archiving would write the shared topic_archives/),
+    and its backup lands under temp/branches/<branch>/.
     
     This function:
     1. Backs up the current topic tree
@@ -475,14 +532,19 @@ def update_topic_tree(new_content: str, dry_run: bool = False, force: bool = Fal
         "success": False,
         "dry_run": dry_run
     }
-    
-    # Ensure temp directory exists
-    TEMP_DIR.mkdir(parents=True, exist_ok=True)
+    is_branch = target is not None
+    tree_path = Path(target) if is_branch else TOPIC_TREE_PATH
+    backup_path = (TEMP_DIR / "branches" / branch / "topic.md.bak") if is_branch else BACKUP_PATH
+    if is_branch:
+        TEMP_DIR.joinpath("branches", branch).mkdir(parents=True, exist_ok=True)
+    else:
+        # Ensure temp directory exists
+        TEMP_DIR.mkdir(parents=True, exist_ok=True)
     
     # Step 1: Read current content
     try:
-        if TOPIC_TREE_PATH.exists():
-            old_content = TOPIC_TREE_PATH.read_text(encoding="utf-8")
+        if tree_path.exists():
+            old_content = tree_path.read_text(encoding="utf-8")
         else:
             # First time use - no validation needed against old content
             old_content = ""
@@ -493,14 +555,14 @@ def update_topic_tree(new_content: str, dry_run: bool = False, force: bool = Fal
     # Step 2: Backup current content
     try:
         if old_content:
-            BACKUP_PATH.write_text(old_content, encoding="utf-8")
+            backup_path.write_text(old_content, encoding="utf-8")
     except Exception as e:
         result["errors"] = [f"Cannot create backup: {e}"]
         return result
     
     # Step 3: Validate (unless force=True or first-time use)
     if not force and old_content:
-        validation = validate_content(old_content, new_content, strict=strict)
+        validation = validate_content(old_content, new_content, strict=strict, branch=branch)
         
         if not validation["valid"]:
             # Return detailed error info for AI to fix
@@ -514,7 +576,8 @@ def update_topic_tree(new_content: str, dry_run: bool = False, force: bool = Fal
                 result["hint"] = validation["hint"]
             
             # Clean up temp files on failure
-            _cleanup_temp_files()
+            if not is_branch:
+                _cleanup_temp_files()
             return result
         
         # Copy warnings even on success
@@ -524,14 +587,19 @@ def update_topic_tree(new_content: str, dry_run: bool = False, force: bool = Fal
     if dry_run:
         result["success"] = True
         result["message"] = "Validation passed (dry-run mode, no actual write)"
-        _cleanup_temp_files()
+        if not is_branch:
+            _cleanup_temp_files()
         return result
     
     try:
         # Write new content
-        TOPIC_TREE_PATH.write_text(new_content, encoding="utf-8")
+        tree_path.write_text(new_content, encoding="utf-8")
         result["success"] = True
-        result["message"] = "Topic tree updated successfully"
+        result["message"] = ("Branch topic file updated successfully" if is_branch
+                             else "Topic tree updated successfully")
+        if is_branch:
+            result["target"] = str(tree_path)
+            return result
 
         # Auto-compress after successful update (silent, won't break main flow)
         _auto_compress_if_needed()
@@ -556,8 +624,8 @@ def update_topic_tree(new_content: str, dry_run: bool = False, force: bool = Fal
         result["errors"] = [f"Write failed, attempting rollback: {e}"]
         
         try:
-            if old_content and BACKUP_PATH.exists():
-                TOPIC_TREE_PATH.write_text(old_content, encoding="utf-8")
+            if old_content and backup_path.exists():
+                tree_path.write_text(old_content, encoding="utf-8")
                 result["errors"].append("Rollback successful - original content restored")
         except Exception as rollback_e:
             result["errors"].append(f"Rollback also failed: {rollback_e}")
@@ -799,6 +867,7 @@ Rules:
   R2: Prohibit using "omit"/"..." markers to simplify history
   R3: Must contain "Last Updated" field
   R4: Status values must be one of predefined values (warning level)
+  R7: (branch topic files, --branch Pn) only the branch's own prefix in every ID
 
 Examples:
   # Validate mode
@@ -833,6 +902,10 @@ Examples:
         "--strict",
         action="store_true",
         help="Escalate R4/R5 warnings to blocking errors"
+    )
+    validate_parser.add_argument(
+        "--branch",
+        help="v2.7.0: the files are branch topic files of this branch (P2) — apply R7"
     )
 
     # Update subcommand
@@ -886,7 +959,8 @@ Examples:
     
     if args.command == "validate":
         # Perform validation
-        result = validate_topic_tree(args.old, args.new, strict=args.strict)
+        result = validate_topic_tree(args.old, args.new, strict=args.strict,
+                                     branch=args.branch)
         print(json.dumps(result, ensure_ascii=False, indent=2))
         sys.exit(0 if result["valid"] else 1)
 
