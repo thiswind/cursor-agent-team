@@ -41,15 +41,25 @@ CAT 装进宿主仓有两种形态。体检能认出这两种，其他情况见�
 
 升级以后，盘上原有的笔记和草稿从被忽略变成可以入库。每个安装器和 `_scripts/cat_doctor.py` 都会报出这样的文件有多少个。提交哪些由宿主的会话决定，安装器自己不提交任何东西。安装器还会处理嵌套的 `.gitignore`。v0.24.0 到 v2.6.0 之间那六份没改过的旧文件，会被原地换成新政策。其余还在排除记忆的文件一律不动，安装器只警告，并点名要注释掉的行；更早的整份忽略文件也是这样处理的，只是没有行可点名。子模块形态跳过这一步，文件随 tag 来。
 
+## 安装器写入的收尾规则
+
+每轮收尾落盘是产品规则，不是只在指南里写的建议。四个安装器把同一份规则文本写进宿主的常驻通道，宿主分两路。Trae CN 和 WorkBuddy 写宿主根 `AGENTS.md` 的 `CAT:ROUND-CLOSE` 托管小节。小节夹在一对注释标记之间，由安装器管理，标记之间不手改。这一小节挨着路由托管小节，独立于它。
+
+Cursor 和 Claude Code 没有宿主根 `AGENTS.md` 的写入器，同一份文本经 `python3 cursor-agent-team/_scripts/convert_rules_trae_cn.py` 渲染成规则目录的 round-close 文件。`_cursor/rules/round-close.mdc` 设 alwaysApply，`_claude/rules/round-close.md` 是普通 markdown。
+
+规则文本的唯一措辞源是 `_scripts/_install_utils.py` 的 `ROUND_CLOSE_BODY`。`cat_doctor.py` 自带一份逐字副本，用于体检比对，测试保证两份一致。文本讲两件事。满足五类触发时机之一就做一轮收尾：完成一轮实质性工作（方案或决定敲定、一节改完、一轮审阅改完）；换章节、换话题或开始下一阶段之前；每天收工之前；用户说「先停一下」的时候；上下文明细快满、即将被压缩之前。然后按收尾四步落盘，四步是话题树、状态笔记、计划、git，细节以托管文本为准，本节不重复。
+
+完整收尾协议在 `AGENTS-GUIDE.md` 第 4 节，托管文本末句也是这样指向的，协议可用 `python3 cursor-agent-team/_scripts/closing_protocol.py` 一次跑完。`cat_doctor.py` 的 roundclose 检查把宿主根 `AGENTS.md` 的托管小节与产品文本逐字比对，缺了或不一致都算严重项。收尾规则走规则目录的宿主上，这一项不适用。
+
 ## 安装器与落点
 
 四个宿主各有一个安装器，装的东西和落点如下。
 
 | 宿主 | 运行哪个 | 装什么 | 落在哪里 |
 |---|---|---|---|
-| Trae CN | `python3 cursor-agent-team/install.py`（默认），或 `python3 cursor-agent-team/install_trae_cn.py` | 19 个技能、7 份规则、6 个命令；另在根目录 `AGENTS.md` 写入路由段 | `.trae/skills/`、`.trae/rules/`、`.trae/commands/`、`AGENTS.md` |
-| Claude Code | `python3 cursor-agent-team/install_claude_code.py`，或 `python3 cursor-agent-team/install.py --ide claude_code` | 15 个技能、3 份规则、6 个命令 | `.claude/skills/`、`.claude/rules/`、`.claude/commands/`；不动 `AGENTS.md` |
-| Cursor | `python3 cursor-agent-team/install.py --ide cursor` | 6 个命令、15 份规则 | `.cursor/commands/`、`.cursor/rules/` |
+| Trae CN | `python3 cursor-agent-team/install.py`（默认），或 `python3 cursor-agent-team/install_trae_cn.py` | 19 个技能、7 份规则、6 个命令；另在根目录 `AGENTS.md` 写入路由段与收尾规则托管小节 | `.trae/skills/`、`.trae/rules/`、`.trae/commands/`、`AGENTS.md` |
+| Claude Code | `python3 cursor-agent-team/install_claude_code.py`，或 `python3 cursor-agent-team/install.py --ide claude_code` | 15 个技能、4 份规则、6 个命令 | `.claude/skills/`、`.claude/rules/`、`.claude/commands/`；不动 `AGENTS.md` |
+| Cursor | `python3 cursor-agent-team/install.py --ide cursor` | 6 个命令、16 份规则 | `.cursor/commands/`、`.cursor/rules/` |
 | WorkBuddy | `python3 cursor-agent-team/install.py --ide workbuddy`，或 `python3 cursor-agent-team/install_workbuddy.py` | 19 个技能，取自生成好的 `_workbuddy/skills/` | `.workbuddy/skills/`；没有规则目录，也没有命令文件 |
 
 正式支持的宿主是 Trae CN 和 Claude Code。Cursor 和 WorkBuddy 的适配代码留在仓库里，属于实验性，暂不支持。
@@ -60,7 +70,7 @@ CAT 装进宿主仓有两种形态。体检能认出这两种，其他情况见�
 
 ## 体检
 
-体检回答的问题是：CAT 在这里装得对不对？命令是 `python3 cursor-agent-team/_scripts/cat_doctor.py`，默认查它所在的宿主；加 `--root` 查另一个宿主，加 `--fleet` 一次查多个，加 `--json` 得到机器可读的输出。它做五项检查。`form` 看这是两种形态里的哪一种。`version` 看 VERSION 文件和最近的 tag 是否一致，工作树是否干净。`ignore` 看状态层是否真的入库，用的是哪套政策。`layout` 看嵌套的 `.git`、宿主索引里的 gitlink 和 `.gitmodules` 的条目三者是否一致。`install` 看装好的那一层是否还是产品树现在带的那一份，没有安装记录的宿主上这一项不适用，输出写 n/a。有严重项时退出码是 1，要当成阻塞处理。输出里有三处只是信息，不是检查：`ignore` 行末尾尚未入库的笔记和草稿数量、`parallel` 一行、`memory` 一行。
+体检回答的问题是：CAT 在这里装得对不对？命令是 `python3 cursor-agent-team/_scripts/cat_doctor.py`，默认查它所在的宿主；加 `--root` 查另一个宿主，加 `--fleet` 一次查多个，加 `--json` 得到机器可读的输出。它做六项检查。`form` 看这是两种形态里的哪一种。`version` 看 VERSION 文件和最近的 tag 是否一致，工作树是否干净。`ignore` 看状态层是否真的入库，用的是哪套政策。`layout` 看嵌套的 `.git`、宿主索引里的 gitlink 和 `.gitmodules` 的条目三者是否一致。`install` 看装好的那一层是否还是产品树现在带的那一份，没有安装记录的宿主上这一项不适用，输出写 n/a。`roundclose` 看宿主根 `AGENTS.md` 的收尾规则托管小节是否与产品文本逐字一致，缺了或不一致都算严重项；收尾规则走规则目录的宿主上，这一项不适用，输出写明 not applicable，状态 ok。有严重项时退出码是 1，要当成阻塞处理。输出里有三处只是信息，不是检查：`ignore` 行末尾尚未入库的笔记和草稿数量、`parallel` 一行、`memory` 一行。
 
 体检之后跑一遍冒烟测试：`python3 cursor-agent-team/_scripts/cat_smoke.py`。两个脚本回答的问题不同。冒烟测试问的是写入口、收尾流程和子智能体返回核验器在这个版本上还能不能用。它在一个一次性的工作区里跑一组固定任务，不调用模型。升级之后两个都跑。`ignore` 行带 `[WARN]`，只在嵌套的 `.gitignore` 还是一份没人动过、仍在排除记忆的旧文件时出现。`parallel` 一行说明当前检出是不是并行模式的分叉工作树；在主检出里，它列出打开着几个分叉工作树；在别的链接工作树里，它说明这里不是 CAT 的分叉工作树。
 
