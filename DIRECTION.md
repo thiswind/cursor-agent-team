@@ -1,60 +1,62 @@
-# Direction
+# DIRECTION.md：项目方向
 
-> These are directions, not commitments. The project evolves based on real needs, not predetermined timelines.
+本文写给维护者、潜在贡献者与想把这套方法移植到别处的人。它讲四件事：项目现在在哪、可能往哪走、明确不往哪走、按什么排序。项目是什么、怎么装，见 `README.md` 与 `README.zh-CN.md`。装好后在宿主里怎么干活，见 `AGENTS-GUIDE.md`。本文不讲这两样。
 
-## Current Status
+> 这些是方向，不是承诺。项目按真实需要演化，不按预定时间表。
 
-The version this repository is at is in [`VERSION`](VERSION); the per-release record is [`CHANGELOG.md`](CHANGELOG.md). This section no longer repeats the number — a copied number goes stale the moment a release ships.
+## 当前状态
 
-cursor-agent-team has reached **reference architecture** level for single-conversation, multi-role human-AI collaboration:
+仓库当前的版本见 `VERSION`，逐版记录见 `CHANGELOG.md`。本节不再重复版本号。抄来的数字在发版那一刻就过时了。cursor-agent-team 在单一会话、多角色的人机协作上，已达到参考架构（reference architecture）水平。
 
-- Core methodology implemented and validated
-- Academic preprint completed (ready for arXiv)
-- Product positioning clarified
-- Six role masks, six working habits, each habit with a machine-checked gate, ledger and convergence line
-- Supervised parallel sub-agents under `/workflow` (read-only by default, plan-driven, structured returns, orchestrator-verified)
+- 核心方法论已实现并经验证。
+- 产品定位已澄清。
+- 六个角色面具、六个工作习惯，每个习惯带机器核验的关口行、账本与收敛线。
+- `/workflow` 之下有监督的并行子智能体：默认只读、按计划驱动、结构化返回、编排者核验。
+- 独立会话并行：一个会话一棵 git 工作树、一份分叉话题文件，靠随合并流动的共享留言板协调。
+- 智能体记忆：`ai_workspace/memory/` 里一条记忆一个文件，四个类别，索引是生成的。
 
-## Potential Directions
+## 可能的方向
 
-The following are areas we may explore. No timeline, no guarantees.
+以下是可能探索的方向。没有时间表，也没有保证。
 
-### Protocol & Specification
+### 协议与规格
 
-- **Agent Workspace Spec**: Formalize the plans/notes/cards directory structure as a reusable specification
-- **Phase Markers Protocol**: Abstract phase markers as a state machine protocol, not just prompt convention
-- **Spec-Script Interface**: Define tool signatures and return formats for cross-platform portability
+- 工作区规格（Agent Workspace Spec）：把 `ai_workspace/` 的目录结构与写入纪律形式化为可复用的规格。范围包括话题树、计划、笔记、草稿、记忆、留言板与分叉等。
+- 相位标记协议（Phase Markers Protocol）：把相位标记抽象为状态机协议，而不只是提示约定。
+- 规格-脚本接口（Spec-Script Interface）：定义工具签名与返回格式，以达成跨平台移植。
 
-### Documentation & Patterns
+### 文档与模式
 
-- **Pattern Blog Series**: Each pattern (Minimal Handoff, Persona Sandboxing, Aspect-Oriented Prompting, etc.) as a standalone article
-- **Implementation Guide**: Step-by-step guide for building similar systems on other platforms
+- 模式系列文章（Pattern Blog Series）：每个模式单独成文，如最小交接（Minimal Handoff）、人格沙箱（Persona Sandboxing）、面向切面的提示（Aspect-Oriented Prompting）等。
+- 实现指南（Implementation Guide）：在其他平台构建类似系统的分步指南。
+- 中文文档同步：中文版文档与英文正文长期保持同步，新机制落地后中文版跟上。
 
-### Platform Exploration (Low Priority)
+### 平台探索（低优先）
 
-- **VS Code / JetBrains**: Investigate feasibility of porting core concepts
-- **Web-based Agent Platform**: Explore integration possibilities
+- Cursor 与 WorkBuddy 适配成熟化：把两个实验性宿主的适配推进到受支持。
+- VS Code / JetBrains：调研把核心概念移植过去的可行性。
+- Web 智能体平台（Web-based Agent Platform）：探索整合的可能性。
 
-## Not Planning
+## 不做的边界
 
-We are explicit about what we're **not** pursuing:
+我们明确写下**不追求**什么。
 
-- One-role-per-agent architectures that hand context between agents (different paradigm)
-- Unsupervised or resident agent swarms
-- Cloud-scale deployment / SaaS
-- Enterprise features (RBAC, audit logs, etc.)
-- Commercialization
+- 一角色一智能体、在智能体之间传递上下文的架构（另一种范式）。
+- 无人监督或常驻的智能体集群。
+- 云规模部署 / SaaS。
+- 企业功能（RBAC、审计日志等）。
+- 商业化。
+- 重检索基础设施：不做向量库、嵌入、图数据库，记忆检索靠索引和 `find`。
 
-Parallel sub-agents under `/workflow` are in scope, within the boundary above: read-only by default, plan-driven, structured returns, orchestrator-verified. See `SUBAGENT-DISPATCH.md`.
+`/workflow` 之下的并行子智能体在范围内，以上面这些边界为准：默认只读、按计划驱动、结构化返回、编排者核验。见 `SUBAGENT-DISPATCH.md`。
 
-## Philosophy
+## 理念
 
-> "First capital, then ideas" — we focus on methodology depth over feature breadth.
+> 方法即资本。我们专注于方法论的深度，而不是功能的广度。
 
-This project prioritizes:
-1. Implementation completeness over wide compatibility
-2. Clarity of thought over speed of iteration
-3. Reference architecture over product deployment
+本项目按以下优先级行事：
 
----
+1. 思路清晰优先于迭代速度。
+2. 实现完整性优先于广泛兼容。
+3. 参考架构优先于产品部署。
 
-*Last updated: 2026-12-08*
