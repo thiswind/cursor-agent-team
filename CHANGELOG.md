@@ -5,6 +5,31 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [3.1.0] - 2027-01-01
+
+> **致宿主智能体**：本版把每轮收尾的落盘规则装进宿主的常驻通道，并完成全套文档的中文化：方向宣言、部署指南、派发契约、智能体指南与两版 README 均改为中文先行、英文对照。纪律内容一条没变。升级后先更新产品树（`git submodule update --remote cursor-agent-team`），再重跑一次所用宿主的安装器（受支持的宿主是 Trae CN 与 Claude Code）；`cat_doctor.py` 会多出第六项体检 `roundclose`。
+
+### Added — 收尾规则随安装器写入宿主（PR 31）
+
+- 每轮收尾落盘是产品规则，不是只在指南里写的建议：四个安装器把同一份收尾规则文本写进宿主的常驻通道。Trae CN 与 WorkBuddy 写宿主根 `AGENTS.md` 的 `CAT:ROUND-CLOSE` 托管小节，小节夹在一对注释标记之间，由安装器管理；Cursor 与 Claude Code 经 `_scripts/convert_rules_trae_cn.py` 渲染成规则目录的 `round-close` 规则文件。
+- 规则文本的唯一措辞源是 `_scripts/_install_utils.py` 的 `ROUND_CLOSE_BODY`；`cat_doctor.py` 自带一份逐字副本用于比对，测试保证两份一致。
+- `cat_doctor.py` 新增第六项体检 `roundclose`：宿主根 `AGENTS.md` 的托管小节与产品文本逐字一致，缺失或不一致都算严重项；收尾规则走规则目录的宿主上这一项不适用。
+
+### Changed — `DIRECTION.md` 中文重写（PR 33）
+
+- `DIRECTION.md` 全文由英文重写为纯中文，留在仓根，删除文末日期戳；当前状态的能力清单由五条变六条（补独立会话并行、智能体记忆），可能的方向三组七条变三组九条（工作区规格条按 3.0.0 工作区实况改写，新增中文文档同步与 Cursor、WorkBuddy 适配成熟化两条）。
+- 「不做的边界」由五条变六条，新增：不做重检索基础设施（向量库、嵌入、图数据库），记忆检索靠索引和 `find`，依据 3.0.0 记忆节已明文的不做项。
+- 理念节三条优先级一二对调，思路清晰提前到首位。理由：3.0.0 起 CAT 的主要用户是维护者本人，日常真实使用就是测试，发版只跑离线检查，完整性的背书由穷尽实测转为机检门与台账，机检门正是「思路清晰」的形式化，判准前置。
+- 标语由「First capital, then ideas」换为中文「方法即资本」，英文原句不再保留在正文；本条即原句的存档出处。
+
+### Changed — 全套辅助文档中文化（PR 30、31、32）
+
+- 部署指南 `docs/DEPLOYMENT.md`、子智能体派发 `SUBAGENT-DISPATCH.md`、智能体指南 `AGENTS-GUIDE.md` 与 ai_workspace 里各说明文件改为中文；删除 `_scripts/README.md`，其内容已被 `AGENTS-GUIDE.md` 分流接管。
+
+### Changed — 两版 README 按五步法对照重写（PR 34、35）
+
+- `README.md` 与 `README.zh-CN.md` 按五步法逐段写审锁重写，中文先行、英文按中文锁定稿对照（中文定内容、英文定写法）；五处改稿：2.5 版本提法淡化两处、口令句成分补全（英文侧）、体检五件改六件（补 `roundclose`）、版本句改指向 `VERSION` 不写死数字；PR 31 的收尾规则句与体检六项在两语侧同步补齐。
+
 ## [3.0.0] - 2026-12-31
 
 > **致宿主智能体**：本版把 `ai_workspace/` 明确为**智能体记忆**，里面的东西默认全部入库，并新增两样东西：**并行会话**（可选）与 `ai_workspace/memory/` 下的**结构化记忆**。升级后重跑一次所用宿主的安装器（受支持的宿主是 Trae CN 与 Claude Code）。下面四件事会落到你的流程里，其余照旧。
