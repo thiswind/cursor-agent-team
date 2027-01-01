@@ -41,14 +41,14 @@ def test_guide_pointers_land_where_they_say():
     guide = (ROOT / "AGENTS-GUIDE.md").read_text(encoding="utf-8")
     dep = (ROOT / "docs" / "DEPLOYMENT.md").read_text(encoding="utf-8")
     # the parallel section of DEPLOYMENT.md is its own, unnumbered section
-    # (the Chinese rewrite dropped the numbers); the guide still says §8
-    # until the guide itself is rewritten
-    assert "§8 there: what `cat_parallel.py start`" in guide
+    # (the Chinese rewrite dropped the numbers); the rewritten guide points
+    # at it by name
+    assert "对仓库做了什么，见 `docs/DEPLOYMENT.md` 的「并行会话」一节" in guide
     assert re.search(r"^## 并行会话$", dep, re.M)
     # the closing block numbers its steps as the protocol runs them
-    assert "# 5 handoff snapshot" in guide
+    assert "# 5 交接快照笔记" in guide
     # the gateway's notes operation takes the message first
-    assert 'cat_write.py notes --append "msg" f.md' in guide
+    assert 'cat_write.py notes --append "<内容>" <文件>' in guide
     # one route for the topic tree, the one the README and the guide agree on
     for needle in ("modified **only** via `validate_topic_tree.py update` — never by hand",
                    "changes only via `validate_topic_tree.py`",

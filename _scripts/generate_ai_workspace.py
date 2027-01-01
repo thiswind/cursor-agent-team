@@ -171,7 +171,7 @@ ai_workspace/
 def _memory_readme():
     """memory/README.md — refreshed by the installer (PLAN-AF-002: READMEs
     are always written). The six principles are the ones in AGENTS-GUIDE
-    §6 and the `cursor-agent-team-memory` skill; change all three together."""
+    §7 and the `cursor-agent-team-memory` skill; change all three together."""
     return """# 记忆（memory）
 
 `memory/` 放的是以后的会话从代码、文档和 git 历史里查不到的东西。文中所有路径都相对 `cursor-agent-team/ai_workspace/`，带 `cursor-agent-team/` 前缀的除外，那种从宿主根目录算起。一条记忆一个文件；索引是生成的，不入库。

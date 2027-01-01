@@ -688,22 +688,23 @@ PRINCIPLES = (
 
 
 def test_six_principles_in_guide_and_skill():
-    # Split on purpose when ai_workspace/memory/README.md was rewritten in Chinese:
-    # the guide and the memory skill still carry the English principles until their
-    # own rewrite. Close the split then, so the three places are checked against
-    # each other again (the README half is test_six_principles_in_readme below).
-    sources = {
-        "guide": (ROOT / "AGENTS-GUIDE.md").read_text(encoding="utf-8").split("## 7. Agent memory (3.0.0)")[1],
-        "skill": (ROOT / "_skills" / "cursor-agent-team-memory" / "SKILL.md").read_text(encoding="utf-8"),
-    }
-    for name, text in sources.items():
-        for p in PRINCIPLES:
-            assert p in text, f"{name} lacks: {p}"
-        assert "no-go areas" in text and "one-off run results" in text and "rulings first" in text.lower(), name
-    guide = sources["guide"]
-    for cmd in ("new --type", "show M-", "find WORD", "supersede M-OLD", "promote PATH", "index [--topic", "audit"):
+    # The guide is rewritten in Chinese: its memory section now carries the six
+    # principles verbatim from ai_workspace/memory/README.md (PRINCIPLES_ZH) and
+    # Chinese command cells. The memory skill still carries the English
+    # principles until its own rewrite; close the split then, so the two are
+    # checked against each other again (the README half is
+    # test_six_principles_in_readme below).
+    guide = (ROOT / "AGENTS-GUIDE.md").read_text(encoding="utf-8").split("## 7. 智能体记忆")[1]
+    for p in PRINCIPLES_ZH:
+        assert p in guide, f"guide lacks: {p}"
+    assert "禁区" in guide and "一次性的运行结果" in guide and "裁定优先" in guide
+    for cmd in ("new --type", "show <编号>", "find <词>", "supersede <旧编号>", "promote <路径>", "index [--topic", "audit"):
         assert cmd in guide, cmd
-    assert "No vector store" in guide and "not tracked" in guide
+    assert "没有向量库" in guide and "索引不入库" in guide
+    skill = (ROOT / "_skills" / "cursor-agent-team-memory" / "SKILL.md").read_text(encoding="utf-8")
+    for p in PRINCIPLES:
+        assert p in skill, f"skill lacks: {p}"
+    assert "no-go areas" in skill and "one-off run results" in skill and "rulings first" in skill.lower()
 
 
 PRINCIPLES_ZH = (
@@ -1216,7 +1217,7 @@ def test_guide_section_numbers_are_unique_and_references_resolve():
     guide = (ROOT / "AGENTS-GUIDE.md").read_text(encoding="utf-8")
     numbers = re.findall(r"^## (\d+)\.", guide, flags=re.M)
     assert len(numbers) == len(set(numbers)), numbers
-    assert "## 6. Parallel Sessions" in guide and "## 7. Agent memory" in guide
+    assert "## 6. 并行会话" in guide and "## 7. 智能体记忆" in guide
     pointers = set()
     for path in [ROOT / "commands.yaml", ROOT / "README.md", ROOT / "README.zh-CN.md",
                  ROOT / "docs" / "DEPLOYMENT.md", ROOT / "SUBAGENT-DISPATCH.md",
