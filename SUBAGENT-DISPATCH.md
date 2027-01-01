@@ -1,90 +1,74 @@
-# SUBAGENT-DISPATCH.md — Orchestrator → Sub-agent Dispatch Best Practice
+# SUBAGENT-DISPATCH.md：派发子智能体的契约
 
-> **Who this is for**: frontier-model agents acting as **orchestrators** that spawn mid-tier sub-agents (DeepSeek-V4-Flash, Claude-Sonnet, GPT-lite class) inside Cursor / Claude Code / Codex / TRAE sessions.
->
-> **Companion doc**: `AGENTS-GUIDE.md` — how a frontier agent itself uses CAT masks. This doc covers the other link: **advanced agent → sub-agents**.
->
-> **Field-tested**: the dispatch template below was exercised on 2026-08-29 with 3 parallel masked sub-agents (3/3 first-return compliance); see "Evidence" at the end.
+本文写给要派子智能体的编排者。它讲四件事：派发的提示怎么来、回执长什么样、回来后怎么验收、几个子智能体同时跑时靠什么隔开。编排者自己怎么用面具，见 `AGENTS-GUIDE.md`，本文不讲。
 
-## 1. Core Principles (four)
+## 四条原则
 
-1. **Mask explicit, harness bound to mask**: the orchestrator's task prompt states who the sub-agent is (persona file path), what constrains it (rules file path), and what it produces (output contract). A bare task description produces format drift, out-of-scope file edits, skipped verification.
-2. **Minimal-complete input**: pass only the context the subtask needs (file paths + 2–5 sentence summary). Never forward the whole session history — sub-agents start cold by design; that is a feature (context isolation), not a bug.
-3. **Structured return**: sub-agents return exactly the contracted fields — `summary / files_changed / verification / leftovers` — nothing else. Free-form returns are un-mergeable and unauditable.
-4. **State lands in workspace**: subtask outputs and logs are persisted under `ai_workspace/` (notes / plans / topic tree / scratchpad) per CAT discipline. Anything that must survive the session lives on disk, not in orchestrator memory.
+派发有四条原则。
 
-## 2. Dispatch Template (task-prompt skeleton)
+- 面具写明。提示里写明子智能体是谁、读哪份规则、交出什么。这几样由脚本生成，不会漏。
+- 输入最小够用。只给这个子任务要的上下文：文件路径，加几句话。不转发整段对话。子智能体从零开始，这是有意的。
+- 回执有结构。子智能体按约定的四个字段交回执，检查脚本也按这四个字段查。
+- 状态落盘。子任务的产出写进 `ai_workspace/`。要留过这次会话的东西放在盘上。
 
-```text
-[Role] You are dispatched wearing the CAT mask "<mask>".
-  Behavioral rules: <host>/cursor-agent-team/_cursor/rules/<mask>_assistant.mdc
-  Additional hard constraints for THIS task: <1–3 items>
+## 派发提示
 
-[Context] Host project root: <path>. 2–5 sentences of background.
-  Read-only files: ... ; writable files: ...(often "none")
+提示用脚本生成：`python3 cursor-agent-team/_scripts/dispatch_header.py`，参数如下。
 
-[Task] One-sentence goal + numbered steps + checkable acceptance criteria.
+| 参数 | 作用 |
+|------|------|
+| `--mask <面具>` | 必填。可选的面具六个：`discuss`、`crew`、`prompt_engineer`、`spec_translator`、`writer`、`workflow` |
+| `--task <一句话任务>` | 必填 |
+| `--context <一句话>`、`--context-file <文件>` | 上下文；后者放得下更长的背景 |
+| `--boundary <路径>` | 这个子智能体只在这里面写 |
+| `--parallel-group <组号>` | 它属于哪个并行组；同组的别人在别的路径上干活 |
+| `--read-only` | 只读：什么都不写，只报告 |
+| `--answer-protocol <协议>` | 回答协议，默认 `batch`，见下文 |
 
-[Output Contract] Return exactly: summary / files_changed / verification / leftovers.
-[Answer Protocol] ANSWER-PROTOCOL: batch — write the question bundle, continue on the certain parts; the caller reviews at the sync point.
-```
+生成的提示固定五个部分：角色、行为、上下文、任务、产出契约。行为那一行写的是面具文件的路径（命令文件或规则文件），不写一段描述，让子智能体去读真正的规格。产出契约里写明：产出写到 `ai_workspace/` 下；报指针，不贴全文；最后的回复必须带四个字段。
 
-Notes from field use:
+## 回执
 
-- The `[Role]` block names the persona **file paths** (command def + rules), not a prose description — the sub-agent reads the real spec, which beats any summary the orchestrator could write.
-- "Read-only task: no file writes" in `[Context]` proved sufficient boundary language; all three sub-agents complied.
-- Output-contract field names should be literal `files_changed: none` for read-only work — honest negatives are part of the contract.
+回执必须带四个字段，一个不能少，也不能空着：
 
-### Optional 5th field: `questions` (headless needfinding, RFC-002 B3)
+| 字段 | 写什么 |
+|------|------|
+| `summary` | 做了什么 |
+| `files_changed` | 改了哪些文件；只读任务写 `none`，如实的否定也算履约 |
+| `verification` | 怎么验证的 |
+| `leftovers` | 没做完的、要交代的 |
 
-A sub-agent has no AskUserQuestion. When the task is vague enough that guessing the wrong picture wastes the work (the discuss needfinding gate would be PASS), it does **not** block and does **not** guess silently — it emits a question bundle as the optional 5th return field:
+`verification` 要写一条真跑过的命令或脚本。检查脚本认的是命令的痕迹（`.py`、`pytest`、`exit`、`diff` 这类词），也认 `OK`、`PASS`、`VALID` 这几个词，所以它挡不住空话，这一栏要靠验收时自己再跑一遍。
 
-```
-questions:
-- {gap_type: unknown-known | unknown-unknown | known-unknown, question: <one sentence>, options: [<2-4 concrete choices>], default: <abductive best guess>, blocking: true|false}
-```
+检查回执：`python3 cursor-agent-team/_scripts/verify_dispatch_return.py --file <回执文件> --agent <子智能体名>`，或者用 `--stdin` 代替 `--file`，从标准输入读。退出码 0 是合规，1 是不合规，2 是不合规且已经两次。同一个子智能体第二次交来不合契约的回执时，脚本建议拒收它在这个任务上的产出。次数按子智能体的名字计，记在 `ai_workspace/temp/dispatch_strikes.json`，不入库。加 `--no-strike` 则只查不记，也不会给退出码 2。
 
-Rules: **at most 5 items** (digest low-risk gaps yourself via `default`; surface only what steers direction) · **every item carries `default`** (the caller may accept it without answering) · `blocking: true` only when the main path cannot proceed without it. `verify_dispatch_return.py` warns on >5 items or a missing `default` (warning-level, no strike).
+## 两个可选字段
 
-**ANSWER-PROTOCOL** is set by the orchestrator in the dispatch header (`dispatch_header.py --answer-protocol`):
+| 字段 | 什么时候给 | 要求 |
+|------|------|------|
+| `questions` | 子智能体没法向人提问。任务含糊到猜错就白做时，把问题打包交上来 | 最多 5 条，每条带 `default`；`blocking` 只在主路走不下去时为 `true`。一条写 `gap_type`、`question`、`options`、`default`、`blocking` 五项 |
+| `release_report` | 交付物出了公开的错，要付出返工或信誉的代价时，返回前先审计，把报告附上 | 首行 `VERIFY-GATE: PASS`；有镜头清单、轮次记录、最后一次修复之后的一个空轮、残余风险和放行结论；用 `python3 cursor-agent-team/_scripts/verify_mechanism.py verify <报告>` 核对 |
 
-| Protocol | Sub-agent behaviour | When |
-|---|---|---|
-| `batch` (default) | writes the bundle, continues on certain parts; caller reviews `questions` at the sync point and back-fills | parallel work — the common case; one sync buys error interception |
-| `auto` | caller pre-accepts every `default`; bundle is informational | low-stakes tasks, or caller has already decided |
-| `block` | writes the bundle and stops | sequential dispatch only, where someone will answer — never in a parallel group |
+两个都不给也算合规。`questions` 的问题只是警告，脚本的检查是粗的，不逐条查。`release_report` 不同：写得不合规算回执不合规，会记一次。
 
-## 3. Mask Selection Table
+## 回答协议
 
-| Subtask profile | Mask | Why |
-|-----------------|------|-----|
-| Retrieval / survey / inventory across the repo | `crew` | Crew is the plan-faithful surveyor: exact steps, logged search, no improvisation |
-| Deep exploration, trade-off analysis, "what should we do" | `discuss` | Breadth-and-depth analysis without execution risk |
-| Prompt / role-mask authoring | `prompt_engineer` | LangGPT structure + strict naming conventions |
-| PLAN → spec-kit documents conversion | `spec_translator` | Fully automatic, zero-interaction converter |
-| Long prose deliverables (docs, papers) | `writer` | Draft→Review→Final loop + academic tiers |
+回答协议由编排者在派发时定，用 `--answer-protocol`。
 
-Default to `crew` for scoped recon; reach for `discuss` only when the subtask involves judgment; never dispatch `spec_translator` interactively.
+| 协议 | 子智能体怎么做 | 什么时候用 |
+|------|------|------|
+| `batch`（默认） | 把问题包写下来，确定的部分照做；编排者在同步点看 `questions`，再补答 | 并行派发，这是常见的情形；一次同步就能拦住走错的方向 |
+| `auto` | 编排者预先接受每一条的 `default`；问题包只是知会 | 任务风险小，或者编排者已经拿定主意 |
+| `block` | 把问题包写下来，然后停下 | 只用于顺序派发，有人会来答；并行组里不用 |
 
-## 4. Acceptance & Rejection Discipline
+## 验收与退回
 
-- **Trust but verify**: `verification` field is a claim; the orchestrator re-runs the key check itself (e.g. re-list the directory, re-run `--check`, spot-read cited files). No sub-agent self-report releases the orchestrator from verification.
-- **Rejection = reason + expected-vs-actual**: send back with the failure reason and the expected difference. Incremental repair, blind retry forbidden.
-- **Two strikes rule**: two consecutive same-type failures → orchestrator takes the task back or escalates to the user. Never a third blind dispatch.
+`verification` 只是声明。关键的检查自己再跑一遍，比如重列目录、重跑 `--check`、抽查它引用的文件。退回时带上原因和期望与实际的差距，让它修这一次，不盲目重派。
 
-## 5. Parallel Sub-agents & Workspace Conflicts
+同一类错连着出两次，就把任务收回来，或者交给维护者，不盲目派第三次。这一层的「两次」和回执检查的「两次」不是一回事：那一层数的是回执格式不合规，这一层数的是任务结果。
 
-- **Concurrency limit: at most 3 sub-agents in flight at a time.** A PLAN with more subtasks than slots runs in rounds of up to 3; the rest are queued and dispatched as slots free up — pool, do not refuse. The limit counts running sub-agents, not subtasks: a returned sub-agent frees its slot. A host can lower it with `CAT_WORKFLOW_MAX_CONCURRENCY`; a value above 3 has no effect. Resolve the value with `python3 cursor-agent-team/_scripts/dispatch_header.py --print-concurrency-limit` rather than from memory.
-- **Split by file boundary**: no two parallel sub-agents may own write access to the same file. (Read overlap is fine.)
-- **Topic-tree write power stays with the orchestrator** during parallel runs; sub-agents get it read-only.
-- **Scratchpad staging**: sub-agent intermediate artifacts go to `ai_workspace/scratchpad/<subtask>/`; the orchestrator promotes them after acceptance. Sub-agents never write directly to `plans/` or the topic tree.
-- **This is one of two kinds of parallelism** (v2.7.0). Here sub-agents share the orchestrator's checkout, so the rules above are what keeps them apart. The other kind is independent sessions that each get a git worktree of their own (`cat_parallel.py start`, the `cursor-agent-team-parallel` skill, `AGENTS-GUIDE.md` §6): there isolation comes from the worktree, each session writes its own `ai_workspace/branches/<Pn>/`, and the shared board `ai_workspace/board/` carries messages between them by merge. The two coexist; a sub-agent dispatched from a branch session works inside that session's worktree and inherits its branch number.
+## 并行
 
-## Evidence
+并行的子智能体写的文件不能重叠，用 `--boundary` 把边界写进提示；话题树只由编排者写。同时最多 3 个子智能体在跑，多出来的排队，等有空位再派。宿主可以用环境变量 `CAT_WORKFLOW_MAX_CONCURRENCY` 调低这个数，调高无效。数字用 `python3 cursor-agent-team/_scripts/dispatch_header.py --print-concurrency-limit` 取，别凭记忆。
 
-2026-08-29, host project cursor-agent-team-workshop (PLAN-WF-001 Phase 1): orchestrator dispatched 3 parallel read-only sub-agents (crew mask) for persona-map / scripts / workspace recon. 3/3 first-return compliance with mask + output contract; 0 rejections. One sub-agent flagged a real defect family (protected-file list inconsistency) that the orchestrator verified and folded into `AGENTS-GUIDE.md`. Full log: `ai_workspace/scratchpad/analysis/dispatch_log_20260829.md` (workshop repo).
-
-## v2 Ideas (not required by this practice)
-
-- `_scripts/dispatch_header.py`: render mask + rules into a task-prompt prefix (shipped, alongside `verify_dispatch_return.py` — see the `cursor-agent-team-dispatch` skill)
-- `_scripts/templates/dispatch_task.md.tmpl` for non-agent human reuse (not written — an idea only, the file does not exist)
+这是两种并行里的一种。另一种是每个会话一个工作树，见 `docs/DEPLOYMENT.md` 的「并行会话」一节。从分叉会话里派出的子智能体在那个工作树里干活。

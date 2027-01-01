@@ -556,6 +556,9 @@ class TestWorkflowConcurrencyLimit(TmpBase):
         handwritten, not generated, so a generator check cannot see them."""
         ROOT = SCRIPTS.parent
         phrase = "at most 3 sub-agents in flight"
+        # SUBAGENT-DISPATCH.md is Chinese since the materials rewrite; the other
+        # six carriers stay English until their own turns.
+        phrases = {"SUBAGENT-DISPATCH.md": "同时最多 3 个"}
         for rel in ("_cursor/rules/workflow_assistant.mdc",      # handwritten source
                     "_trae_cn/rules/workflow-assistant.md",       # converted from it
                     "_cursor/commands/workflow.md",
@@ -564,7 +567,7 @@ class TestWorkflowConcurrencyLimit(TmpBase):
                     "_skills/cursor-agent-team-workflow/SKILL.md",
                     "SUBAGENT-DISPATCH.md"):
             text = (ROOT / rel).read_text(encoding="utf-8")
-            self.assertIn(phrase, text, f"{rel} does not state the concurrency limit")
+            self.assertIn(phrases.get(rel, phrase), text, f"{rel} does not state the concurrency limit")
             self.assertIn("CAT_WORKFLOW_MAX_CONCURRENCY", text, f"{rel} does not name the override")
         # Cursor and Trae CN rules share one body (the existing parity test
         # checks the three-router set; this one the workflow pair)
@@ -581,6 +584,7 @@ class TestWorkflowConcurrencyLimit(TmpBase):
         import dispatch_header as dh
         ROOT = SCRIPTS.parent
         needle = f"at most {dh.CONCURRENCY_HARD_CAP} sub-agents in flight"
+        needle_zh = f"同时最多 {dh.CONCURRENCY_HARD_CAP} 个"   # the one Chinese carrier
         for rel in ("_cursor/rules/workflow_assistant.mdc",
                     "_trae_cn/rules/workflow-assistant.md",
                     "_cursor/commands/workflow.md",
@@ -588,7 +592,8 @@ class TestWorkflowConcurrencyLimit(TmpBase):
                     "_claude/commands/workflow.md",
                     "_skills/cursor-agent-team-workflow/SKILL.md",
                     "SUBAGENT-DISPATCH.md"):
-            self.assertIn(needle, (ROOT / rel).read_text(encoding="utf-8"), rel)
+            self.assertIn(needle_zh if rel == "SUBAGENT-DISPATCH.md" else needle,
+                          (ROOT / rel).read_text(encoding="utf-8"), rel)
 
 
 class TestDoctorInstallLayer(TmpBase):
