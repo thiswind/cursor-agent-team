@@ -176,13 +176,15 @@ What lands on each host:
 | Claude Code | `.claude/skills/`, `.claude/commands/`, `.claude/rules/` |
 | WorkBuddy | `.workbuddy/skills/` (19 skills: master router + six masks + six habits + operation skills), each with `agent_created: true` and WorkBuddy routing cues |
 
+Every installer also lands the closing rule itself: Trae CN and WorkBuddy write the managed `CAT:ROUND-CLOSE` section into the host root's `AGENTS.md`, and Cursor and Claude Code install the same text as a `round-close` rule file, so the closing discipline ships as a product rule rather than guide prose.
+
 Each installer rewrites only its own host's layer. WorkBuddy has no `alwaysApply` rules directory and no standalone command files — routing is via each skill's `description`, and `/<skill-name>` invokes the skill directly. WorkBuddy's cognitive artifacts land in `cursor-agent-team/ai_workspace/` and its topic tree, **never** in `.workbuddy/memory/`, so other host agents reading the same conversation do not lose information. On Windows, replace `python3` with `py -3`.
 
 The WorkBuddy skills under `_workbuddy/skills/` are generated from the host-agnostic `_skills/` and shipped in the repo. If you build CAT from a source checkout where they are missing, run `python3 cursor-agent-team/_scripts/build_workbuddy.py` once before the WorkBuddy installer (and use `--check` as the drift gate).
 
 **Upgrade**: `git submodule update --remote cursor-agent-team`, then run the installer of each host you use again. One line per host.
 
-**Health check**: `python3 cursor-agent-team/_scripts/cat_doctor.py` checks five things: deployment form, version, ignore policy, layout consistency, and whether each host's installed layer matches the product tree. Run it after an upgrade; it names any layer still behind.
+**Health check**: `python3 cursor-agent-team/_scripts/cat_doctor.py` checks six things: deployment form, version, ignore policy, layout consistency, whether each host's installed layer matches the product tree, and whether the host root's `AGENTS.md` carries the round-close rule matching the product text. Run it after an upgrade; it names any layer still behind.
 
 Uninstall: `python3 cursor-agent-team/uninstall.py --platform trae_cn` (or `cursor`, `claude_code`, `workbuddy`). It touches only the files on the install record.
 
