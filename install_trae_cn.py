@@ -131,10 +131,12 @@ def _load_owned_files(info_path):
 
 def _install_agents_md(submodule_dir, project_root):
     """Install AGENTS.md: copy the template on a fresh host, then make sure the
-    CAT routing section is current — on first install AND on reinstall.
-    The template carries no routing section any more (v0.33.5): the section has
-    one source, _CAT_ROUTING_SECTION, and reaches every host root through the
-    same code path, so a fresh install can never lag a refresh by a stance change."""
+    CAT routing section and the round-close section are current — on first
+    install AND on reinstall.
+    The template carries no managed section any more (v0.33.5): each section
+    has one source (the routing stance in _CAT_ROUTING_SECTION, the round-close
+    rule text in _install_utils) and reaches every host root through the same
+    code path, so a fresh install can never lag a refresh by a wording change."""
     agents_src = os.path.join(submodule_dir, AGENTS_FILE)
     agents_dst = os.path.join(project_root, "AGENTS.md")
     if not os.path.exists(agents_src):
@@ -143,9 +145,11 @@ def _install_agents_md(submodule_dir, project_root):
     if not os.path.exists(agents_dst):
         with open(agents_src, encoding="utf-8") as f:
             existing = f.read()
+        content = existing.rstrip("\n") + "\n\n" + _CAT_ROUTING_SECTION.rstrip("\n") + "\n"
+        content = u.apply_round_close_section(content)
         with open(agents_dst, "w", encoding="utf-8") as f:
-            f.write(existing.rstrip("\n") + "\n\n" + _CAT_ROUTING_SECTION.rstrip("\n") + "\n")
-        u.colored_print("✓ AGENTS.md template copied with the current CAT routing section", "green")
+            f.write(content)
+        u.colored_print("✓ AGENTS.md template copied with the current CAT sections", "green")
         return ["AGENTS.md"]
     with open(agents_dst, encoding="utf-8") as f:
         existing = f.read()
@@ -163,7 +167,22 @@ def _install_agents_md(submodule_dir, project_root):
         with open(agents_dst, "a", encoding="utf-8") as f:
             f.write("\n" + _CAT_ROUTING_SECTION)
         u.colored_print("✓ AGENTS.md CAT routing section appended (existing content kept)", "green")
+    _ensure_round_close(agents_dst)
     return []
+
+
+def _ensure_round_close(agents_dst):
+    """Bring the CAT:ROUND-CLOSE section (the 每轮收尾落盘 rule) in AGENTS.md
+    up to the product text; the host's own content is kept byte-identical."""
+    state = u.ensure_round_close_section(os.path.dirname(agents_dst))
+    if state == "refreshed":
+        u.colored_print("✓ AGENTS.md round-close section refreshed (host content kept)", "green")
+    elif state == "appended":
+        u.colored_print("✓ AGENTS.md round-close section appended (existing content kept)", "green")
+    elif state == "created":
+        u.colored_print("✓ AGENTS.md round-close section created", "green")
+    else:
+        u.colored_print("✓ AGENTS.md round-close section already current", "green")
 
 
 def main():

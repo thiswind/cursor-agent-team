@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Cat Doctor - Cold-start & deployment health check for CAT (G9).
 
-One command, five checks (AGENTS-GUIDE sec.5.2 table, machine-run), plus one
+One command, six checks (AGENTS-GUIDE sec.5.2 table, machine-run), plus one
 informational line for the parallel mode (v2.7.0):
 
   form      : which of the two deployment shapes is this host (plain dir /
@@ -17,17 +17,23 @@ informational line for the parallel mode (v2.7.0):
   install   : is the installed layer (skills/rules/commands) the one the
               product tree ships now? (v2.5.1, issue #12; needs an install
               record — n/a on hosts without one)
+  roundclose: does the host root AGENTS.md carry the round-close rule's
+              managed CAT:ROUND-CLOSE section, byte-current with the product
+              text? (expected — and critical when missing — on the hosts
+              whose always-on channel is AGENTS.md, i.e. a .trae or
+              .workbuddy install record; n/a on the rules-directory hosts,
+              where the same text ships as a rule file)
 
   --fleet HOST_ROOTS   run against a list of host repo roots, read-only,
                        tabular summary (for the workshop fleet audit)
   --json               machine-readable
 
-  Under the five checks the output ends with one memory line (3.0.0): how
+  Under the six checks the output ends with one memory line (3.0.0): how
   many memories are active and how many of them are past their stale_after.
   It is a count, not a check — it never changes the verdict. The findings
   themselves are cat_memory.py audit's.
 
-  The five checks answer "is CAT installed correctly here?". Whether the
+  The six checks answer "is CAT installed correctly here?". Whether the
   core paths still work on this version is cat_smoke.py's question; run
   both after an upgrade.
 
@@ -446,6 +452,73 @@ def check_install(host_root: Path, cat_root: Path):
             "detail": "; ".join(r["detail"] for r in per_record)}
 
 
+# The managed AGENTS.md section the installers write for the round-close rule
+# (每轮收尾落盘). This file ships alone in the installed doctor skill, so it
+# carries its own copy of the wording; _scripts/tests/test_round_close_rule.py
+# keeps it byte-equal with _install_utils.ROUND_CLOSE_SECTION.
+ROUND_CLOSE_START = ("<!-- CAT:ROUND-CLOSE START (managed by the "
+                     "cursor-agent-team installers — do not edit between "
+                     "the markers) -->")
+ROUND_CLOSE_END = "<!-- CAT:ROUND-CLOSE END -->"
+ROUND_CLOSE_HEADING = "## 每轮收尾落盘 (Cursor Agent Team)"
+ROUND_CLOSE_BODY = """状态落盘到 `cursor-agent-team/ai_workspace/`，不留在对话里。满足任一触发时机就做一轮收尾：完成一轮实质性工作（方案或决定敲定、一节改完、一轮审阅改完）；换章节、换话题或开始下一阶段之前；每天收工之前；用户说「先停一下」的时候；上下文明细快满、即将被压缩之前。
+
+收尾四步：
+
+1. **话题树**：在话题树 `discussion_topics.md` 对应话题下追加本轮 round 记录。整棵树先写到 `ai_workspace/scratchpad/temp/` 下的临时文件，再经 `python3 cursor-agent-team/_scripts/cat_write.py topic-round <临时文件>` 落盘，它先过 `validate_topic_tree.py` 校验再写入。只追加新 round，不改旧条目，不手改话题树。
+2. **状态笔记**：在 `ai_workspace/notes/` 写或更新状态快照，写清进行到哪一步、已定结论和理由、未决问题、下一步、关键文件路径，标准是下一个会话 3 分钟内能接上。逐行追加用 `python3 cursor-agent-team/_scripts/cat_write.py notes --append "<内容>" <文件名>`。
+3. **计划**：本轮在推进某份计划时，更新对应 `ai_workspace/plans/PLAN-*.md` 的进度和 `ai_workspace/plans/INDEX.md`。
+4. **git**：本轮正文改动和 `ai_workspace/` 状态一起本地提交。被 ignore 的状态文件用 `python3 cursor-agent-team/_scripts/commit_workspace.py <路径...> -m "<提交信息>"` 确认入库，它强制添加并逐个断言真的暂存了。只暂存本轮的文件，提交信息写明改了什么、为什么。
+
+不在项目根新建 HANDOFF、STATE 之类的状态文件，状态唯一信源是 `cursor-agent-team/ai_workspace/`。精确细节以文件和 git 为准，不依赖对话记忆。完整收尾协议见 `cursor-agent-team/AGENTS-GUIDE.md` 第 4 节，可用 `python3 cursor-agent-team/_scripts/closing_protocol.py` 一次跑完。"""
+# what must sit between the two markers in a host AGENTS.md
+ROUND_CLOSE_BETWEEN = f"\n{ROUND_CLOSE_HEADING}\n\n{ROUND_CLOSE_BODY}\n"
+
+
+def check_round_close(host_root: Path) -> dict:
+    """Round-close rule check (v3.1.0): the managed CAT:ROUND-CLOSE section in
+    the host root AGENTS.md exists and is byte-current with the product text.
+
+    The section is EXPECTED on the hosts whose always-on channel is AGENTS.md
+    — a .trae or .workbuddy install record; its absence there is critical
+    (the rule never reaches the host's agents). On the rules-directory hosts
+    (.cursor / .claude records) the same text ships as a rule file and the
+    section is not expected: the check reports n/a and stays green. A present
+    section that drifted from the product wording is critical with the same
+    remedy as a stale install layer: run the installer again."""
+    agents = host_root / "AGENTS.md"
+    text = ""
+    if agents.is_file():
+        try:
+            text = agents.read_text(encoding="utf-8", errors="replace")
+        except OSError:
+            text = ""
+    if ROUND_CLOSE_START in text and ROUND_CLOSE_END in text:
+        m = re.search(re.escape(ROUND_CLOSE_START) + r"(.*?)" + re.escape(ROUND_CLOSE_END),
+                      text, re.S)
+        if m is not None and m.group(1) == ROUND_CLOSE_BETWEEN:
+            return {"status": "ok", "critical": None,
+                    "detail": "round-close section present and current"}
+        return {"status": "critical",
+                "critical": "round-close section drifted in AGENTS.md "
+                            "(run the installer again to refresh it)",
+                "detail": "round-close section present but drifted from the product text"}
+    # no section — is this host supposed to carry one?
+    channel = any(p.parent.name in (".trae", ".workbuddy")
+                  for p in host_root.glob(".*/.cursor-agent-team-installed") if p.is_file())
+    if channel:
+        return {"status": "critical",
+                "critical": "no round-close section in AGENTS.md "
+                            "(run the installer again to add it)",
+                "detail": "no round-close section in AGENTS.md (required on this host)"}
+    if not agents.is_file():
+        return {"status": "ok", "critical": None,
+                "detail": "no AGENTS.md at the host root (check not applicable)"}
+    return {"status": "ok", "critical": None,
+            "detail": "not applicable (on this host the round-close rule "
+                      "ships in the rules directory, not AGENTS.md)"}
+
+
 def check_memory(cat_root: Path) -> dict:
     """Agent memory (3.0.0): (active memories, active memories past
     stale_after). Read from the headers only; a memory whose header cannot
@@ -511,6 +584,7 @@ def doctor(host_root: Path, json_out=False):
     lay = check_layout(host_root)
     inst = check_install(host_root, cat_root)
     par = check_parallel(host_root)
+    rc = check_round_close(host_root)       # v3.1.0: the round-close rule section
     mem = check_memory(cat_root)            # 3.0.0: a count, not a check
 
     criticals = []
@@ -528,11 +602,14 @@ def doctor(host_root: Path, json_out=False):
         criticals.append("irregular layout: " + "; ".join(lay["issues"]))
     if inst["status"] == "critical":
         criticals.append("install layer stale (run the installer again)")
+    if rc["status"] == "critical":
+        criticals.append(rc["critical"])
 
     result = {
         "host": str(host_root), "form": form, "form_detail": form_detail,
         "version": ver, "ignore": ign, "layout": lay, "install": inst,
         "parallel": par,
+        "round_close": rc,
         "memory": mem,
         "criticals": criticals, "ok": not criticals,
     }
@@ -563,6 +640,7 @@ def doctor(host_root: Path, json_out=False):
                     print(f"            ... and {len(stale) - 5} more")
                 for s in rec.get("missing", [])[:5]:
                     print(f"            missing: {s}")
+        print(f"  roundclose: {rc['detail']}  [{rc['status']}]")
         for c in criticals:
             print(f"  CRITICAL: {c}")
         # the last line (3.0.0): agent memory at a glance

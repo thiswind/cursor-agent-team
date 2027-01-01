@@ -13,6 +13,14 @@ _trae_cn/rules/cat-router.md (Trae frontmatter), _cursor/rules/cat-router.mdc
 Claude Code loads it as memory). WorkBuddy has no rules directory (v2.6.0): it
 is routed by the master skill's description, built by build_workbuddy.py.
 
+The round-close rule (每轮收尾落盘) follows the same pattern for the two
+rules-directory hosts without an AGENTS.md writer: _cursor/rules/round-close.mdc
+(alwaysApply: true) and _claude/rules/round-close.md (plain markdown), both
+rendered from ROUND_CLOSE_BODY in _install_utils.py — the same text the Trae CN
+and WorkBuddy installers write into the host root AGENTS.md as the managed
+CAT:ROUND-CLOSE section. On Trae CN the rule travels in AGENTS.md alone; no
+_trae_cn/rules/round-close.md exists, so the rule is never injected twice.
+
 Usage:
     python3 _scripts/convert_rules_trae_cn.py           # write
     python3 _scripts/convert_rules_trae_cn.py --check   # verify, exit 1 on drift
@@ -30,6 +38,9 @@ import argparse
 import os
 import re
 import sys
+
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+import _install_utils  # noqa: E402  (ROUND_CLOSE_BODY — the single rule text)
 
 PRODUCT_ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 
@@ -114,6 +125,20 @@ mask-selection table is in `cursor-agent-team/AGENTS-GUIDE.md`.
 """
 
 
+# The round-close rule (每轮收尾落盘): its body is CAT's single-source rule
+# text (ROUND_CLOSE_BODY in _install_utils.py — the same text the Trae CN and
+# WorkBuddy installers write into the host root AGENTS.md as the managed
+# CAT:ROUND-CLOSE section). These two hosts carry no AGENTS.md writer, so the
+# rule reaches their agents through the rules directory instead, always-on.
+ROUND_CLOSE_MDC_DESC = ("Cursor Agent Team (CAT) 每轮收尾落盘规则：何时收尾、"
+                        "四步落盘（话题树 / 状态笔记 / 计划 / git）。常驻规则。")
+
+
+def render_round_close_mdc() -> str:
+    return (f"---\ndescription: {ROUND_CLOSE_MDC_DESC}\nglobs: \n"
+            f"alwaysApply: true\n---\n{_install_utils.ROUND_CLOSE_BODY.strip()}\n")
+
+
 def parse_mdc(path: str) -> tuple[dict[str, str], str]:
     """Split a .mdc file into (frontmatter dict, body)."""
     with open(path, encoding="utf-8") as f:
@@ -165,7 +190,10 @@ def render_router_claude() -> str:
 def targets() -> list[tuple[str, str]]:
     out = [(os.path.join("_trae_cn", "rules", "cat-router.md"), ROUTER),
            (os.path.join("_cursor", "rules", "cat-router.mdc"), render_router_mdc()),
-           (os.path.join("_claude", "rules", "cat-router.md"), render_router_claude())]
+           (os.path.join("_claude", "rules", "cat-router.md"), render_router_claude()),
+           (os.path.join("_cursor", "rules", "round-close.mdc"), render_round_close_mdc()),
+           (os.path.join("_claude", "rules", "round-close.md"),
+            _install_utils.ROUND_CLOSE_BODY.strip() + "\n")]
     for mdc, out_name, rule_name in RULES:
         out.append((
             os.path.join("_trae_cn", "rules", out_name),

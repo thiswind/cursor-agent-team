@@ -6,7 +6,10 @@ WorkBuddy's native contract is project-level skills under
 `.workbuddy/skills/<name>/SKILL.md` — there is no alwaysApply rules directory
 and no standalone command file (`/<name>` invokes the skill directly). So this
 installer installs skills only; the six working habits and six masks are all
-skills, exactly as in the Claude Code path.
+skills, exactly as in the Claude Code path. Because that leaves no rules
+channel for the round-close rule (每轮收尾落盘), the installer writes it as
+the managed CAT:ROUND-CLOSE section of the host root AGENTS.md — the same
+section the Trae CN installer writes, independent of any host content.
 
 Cognitive artifacts (drafts, findings, handoff snapshots) are NOT written to
 WorkBuddy's `.workbuddy/memory/` — they land in `cursor-agent-team/ai_workspace/`
@@ -125,6 +128,24 @@ def main():
         u.colored_print(f"Error: {len(failed)} skill(s) failed to copy", "red")
         sys.exit(1)
     u.colored_print(f"Skills copied ({len(skill_pairs)} skills)", "green")
+    print()
+
+    # Step 3b: the round-close rule (每轮收尾落盘). WorkBuddy has no rules
+    # directory, so the rule's always-on channel on this host is the managed
+    # CAT:ROUND-CLOSE section in the host root AGENTS.md — the same section the
+    # Trae CN installer writes. A file the installer created is recorded and
+    # removed on uninstall; an existing file only gains the marked section.
+    print("Step 3b: Installing the round-close rule section in AGENTS.md...")
+    agents_state = u.ensure_round_close_section(project_root)
+    agents_created = agents_state == "created"
+    u.colored_print({
+        "created": "✓ AGENTS.md created with the round-close rule section",
+        "appended": "✓ AGENTS.md round-close rule section appended (existing content kept)",
+        "refreshed": "✓ AGENTS.md round-close rule section refreshed (host content kept)",
+        "current": "✓ AGENTS.md round-close rule section already current",
+    }[agents_state], "green")
+    if agents_created:
+        installed.append("AGENTS.md")
     print()
 
     print("Step 4: Recording installation information...")
