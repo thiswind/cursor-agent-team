@@ -98,11 +98,11 @@ CAT 把这条线写进了规则：
 
 ## 4 墙上的规程：你要看，它就念出来
 
-第 3 节把「走不走」交给模型判断。这有一个代价，CAT 2.5 就是为它而来的。
+第 3 节把「走不走」交给模型判断。这有一个代价。墙上的规程就是为它而来的。
 
 判断归模型，也包括**提不提这一条**。绝大多数时候这是对的，总不能每说一句话都报一遍六道关口。但它有个洞：**懂规程的人，干到一半还是会漏掉一条。** 而一条从没被提起的关口，和一条被掂量过之后跳过的关口，从外面看一模一样。
 
-2.5 的办法不是把模型的手绑起来，是把规程贴回墙上：
+这个办法不是把模型的手绑起来，是把规程贴回墙上：
 
 - 平时六条习惯归它自己判断，不提也行。
 - 你说一句「**走完整关口**」或「**必须走路由**」，它就要在调用任何工具之前，在回复的第一段写满六行——从 `NEED-GATE` 到 `VERIFY-GATE`，一条习惯一行——每一行是 `PASS` 或者 `SKIP(理由)`。理由要指向你这一次的请求，「任务简单」不算理由。
@@ -175,13 +175,15 @@ python3 cursor-agent-team/install.py --ide workbuddy    # WorkBuddy
 | Claude Code | `.claude/skills/`、`.claude/commands/`、`.claude/rules/` |
 | WorkBuddy | `.workbuddy/skills/`（19 个 skill：主路由 + 六面具 + 六习惯 + 操作 skill），每个都带 `agent_created: true` 和 WorkBuddy 路由提示 |
 
+每个安装器也把收尾规则本身装进宿主：Trae CN 与 WorkBuddy 把托管的 `CAT:ROUND-CLOSE` 小节写进宿主根 `AGENTS.md`。Cursor 与 Claude Code 把同一段文本装成 `round-close` 规则文件。收尾纪律因此作为产品规则交付，不是指南里的散文。
+
 每个安装器只重写自己平台的那一层，并以 `AGENTS.md` 或规则文件的形式给模型一份常驻的入口说明。WorkBuddy 没有 `alwaysApply` 规则目录，也没有独立的命令文件——路由靠每个 skill 的 `description`，`/<skill 名>` 直接调用。WorkBuddy 的认知产物落在 `cursor-agent-team/ai_workspace/` 及其话题树，**绝不**写进 `.workbuddy/memory/`，这样读同一会话的其他宿主智能体不会丢信息。Windows 上把 `python3` 换成 `py -3`。
 
 `_workbuddy/skills/` 下的 WorkBuddy 技能由 host-agnostic 的 `_skills/` 生成，已随仓库发布。若你从源码检出且这些产物缺失，装 WorkBuddy 前先跑一次 `python3 cursor-agent-team/_scripts/build_workbuddy.py`（用 `--check` 做漂移检查）。
 
 **升级**：`git submodule update --remote cursor-agent-team`，然后把你在用的那个平台的安装器再跑一遍。用几个平台就跑几行。
 
-**体检**：`python3 cursor-agent-team/_scripts/cat_doctor.py` 查五件事——部署形态、版本、忽略规则、布局是否自洽、各平台安装层是否与产品树一致。升级完跑一次，它会告诉你哪一层还落后。
+**体检**：`python3 cursor-agent-team/_scripts/cat_doctor.py`。它查六件事：部署形态、版本、忽略规则、布局是否自洽、各平台安装层是否与产品树一致、宿主根 `AGENTS.md` 的收尾规则托管小节是否与产品文本一致。升级完跑一次，它点名还落后的层。
 
 卸载：`python3 cursor-agent-team/uninstall.py --platform trae_cn`（或 `cursor`、`claude_code`、`workbuddy`）。只动安装登记在册的文件。
 
@@ -208,4 +210,4 @@ python3 -m venv .venv
 
 之后的维护命令和测试套都用 `.venv/bin/python` 运行。Windows 上这个路径是 `.venv\Scripts\python`。
 
-当前版本 **v3.0.0**，改动记录见 [CHANGELOG.md](CHANGELOG.md)。项目的方向说明见 [DIRECTION.md](DIRECTION.md)。
+当前版本见 [VERSION](VERSION)，逐版改动记录见 [CHANGELOG.md](CHANGELOG.md)。项目的方向说明见 [DIRECTION.md](DIRECTION.md)。
