@@ -99,17 +99,17 @@ They share one method: **a change of viewpoint exposes what the last pass could 
 
 ## 4. The regulations on the wall: ask, and it reads them out
 
-Section 3 leaves "run or skip" to the model. That has a cost, and CAT 2.5 exists for it.
+Section 3 leaves "run or skip" to the model. That has a cost. The regulations on the wall exist for it.
 
 Leaving it to the model also includes **whether to mention the habit at all**. Most of the time that is right; an agent cannot report six gates after every sentence. But it leaves a hole: **a professional who knows the regulations still forgets one mid-task.** And a gate that was never mentioned looks exactly like a gate that was weighed and skipped.
 
-What 2.5 does is not to bind the model's hands. It puts the regulations back on the wall:
+What this does is not to bind the model's hands. It puts the regulations back on the wall:
 
 - Day to day, the six habits are the model's own judgment, mentioned or not.
 - Say "**show the gates**" (or "read the regulations out") and it must, before calling any tool, fill the first paragraph of its reply with six lines — `NEED-GATE` through `VERIFY-GATE`, one per habit — each one `PASS` or `SKIP(reason)`. The reason has to point at this request; "simple task" is not a reason.
 - Six `SKIP`s is a correct answer. What is forbidden is a gate that goes unmentioned.
 
-No checkpoints, no enforced pipeline, not one extra word day to day. When you want to see them, it reads them out.
+No checkpoints, no enforced pipeline, not one extra word day to day. When you want to see them, say either line above and it reads them out.
 
 ---
 
@@ -184,7 +184,7 @@ The WorkBuddy skills under `_workbuddy/skills/` are generated from the host-agno
 
 **Upgrade**: `git submodule update --remote cursor-agent-team`, then run the installer of each host you use again. One line per host.
 
-**Health check**: `python3 cursor-agent-team/_scripts/cat_doctor.py` checks six things: deployment form, version, ignore policy, layout consistency, whether each host's installed layer matches the product tree, and whether the host root's `AGENTS.md` carries the round-close rule matching the product text. Run it after an upgrade; it names any layer still behind.
+**Health check**: `python3 cursor-agent-team/_scripts/cat_doctor.py`. It checks six things: deployment form, version, ignore policy, layout consistency, whether each host's installed layer matches the product tree, and whether the host root's `AGENTS.md` carries the managed closing-rule section matching the product text. Run it after an upgrade; it names any layer still behind.
 
 Uninstall: `python3 cursor-agent-team/uninstall.py --platform trae_cn` (or `cursor`, `claude_code`, `workbuddy`). It touches only the files on the install record.
 
@@ -211,4 +211,4 @@ python3 -m venv .venv
 
 Then run the maintenance commands and the test suite with `.venv/bin/python`. On Windows that path is `.venv\Scripts\python`.
 
-Current version **v3.0.0**; see [CHANGELOG.md](CHANGELOG.md). For where the project is headed, see [DIRECTION.md](DIRECTION.md).
+The current version is in [VERSION](VERSION); release-by-release notes are in [CHANGELOG.md](CHANGELOG.md). For where the project is headed, see [DIRECTION.md](DIRECTION.md).
