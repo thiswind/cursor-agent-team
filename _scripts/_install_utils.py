@@ -489,6 +489,83 @@ def print_memory_note(project_root, submodule_dir, cat_dir_name="cursor-agent-te
     return n
 
 
+# ---------------------------------------------------------------------------
+# Round-close rule (每轮收尾落盘) — one text, every host.
+#
+# The installers whose always-on channel is the host root AGENTS.md (Trae CN,
+# WorkBuddy) write it as the managed CAT:ROUND-CLOSE section below, next to
+# the CAT:ROUTING section and independent of it. The hosts with a rules
+# directory (Cursor, Claude Code) receive the same ROUND_CLOSE_BODY rendered
+# by _scripts/convert_rules_trae_cn.py into _cursor/rules/round-close.mdc and
+# _claude/rules/round-close.md. cat_doctor.py carries its own copy of the
+# section text because the installed doctor ships alone; a test keeps the
+# copies equal. No other wording source exists.
+# ---------------------------------------------------------------------------
+
+ROUND_CLOSE_START = ("<!-- CAT:ROUND-CLOSE START (managed by the "
+                     "cursor-agent-team installers — do not edit between "
+                     "the markers) -->")
+ROUND_CLOSE_HEADING = "## 每轮收尾落盘 (Cursor Agent Team)"
+ROUND_CLOSE_END = "<!-- CAT:ROUND-CLOSE END -->"
+
+ROUND_CLOSE_BODY = """状态落盘到 `cursor-agent-team/ai_workspace/`，不留在对话里。满足任一触发时机就做一轮收尾：完成一轮实质性工作（方案或决定敲定、一节改完、一轮审阅改完）；换章节、换话题或开始下一阶段之前；每天收工之前；用户说「先停一下」的时候；上下文明细快满、即将被压缩之前。
+
+收尾四步：
+
+1. **话题树**：在话题树 `discussion_topics.md` 对应话题下追加本轮 round 记录。整棵树先写到 `ai_workspace/scratchpad/temp/` 下的临时文件，再经 `python3 cursor-agent-team/_scripts/cat_write.py topic-round <临时文件>` 落盘，它先过 `validate_topic_tree.py` 校验再写入。只追加新 round，不改旧条目，不手改话题树。
+2. **状态笔记**：在 `ai_workspace/notes/` 写或更新状态快照，写清进行到哪一步、已定结论和理由、未决问题、下一步、关键文件路径，标准是下一个会话 3 分钟内能接上。逐行追加用 `python3 cursor-agent-team/_scripts/cat_write.py notes --append "<内容>" <文件名>`。
+3. **计划**：本轮在推进某份计划时，更新对应 `ai_workspace/plans/PLAN-*.md` 的进度和 `ai_workspace/plans/INDEX.md`。
+4. **git**：本轮正文改动和 `ai_workspace/` 状态一起本地提交。被 ignore 的状态文件用 `python3 cursor-agent-team/_scripts/commit_workspace.py <路径...> -m "<提交信息>"` 确认入库，它强制添加并逐个断言真的暂存了。只暂存本轮的文件，提交信息写明改了什么、为什么。
+
+不在项目根新建 HANDOFF、STATE 之类的状态文件，状态唯一信源是 `cursor-agent-team/ai_workspace/`。精确细节以文件和 git 为准，不依赖对话记忆。完整收尾协议见 `cursor-agent-team/AGENTS-GUIDE.md` 第 4 节，可用 `python3 cursor-agent-team/_scripts/closing_protocol.py` 一次跑完。"""
+
+# The full managed section: markers, heading, body, markers. One trailing
+# newline; the writers strip it as their shapes need.
+ROUND_CLOSE_SECTION = (
+    f"{ROUND_CLOSE_START}\n{ROUND_CLOSE_HEADING}\n\n"
+    f"{ROUND_CLOSE_BODY}\n{ROUND_CLOSE_END}\n")
+
+# The text between the two markers, used for exact drift comparison.
+ROUND_CLOSE_BETWEEN = f"\n{ROUND_CLOSE_HEADING}\n\n{ROUND_CLOSE_BODY}\n"
+
+
+def apply_round_close_section(text: str) -> str:
+    """Return `text` with the CAT:ROUND-CLOSE section current.
+
+    Two shapes:
+      1. markers present — replace between START and END in place; every
+         byte outside the markers is preserved;
+      2. no markers — append the section at the end.
+    """
+    if ROUND_CLOSE_START in text:
+        pat = re.compile(re.escape(ROUND_CLOSE_START) + r".*?" + re.escape(ROUND_CLOSE_END), re.S)
+        return pat.sub(lambda _m: ROUND_CLOSE_SECTION.rstrip("\n"), text, count=1)
+    return text.rstrip("\n") + "\n\n" + ROUND_CLOSE_SECTION
+
+
+def ensure_round_close_section(project_root):
+    """Make the host root AGENTS.md carry the current CAT:ROUND-CLOSE section.
+
+    Returns one of: "created" (no AGENTS.md existed; the file now holds only
+    this section — the installer records it, so uninstall removes the file),
+    "appended", "refreshed", or "current". The host's own content is never
+    rewritten; only the text between the CAT markers is CAT's."""
+    agents_path = os.path.join(project_root, "AGENTS.md")
+    if not os.path.exists(agents_path):
+        with open(agents_path, "w", encoding="utf-8") as f:
+            f.write(ROUND_CLOSE_SECTION)
+        return "created"
+    with open(agents_path, encoding="utf-8") as f:
+        existing = f.read()
+    marked = ROUND_CLOSE_START in existing
+    updated = apply_round_close_section(existing)
+    if updated == existing:
+        return "current"
+    with open(agents_path, "w", encoding="utf-8") as f:
+        f.write(updated)
+    return "refreshed" if marked else "appended"
+
+
 def warn_if_ignored(project_root, pattern):
     """Warn if the host .gitignore hides the submodule path."""
     gi_path = os.path.join(project_root, ".gitignore")
