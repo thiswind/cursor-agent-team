@@ -23,7 +23,6 @@ Prerequisites:
     Use a pinned plain directory (default) or submodule. See docs/DEPLOYMENT.md.
 """
 
-import json
 import os
 import sys
 
@@ -57,15 +56,6 @@ def _discover_skill_dirs(submodule_dir):
     return pairs
 
 
-def _load_owned_files(info_path):
-    """Read previously-installed file list so re-installs overwrite only our files."""
-    try:
-        with open(info_path, "r", encoding="utf-8") as f:
-            return set(json.load(f).get("files", []))
-    except (FileNotFoundError, ValueError):
-        return set()
-
-
 def main():
     script_path = os.path.abspath(__file__)
     submodule_dir = u.get_submodule_dir(script_path)
@@ -77,7 +67,6 @@ def main():
     print()
 
     print("Step 1: Checking environment...")
-    u.protect_layer(project_root, ".workbuddy")
     ok, msg = u.check_environment(project_root, submodule_dir)
     if not ok:
         u.colored_print(f"Error: {msg}", "red")
@@ -91,6 +80,9 @@ def main():
             "Error: no WorkBuddy skills found in _workbuddy/skills/. "
             "Run: python3 cursor-agent-team/_scripts/build_workbuddy.py", "red")
         sys.exit(1)
+
+    layer = u.InstallLayer(project_root, submodule_dir, ".workbuddy", "workbuddy",
+                           dirs=skill_pairs, agents=u.apply_round_close_section)
 
     print("Step 2: Creating directory structure...")
     u.ensure_dir(os.path.join(project_root, ".workbuddy", "skills"))
@@ -119,39 +111,10 @@ def main():
     u.print_memory_note(project_root, submodule_dir)
     print()
 
-    print("Step 3: Copying WorkBuddy skills...")
-    info_path = os.path.join(project_root, ".workbuddy", ".cursor-agent-team-installed")
-    owned_files = _load_owned_files(info_path)
-    installed, failed = u.copy_dirs(skill_pairs, submodule_dir, project_root,
-                                    owned_files=owned_files)
-    if failed:
-        u.colored_print(f"Error: {len(failed)} skill(s) failed to copy", "red")
-        sys.exit(1)
-    u.colored_print(f"Skills copied ({len(skill_pairs)} skills)", "green")
-    print()
-
-    # Step 3b: the round-close rule (每轮收尾落盘). WorkBuddy has no rules
-    # directory, so the rule's always-on channel on this host is the managed
-    # CAT:ROUND-CLOSE section in the host root AGENTS.md — the same section the
-    # Trae CN installer writes. A file the installer created is recorded and
-    # removed on uninstall; an existing file only gains the marked section.
-    print("Step 3b: Installing the round-close rule section in AGENTS.md...")
-    agents_state = u.ensure_round_close_section(project_root)
-    agents_created = agents_state == "created"
-    u.colored_print({
-        "created": "✓ AGENTS.md created with the round-close rule section",
-        "appended": "✓ AGENTS.md round-close rule section appended (existing content kept)",
-        "refreshed": "✓ AGENTS.md round-close rule section refreshed (host content kept)",
-        "current": "✓ AGENTS.md round-close rule section already current",
-    }[agents_state], "green")
-    if agents_created:
-        installed.append("AGENTS.md")
-    print()
-
-    print("Step 4: Recording installation information...")
+    print("Step 3: Installing skills and AGENTS.md round-close rule section...")
     version = u.get_version(submodule_dir)
-    u.write_install_info(info_path, version, "workbuddy", installed)
-    u.colored_print("Installation information recorded", "green")
+    installed = layer.install(version)
+    u.colored_print("✓ Installation information recorded", "green")
     print()
 
     # Same closing note as the other three installers (issue #16): each
@@ -166,9 +129,10 @@ def main():
     u.colored_print("Platform layer installed. Review state tracking above before closing.", "green")
     print("=" * 42)
     print()
-    print("Installed skills:")
-    for src, dst in skill_pairs:
-        print(f"  OK  {dst}")
+    print("Installed skill entry points:")
+    for _, dst in skill_pairs:
+        if f"{dst}/SKILL.md" in installed:
+            print(f"  OK  {dst}")
     print()
     print(f"Version: {version}")
     print()

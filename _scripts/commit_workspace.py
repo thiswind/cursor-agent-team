@@ -35,6 +35,10 @@ def _locate_cat_root(script_dir: Path) -> Path:
             cat = anc / "cursor-agent-team"                 # installed form: host root
             if (cat / "_scripts").is_dir():
                 return cat
+    # An explicitly targeted host may also be called from a standalone copy.
+    if os.environ.get("CAT_HOST_ROOT"):
+        host = Path(os.environ["CAT_HOST_ROOT"]).expanduser().resolve()
+        return host / "cursor-agent-team"
     raise SystemExit(
         "commit_workspace: cannot locate cursor-agent-team/ from "
         f"{script_dir}; set CAT_PRODUCT_ROOT=<path to cursor-agent-team>")
@@ -74,7 +78,7 @@ def state_owner(product):
     if root not in (product, host):
         raise CommitError("unexpected Git owner. Use --no-commit for disk only.")
     if (host / ".git").exists():
-        sys.path.insert(0, str(product / "_scripts"))
+        sys.path.insert(0, str(CAT_ROOT / "_scripts"))
         from cat_doctor import detect_form, check_layout
         form, detail = detect_form(host, product.name)
         issues = check_layout(host, product.name)["issues"]
@@ -82,6 +86,50 @@ def state_owner(product):
         if form != expected or issues:
             raise CommitError(f"ambiguous state repository: {detail}, {issues}")
     return root
+
+
+def _guard_checkout(start, target):
+    """An override may select an external host, never a sibling worktree."""
+    for here in (start, *start.parents):
+        if here.parent.name == "worktrees" and here.parent.parent.name == ".cat":
+            if here != target:
+                raise CommitError("wrong checkout: clear CAT overrides and use this worktree")
+            break
+    for here in (start, *start.parents):
+        if here == target:
+            return
+        if (here / ".git").exists():
+            # Within a submodule the host is one level further up.
+            if here.name == "cursor-agent-team" and (here.parent / ".git").exists():
+                continue
+            if (target / ".git").exists():
+                def common(root):
+                    name = git(root, "rev-parse", "--git-common-dir").removesuffix(b"\n")
+                    return (root / os.fsdecode(name)).resolve()
+                if common(here) == common(target):
+                    raise CommitError("wrong checkout: CAT target is a different Git worktree")
+            return
+
+
+def cli_target():
+    override = os.environ.get("CAT_HOST_ROOT")
+    product = CAT_ROOT
+    if override:
+        host = Path(override).expanduser().resolve()
+        if host == CAT_ROOT.parent and (host / ".git").exists():
+            product = CAT_ROOT
+        elif host == CAT_ROOT or (host.name == "cursor-agent-team" and (host / "ai_workspace").is_dir()):
+            product = host
+        else:
+            product = host / "cursor-agent-team"
+        if os.environ.get("CAT_PRODUCT_ROOT") and product != CAT_ROOT:
+            raise CommitError("CAT_PRODUCT_ROOT and CAT_HOST_ROOT disagree")
+    if product.is_symlink() or not product.is_dir():
+        raise CommitError(f"invalid CAT product directory: {product}")
+    host = product.parent if (product.parent / ".git").exists() else product
+    _guard_checkout(Path.cwd().resolve(), host)
+    _guard_checkout(SCRIPT_DIR, host)
+    return product, state_owner(product)
 
 
 def digest(path):
@@ -263,17 +311,15 @@ def main():
     parser.add_argument("--check-only", action="store_true", help="only check tracking")
     args = parser.parse_args()
     try:
-        start = Path(os.environ.get("CAT_HOST_ROOT", CAT_ROOT)).resolve()
-        # A legacy override can name the parent of a real submodule.
-        root = state_owner(CAT_ROOT) if CAT_ROOT.is_relative_to(start) else repository(start)
-    except (OSError, CommitError) as exc:
-        print(f"ERROR: not a git repository (disk only): {exc}")
+        product, root = cli_target()
+    except (ImportError, ValueError, OSError, CommitError) as exc:
+        print(f"ERROR: cannot select state repository (disk only): {exc}")
         return 2
     try:
         expected = {}
         for name in args.paths:
             path = root / name
-            if root == CAT_ROOT and not Path(name).is_absolute() and Path(name).parts[:1] == (root.name,):
+            if root == product and not Path(name).is_absolute() and Path(name).parts[:1] == (root.name,):
                 path = root.parent / name
             if path.is_dir():
                 raise CommitError(f"{name} is a directory: specify individual files")

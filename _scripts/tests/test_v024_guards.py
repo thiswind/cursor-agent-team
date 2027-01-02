@@ -947,7 +947,7 @@ class TestInstallRecordMd5(TmpBase):
         f.write_text("crew skill\n", encoding="utf-8")
         marker = host / ".trae" / ".cursor-agent-team-installed"
         u.write_install_info(str(marker), "v2.5.1", "trae_cn",
-                             [".trae/skills/cursor-agent-team-crew/SKILL.md"])
+                             {".trae/skills/cursor-agent-team-crew/SKILL.md": f.read_bytes()})
         rec = json.loads(marker.read_text(encoding="utf-8"))
         self.assertEqual(rec["md5"], {".trae/skills/cursor-agent-team-crew/SKILL.md":
                                       hashlib.md5(b"crew skill\n").hexdigest()})
@@ -1484,6 +1484,11 @@ class TestAgentsMdRoutingRefresh(unittest.TestCase):
         self.assertTrue(out.endswith(self.HOST_TAIL))
         self.assertEqual(out.count("## CAT Routing"), 1)
 
+    def test_legacy_routing_keeps_unheaded_host_tail(self):
+        m = self._mod()
+        tail = "This is a local rule.\r\n"
+        self.assertTrue(m._replace_routing_section(self.LEGACY + tail).endswith(tail))
+
     def test_legacy_append_at_eof_is_replaced(self):
         m = self._mod()
         out = m._replace_routing_section(self.HOST_HEAD + self.LEGACY)
@@ -1532,60 +1537,95 @@ class TestAgentsMdRoutingRefresh(unittest.TestCase):
         self.assertNotIn("CAT:ROUTING", t)
 
 
-class TestInstallerRefreshesUnrecordedCatSkills(TmpBase):
-    """Fleet audit 2026-12-01: 36/38 hosts had master/mask skills that no
-    install record listed, so copy_dirs skipped them on every re-install and
-    the install layer froze at v0.20-v0.29. Files inside a CAT skill dir are
-    CAT's by construction and must be refreshed; foreign files stay."""
+class TestInstallerLayer(TmpBase):
+    def setUp(self):
+        super().setUp()
+        self.host, self.src = self.dir / "host", self.dir / "src"
+        self.src.mkdir()
+        (self.src / "skill").mkdir()
+        (self.src / "skill/SKILL.md").write_bytes(b"new skill")
+        (self.src / "command").write_bytes(b"new command")
+        self.cmd = ".trae/commands/crew.md"
+        self.skill = ".trae/skills/cursor-agent-team/SKILL.md"
+        self.marker = self.host / ".trae/.cursor-agent-team-installed"
 
-    def _host(self):
-        host = self.dir / "host"
-        (host / ".trae" / "skills" / "cursor-agent-team").mkdir(parents=True)
-        (host / ".trae" / "skills" / "cursor-agent-team-crew").mkdir(parents=True)
-        (host / ".trae" / "skills" / "cursor-agent-team-crew" / "scripts").mkdir()
-        (host / ".trae" / "skills" / "cursor-agent-team" / "SKILL.md").write_text("STALE MASTER\n", encoding="utf-8")
-        (host / ".trae" / "skills" / "cursor-agent-team-crew" / "SKILL.md").write_text("STALE CREW\n", encoding="utf-8")
-        (host / ".trae" / "skills" / "cursor-agent-team-crew" / "scripts" / "cat_write.py").write_text("# stale\n", encoding="utf-8")
-        (host / ".trae" / "skills" / "cursor-agent-team-crew" / "my-notes.md").write_text("host-owned\n", encoding="utf-8")
-        (host / ".trae" / "skills" / "my-own-skill").mkdir()
-        (host / ".trae" / "skills" / "my-own-skill" / "SKILL.md").write_text("HOST SKILL\n", encoding="utf-8")
-        return host
-
-    def _src(self):
-        src = self.dir / "src"
-        (src / "cursor-agent-team" / "scripts").mkdir(parents=True)
-        (src / "cursor-agent-team" / "SKILL.md").write_text("FRESH MASTER\n", encoding="utf-8")
-        (src / "cursor-agent-team-crew" / "scripts").mkdir(parents=True)
-        (src / "cursor-agent-team-crew" / "SKILL.md").write_text("FRESH CREW\n", encoding="utf-8")
-        (src / "cursor-agent-team-crew" / "scripts" / "cat_write.py").write_text("# fresh\n", encoding="utf-8")
-        return src
-
-    def test_unrecorded_cat_skill_files_are_refreshed(self):
+    def layer(self):
         import _install_utils as u
-        host, src = self._host(), self._src()
-        owned = []  # legacy record: lists nothing under skills/cursor-agent-team*
-        u.copy_dirs([("cursor-agent-team", ".trae/skills/cursor-agent-team"),
-                     ("cursor-agent-team-crew", ".trae/skills/cursor-agent-team-crew")],
-                    str(src), str(host), owned_files=owned)
-        self.assertEqual((host / ".trae/skills/cursor-agent-team/SKILL.md").read_text(), "FRESH MASTER\n")
-        self.assertEqual((host / ".trae/skills/cursor-agent-team-crew/SKILL.md").read_text(), "FRESH CREW\n")
-        self.assertEqual((host / ".trae/skills/cursor-agent-team-crew/scripts/cat_write.py").read_text(), "# fresh\n")
+        return u.InstallLayer(self.host, self.src, ".trae", "trae_cn",
+                              [("command", self.cmd)], [("skill", str(Path(self.skill).parent))])
 
-    def test_host_files_inside_cat_skill_dir_are_kept(self):
-        import _install_utils as u
-        host, src = self._host(), self._src()
-        u.copy_dirs([("cursor-agent-team-crew", ".trae/skills/cursor-agent-team-crew")],
-                    str(src), str(host), owned_files=[])
-        self.assertEqual((host / ".trae/skills/cursor-agent-team-crew/my-notes.md").read_text(), "host-owned\n")
+    def test_skill_conflict_stops_before_command_copy(self):
+        from unittest.mock import patch
+        file = self.host / self.skill
+        file.parent.mkdir(parents=True)
+        file.write_bytes(b"custom")
+        with patch.dict("os.environ", CAT_PRESERVE_UNRECORDED=""):
+            with self.assertRaises(SystemExit):
+                self.layer()
+        self.assertFalse((self.host / self.cmd).exists())
+        self.assertEqual(file.read_bytes(), b"custom")
 
-    def test_host_owned_skill_dirs_are_never_touched(self):
+    def test_first_install_after_unrecorded_command_copy(self):
+        path = self.host / self.cmd
+        path.parent.mkdir(parents=True)
+        path.write_bytes((self.src / "command").read_bytes())
+        self.layer().install("v1")
+        self.assertEqual(set(json.loads(self.marker.read_bytes())["files"]), {self.cmd, self.skill})
+
+    def test_legacy_path_or_wrong_platform_cannot_authorize_overwrite(self):
+        self.layer().install("v1")
+        rec = json.loads(self.marker.read_bytes())
+        for rel in (self.skill, self.cmd):
+            path = self.host / rel
+            before = path.read_bytes()
+            path.write_bytes(b"host")
+            for attrs in ({"md5": {}}, {"platform": "cursor", "md5": {
+                    rel: hashlib.md5(b"host").hexdigest()}}):
+                self.marker.write_text(json.dumps({**rec, **attrs}))
+                with self.assertRaises(SystemExit):
+                    self.layer()
+                self.assertEqual(path.read_bytes(), b"host")
+            path.write_bytes(before)
+
+    def test_interrupted_upgrade_and_record_failure_can_retry(self):
+        from unittest.mock import patch
         import _install_utils as u
-        self.assertFalse(u._is_cat_owned_target("x", ".trae/skills/my-own-skill/SKILL.md"))
-        self.assertFalse(u._is_cat_owned_target("x", ".claude/skills/crew/SKILL.md"))
-        self.assertFalse(u._is_cat_owned_target("x", ".trae/rules/cat-router.md"))
-        self.assertFalse(u._is_cat_owned_target("x", ".cursor/commands/crew.md"))
-        self.assertFalse(u._is_cat_owned_target("x", ".trae/skills/cursor-agent-team/my-notes.md"))
-        self.assertTrue(u._is_cat_owned_target("x", ".trae/skills/cursor-agent-team-writes/scripts/cat_write.py"))
+        self.layer().install("v1")
+        prior = self.marker.read_bytes()
+        (self.src / "command").write_bytes(b"v2")
+        (self.src / "skill/SKILL.md").write_bytes(b"skill v2")
+        (self.host / self.cmd).write_bytes(b"v2")  # first file already swapped
+        skill = self.host / self.skill
+        skill.chmod(0o750)
+        replace = u.os.replace
+        def interrupt(src, dst):
+            if dst == self.marker:
+                raise OSError("interrupted")
+            replace(src, dst)
+        with patch.object(u.os, "replace", side_effect=interrupt):
+            with self.assertRaises(OSError):
+                self.layer().install("v2")
+        self.assertEqual(self.marker.read_bytes(), prior)
+        self.assertEqual(skill.read_bytes(), b"skill v2")
+        self.assertEqual(skill.stat().st_mode & 0o777, 0o750)
+        self.layer().install("v2")
+        self.assertEqual(json.loads(self.marker.read_bytes())["version"], "v2")
+
+    def test_host_agents_bytes_and_mode_survive_atomic_refresh(self):
+        from unittest.mock import patch
+        import _install_utils as u
+        self.host.mkdir()
+        agents = self.host / "AGENTS.md"
+        raw = b"# host\r\n\r\n\r\n"
+        agents.write_bytes(raw)
+        agents.chmod(0o600)
+        with patch.object(u.os, "replace", side_effect=OSError("interrupted")):
+            with self.assertRaises(OSError):
+                u.ensure_round_close_section(self.host)
+        self.assertEqual(agents.read_bytes(), raw)
+        u.ensure_round_close_section(self.host)
+        self.assertTrue(agents.read_bytes().startswith(raw))
+        self.assertEqual(agents.stat().st_mode & 0o777, 0o600)
 
 
 class TestVerifyResponseStamp(TmpBase):

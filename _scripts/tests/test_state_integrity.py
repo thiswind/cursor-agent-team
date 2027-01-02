@@ -206,7 +206,7 @@ def test_preexisting_unstaged_note_not_adopted(cat):
     assert r.returncode and note.read_text() == 'private unrelated draft'
 
 
-def test_real_submodule_commit_and_failure(cat, tmp_path):
+def test_real_submodule_commit_and_failure(cat, tmp_path, monkeypatch):
     remote = tmp_path / 'source'
     cat.rename(remote)
     init(remote)
@@ -219,6 +219,14 @@ def test_real_submodule_commit_and_failure(cat, tmp_path):
     r = run(cat, 'closing_protocol', '--note', 'first', '--memory-skipped', 'demo')
     assert r.returncode == 0 and changed(cat) == {str(NOTE).encode()}, r.stdout
     assert git(cat.parent, 'rev-parse', 'HEAD') == parent
+    monkeypatch.setenv("CAT_HOST_ROOT", str(cat.parent))
+    for name in (NOTE, Path(CAT) / NOTE):
+        (cat / NOTE).write_text(str(name))
+        r = subprocess.run([sys.executable, "-B", str(ROOT / "_scripts/commit_workspace.py"),
+                            str(name)], cwd=tmp_path, capture_output=True, text=True)
+        assert r.returncode == 0 and changed(cat) == {str(NOTE).encode()}, r.stdout
+        assert git(cat.parent, "rev-parse", "HEAD") == parent
+    monkeypatch.delenv("CAT_HOST_ROOT")
     hook = Path(git(cat, 'rev-parse', '--absolute-git-dir').decode().strip()) / 'hooks/pre-commit'
     hook.write_text('#!/bin/sh\nexit 1\n')
     hook.chmod(0o755)
@@ -342,6 +350,7 @@ def test_context_decisions_exclude_retired_and_stale_records(cat):
     decision("20200101-010103", "old choice", "status: active\nstale_after: 2020-01-02")
     r = run(cat, "cat_context")
     assert r.returncode == 0 and "current choice" in r.stdout and "过期" in r.stdout
+    assert '010102-example.md":3' in r.stdout
     assert "retired" not in r.stdout and "old choice" not in r.stdout and "overwrite files" not in r.stdout
 
 
@@ -368,3 +377,61 @@ def test_unregistered_nested_repo_blocks_auto_close(cat):
     r = run(cat, "closing_protocol", "--memory-skipped", "demo", "--note", "local")
     assert r.returncode and "ambiguous state repository" in r.stdout
     assert not (cat / NOTE).exists()
+
+
+def test_first_export_interrupt_never_publishes_unpinned_product(tmp_path, monkeypatch):
+    monkeypatch.syspath_prepend(str(ROOT / "_scripts"))
+    import vendor_cat
+    host = tmp_path / "host"
+    host.mkdir()
+    init(host)
+    dest = host / CAT
+    monkeypatch.setattr(vendor_cat, "snapshot", lambda rev: {"VERSION": (b"new", 0o644)})
+    write_product = vendor_cat.write_product
+    def fail(path, *args):
+        path.mkdir()
+        (path / "VERSION").write_text("partial")
+        raise OSError("interrupted")
+    monkeypatch.setattr(vendor_cat, "write_product", fail)
+    with pytest.raises(OSError):
+        vendor_cat.export(host, "a" * 40)
+    assert not dest.exists()
+    monkeypatch.setattr(vendor_cat, "write_product", write_product)
+    vendor_cat.export(host, "a" * 40)
+    assert (dest / ".cat-revision").read_text().strip() == "a" * 40
+    (dest / ".cat-revision").rename(dest / "unknown")
+    with pytest.raises(ValueError, match="existing directory"):
+        vendor_cat.export(host, "a" * 40)
+
+
+def test_topic_status_is_scoped_and_duplicates_are_gaps(cat):
+    tree = cat / TREE
+    text = """### [A] 本轮目标
+- **状态**：active
+- round_02: 保留
+| ID | Title | Status |
+| [A] | unrelated | closed |
+## Topic Index
+| 编号 | 状态 | 标题 |
+| --- | --- | --- |
+| [A] | active | 本轮目标 |
+## Appendix
+| [A] | unrelated | closed |
+"""
+    tree.write_text(text)
+    r = run(cat, "cat_context")
+    assert "本轮目标" in r.stdout and "状态冲突" not in r.stdout
+    for before, after in (("## Appendix", "| [A] | closed | 重复 |\n## Appendix"),
+                          ("- round_02", "- Status: paused\n- round_02")):
+        tree.write_text(text.replace(before, after))
+        r = run(cat, "cat_context")
+        assert "状态冲突" in r.stdout and "本轮目标" not in r.stdout and "保留" in r.stdout
+
+
+def test_board_refers_to_subject_line(cat):
+    msg = cat / WS / "board/20270101-112233-P2-001.md"
+    msg.parent.mkdir(exist_ok=True)
+    msg.write_text("id: 20270101-112233-P2-001\nfrom: P2\nto: main\ntime: 2027-01-01T11:22:33\n"
+                   "subject: 完成核对\nrefs: \n\nbody\n")
+    r = run(cat, "cat_context")
+    assert 'P2-001.md":5' in r.stdout and "完成核对" in r.stdout

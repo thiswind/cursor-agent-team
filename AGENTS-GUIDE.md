@@ -183,7 +183,7 @@ CAT 在宿主仓里只有两种部署形态，长什么样、要留意什么见�
 | 普通目录（默认） | `cursor-agent-team/` 是宿主仓里一个正常的被跟踪目录 | v2.7.0 起嵌套 `.gitignore` 默认跟踪智能体记忆（`discussion_topics.md`、`plans/**`、`notes/`、`scratchpad/`、会话记录、各 README），只排除运行期区（`temp/`、`sessions/`、`scratchpad/temp/`、`*.bak`、`*.log`）和灵感卡，提交逐个点名文件。新文件被 Git 忽略时先核对原因，不强制添加 |
 | 子模块 | `cursor-agent-team` 是一个 gitlink（模式 160000），钉在上游某个 tag 上 | `ai_workspace/` 在子模块内，git 不允许往子模块路径添加文件，宿主仓存不下状态层。v0.24 起嵌套白名单 `.gitignore` 让被跟踪的状态文件用一次普通 `git add` 进子模块自己的仓。提交走 `_scripts/commit_workspace.py`，工具自动定位子仓，路径相对它来写。先切到私有本地分支。分离头指针时自动提交会停止，父仓指针不会随之更新。并用 `cat_doctor.py` 检查状态文件确实被跟踪 |
 
-普通目录形态下，提交走 `python3 cursor-agent-team/_scripts/commit_workspace.py`。并行会话（第 6 节）只有这种形态能用。
+普通目录形态下，提交走 `python3 cursor-agent-team/_scripts/commit_workspace.py`。并行会话（第 6 节）只有这种形态能用。外部脚本可用 `CAT_HOST_ROOT` 明确指定宿主，工具仍按目标产品识别所属仓。分叉须使用本检出，清除指向其他检出的覆盖变量。写入网关、预检与接力依赖 `fcntl`，请使用 macOS、Linux 或 WSL。
 
 ### 5.2 冷启动自检
 
@@ -202,7 +202,7 @@ python3 cursor-agent-team/_scripts/cat_smoke.py     # 核心路径在这个版�
 
 1. 先看变化。子模块形态在 `cursor-agent-team/` 里先 `git fetch --tags`，再用 `git log --oneline HEAD..<目标 tag>` 列出当前提交到目标 tag 之间的提交，CHANGELOG 先读。普通目录比对新旧两个 VERSION 文件。
 2. 动手之前重跑一遍 5.2 的体检，确认形态完好。
-3. 按 `docs/DEPLOYMENT.md` 的固定提交步骤更新普通目录或子模块。已有工作区、配置、私有分支和本地定制先备份，再更新各安装层。安装器发现有摘要记录的安装文件被本地修改时停止，宿主根的托管小节单独刷新。
+3. 按 `docs/DEPLOYMENT.md` 的固定提交步骤更新普通目录或子模块。已有工作区、配置、私有分支和本地定制先备份，再更新各安装层。命令、规则、技能先统一核对。已有文件与新源不同且无法由本平台旧摘要确认时，先保留定制并人工协调。宿主根只刷新托管小节。安装中断后用同一产品提交重试。
 4. 跑 `python3 cursor-agent-team/_scripts/cat_doctor.py`，再跑 `python3 cursor-agent-team/_scripts/cat_smoke.py`。宿主里带安装层产物的，产品树里再跑 `python3 _scripts/build_commands.py --check` 和一轮测试。
 5. 话题树追加一轮版本记录，经写入口的校验器，再用 `python3 cursor-agent-team/_scripts/commit_workspace.py` 提交。子模块形态下提交做在子模块自己的仓里，路径相对子仓根填写。
 6. 宿主的树缺早期模板骨架的，同一轮补齐，不往后拖。

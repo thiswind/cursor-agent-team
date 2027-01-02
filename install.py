@@ -70,7 +70,6 @@ def install_cursor():
 
     # Step 1: Environment check
     print("Step 1: Checking environment...")
-    u.protect_layer(project_root, ".cursor", COMMAND_FILES + RULE_FILES)
     ok, msg = u.check_environment(project_root, submodule_dir)
     if not ok:
         u.colored_print(f"Error: {msg}", "red")
@@ -79,6 +78,9 @@ def install_cursor():
     print()
 
     # Step 2: Create directories
+    layer = u.InstallLayer(project_root, submodule_dir, ".cursor", "cursor",
+                           COMMAND_FILES + RULE_FILES)
+
     print("Step 2: Creating directory structure...")
     u.ensure_dir(os.path.join(project_root, ".cursor", "commands"))
     u.ensure_dir(os.path.join(project_root, ".cursor", "rules"))
@@ -108,21 +110,9 @@ def install_cursor():
     u.print_memory_note(project_root, submodule_dir)
     print()
 
-    # Step 3: Copy files
-    print("Step 3: Copying files...")
-    all_files = COMMAND_FILES + RULE_FILES
-    installed, failed = u.copy_files(all_files, submodule_dir, project_root)
-    if failed:
-        u.colored_print(f"Error: {len(failed)} file(s) failed to copy", "red")
-        sys.exit(1)
-    u.colored_print("✓ Files copied", "green")
-    print()
-
-    # Step 4: Installation record
-    print("Step 4: Recording installation information...")
+    print("Step 3: Installing platform layer...")
     version = u.get_version(submodule_dir)
-    info_path = os.path.join(project_root, ".cursor", ".cursor-agent-team-installed")
-    u.write_install_info(info_path, version, "cursor", installed)
+    installed = layer.install(version)
     u.colored_print("✓ Installation information recorded", "green")
     print()
 

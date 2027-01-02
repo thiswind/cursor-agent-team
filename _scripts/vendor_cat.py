@@ -69,19 +69,41 @@ def export(host, rev, previous=None):
         from cat_doctor import check_layout
         if check_layout(host)["issues"]:
             raise ValueError("resolve the CAT submodule registration before importing a plain directory")
+    existing = dest.exists()
     if pin.exists():
         recorded = pin.read_text().strip()
         if previous is not None and previous != recorded:
             raise ValueError("previous revision disagrees with .cat-revision")
         previous = recorded
-    if dest.exists() and previous is None:
+    if existing and previous is None:
         raise ValueError("existing directory: supply --previous OLD_COMMIT after reviewing its origin")
     old = snapshot(previous) if previous is not None else {}
     new = snapshot(rev)
+    if git(host, "diff", "--cached", "--name-only", "--", NAME):
+        raise ValueError("resolve staged CAT changes before exporting")
+    if existing:
+        _validate_destination(pin, host)
+        if not dest.is_dir():
+            raise ValueError("product directory changed during import")
+        write_product(dest, rev, old, new)
+    else:
+        # Same filesystem as the final name. An interruption cannot expose
+        # a half-installed product or leave an unpinned directory at NAME.
+        with tempfile.TemporaryDirectory(prefix=".cat-import-", dir=host) as tmp:
+            staged = Path(tmp) / NAME
+            write_product(staged, rev, old, new)
+            if os.path.lexists(dest):
+                raise ValueError(f"destination appeared during import: {dest}")
+            staged.rename(dest)
+    print(f"Plain directory: {dest}, product {rev}. Run install.py for each host layer. Nothing staged.")
+
+
+def write_product(dest, rev, old, new):
+    pin = dest / ".cat-revision"
     changes = {}
     for name, (data, mode) in new.items():
         path = dest / name
-        _validate_destination(path, host)
+        _validate_destination(path, dest.parent)
         if path.exists():
             if not path.is_file():
                 raise ValueError(f"file collision: {path}")
@@ -93,8 +115,6 @@ def export(host, rev, previous=None):
             if name not in old or current != old[name][0]:
                 raise ValueError(f"local edit or unowned file: {path}. Reconcile before upgrading.")
         changes[path] = (data, mode)
-    if git(host, "diff", "--cached", "--name-only", "--", NAME):
-        raise ValueError("resolve staged CAT changes before exporting")
     for name in sorted(old.keys() - new.keys()):
         if (dest / name).exists():
             print(f"Review obsolete file (kept): {name}")
@@ -105,7 +125,6 @@ def export(host, rev, previous=None):
             tmp.write(data)
         os.chmod(tmp.name, mode)
         os.replace(tmp.name, path)
-    print(f"Plain directory: {dest}, product {rev}. Run install.py for each host layer. Nothing staged.")
 
 
 if __name__ == "__main__":

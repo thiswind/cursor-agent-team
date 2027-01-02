@@ -56,18 +56,6 @@ SKILL_DIRS = [
 ]
 
 
-def _load_owned_files(info_path):
-    """Read the previously-installed file list so re-installs can overwrite
-    owned files without touching user-added files (same pattern as
-    install_trae_cn.py)."""
-    import json
-    try:
-        with open(info_path, "r", encoding="utf-8") as f:
-            return set(json.load(f).get("files", []))
-    except (FileNotFoundError, ValueError):
-        return set()
-
-
 def main():
     script_path = os.path.abspath(__file__)
     submodule_dir = u.get_submodule_dir(script_path)
@@ -79,13 +67,15 @@ def main():
     print()
 
     print("Step 1: Checking environment...")
-    u.protect_layer(project_root, ".claude", COMMAND_FILES + RULE_FILES)
     ok, msg = u.check_environment(project_root, submodule_dir)
     if not ok:
         u.colored_print(f"Error: {msg}", "red")
         sys.exit(1)
     u.colored_print(f"✓ {msg}", "green")
     print()
+
+    layer = u.InstallLayer(project_root, submodule_dir, ".claude", "claude_code",
+                           COMMAND_FILES + RULE_FILES, SKILL_DIRS)
 
     print("Step 2: Creating directory structure...")
     u.ensure_dir(os.path.join(project_root, ".claude", "commands"))
@@ -116,31 +106,9 @@ def main():
     u.print_memory_note(project_root, submodule_dir)
     print()
 
-    print("Step 3: Copying Claude Code commands and rules...")
-    installed, failed = u.copy_files(COMMAND_FILES + RULE_FILES, submodule_dir, project_root)
-    if failed:
-        u.colored_print(f"Error: {len(failed)} file(s) failed to copy", "red")
-        sys.exit(1)
-    u.colored_print("✓ Commands and rules copied", "green")
-    print()
-
-    print("Step 3b: Copying frontier-agent skills...")
-    info_path = os.path.join(project_root, ".claude", ".cursor-agent-team-installed")
-    owned_files = _load_owned_files(info_path)
-    installed_skills, failed_skills = u.copy_dirs(
-        SKILL_DIRS, submodule_dir, project_root, owned_files=owned_files
-    )
-    if failed_skills:
-        u.colored_print(f"Error: {len(failed_skills)} skill(s) failed to copy", "red")
-        sys.exit(1)
-    installed += installed_skills
-    u.colored_print("✓ Frontier-agent skills copied (.claude/skills/)", "green")
-    print()
-
-    print("Step 4: Recording installation information...")
+    print("Step 3: Installing platform layer...")
     version = u.get_version(submodule_dir)
-    info_path = os.path.join(project_root, ".claude", ".cursor-agent-team-installed")
-    u.write_install_info(info_path, version, "claude_code", installed)
+    installed = layer.install(version)
     u.colored_print("✓ Installation information recorded", "green")
     print()
 

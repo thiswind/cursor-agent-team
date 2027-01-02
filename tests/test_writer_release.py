@@ -130,12 +130,6 @@ class WriterReleaseTests(unittest.TestCase):
             self.assertTrue((outside / "victim.txt").exists())
 
     def test_trae_conflicts_and_reinstall_preserve_ownership(self):
-        # v0.33.1 contract change: a file at a CAT skill path (SKILL.md /
-        # scripts/*) is CAT's and gets refreshed even without a record — the
-        # fleet audit found 36/38 hosts whose install layer had frozen at
-        # v0.20-v0.29 because these files were never recorded. Hosts that
-        # deliberately customise a CAT skill set CAT_PRESERVE_UNRECORDED=1
-        # (second half of this test). Non-skill files stay protected either way.
         with tempfile.TemporaryDirectory() as td:
             project = Path(td) / "project"
             project.mkdir()
@@ -155,7 +149,14 @@ class WriterReleaseTests(unittest.TestCase):
             first_record = json.loads(record.read_text())
             self.assertNotIn(".trae/skills/cursor-agent-team-discuss/SKILL.md", first_record["files"])
 
-            # default mode (no env): the stale CAT skill file IS refreshed and recorded
+            # A skill name alone cannot authorize replacement. After the
+            # owner reconciles it, identical bytes can safely be recorded.
+            result = subprocess.run([sys.executable, str(source / "install_trae_cn.py")],
+                                    cwd=project, capture_output=True, text=True,
+                                    env=dict(os.environ, CAT_PRESERVE_UNRECORDED=""))
+            self.assertNotEqual(result.returncode, 0)
+            self.assertEqual(conflict.read_text(), "user-owned")
+            shutil.copyfile(source / "_skills/cursor-agent-team-discuss/SKILL.md", conflict)
             subprocess.run([sys.executable, str(source / "install_trae_cn.py")], cwd=project, check=True, capture_output=True, text=True)
             self.assertNotEqual(conflict.read_text(), "user-owned")
             first_record = json.loads(record.read_text())

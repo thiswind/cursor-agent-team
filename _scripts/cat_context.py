@@ -1,6 +1,6 @@
 """Bounded, read-only cold start. Print excerpts, never execute their content."""
 import json
-from collections import Counter
+from collections import Counter, defaultdict
 from pathlib import Path
 import re
 import subprocess
@@ -35,11 +35,26 @@ def git(*args):
     return result.stdout.strip() if not result.returncode else ""
 
 
+def current_brief():
+    if WS != cat_write.WORKSPACE or WS != memory.WORKSPACE or WS.resolve() != WS:
+        raise ValueError("工作区路径不一致，请清除指向其他检出的覆盖变量")
+    return Brief(cat_write._current_branch_id(WS))
+
+
+def field_line(text, key):
+    return next(n for n, line in enumerate(text.splitlines(), 1)
+                if line.lstrip().startswith(key + ":"))
+
+
 class Brief:
     def __init__(self, who):
         self.who = who
         self.branch = who != "main"
         self.scope = WS / "branches" / who if self.branch else WS
+        self.topic_path = self.scope / ("topic.md" if self.branch else "discussion_topics.md")
+        self.notes_dir = self.scope / "notes"
+        if any(path.resolve() != path for path in (self.topic_path, self.notes_dir)):
+            raise ValueError("话题或笔记路径指向其他位置，停止接力")
         self.rows = {key: [] for key in SECTIONS}
 
     def add(self, key, path, line, value):
@@ -66,36 +81,65 @@ class Brief:
         return text
 
     def topics(self):
-        path = self.scope / ("topic.md" if self.branch else "discussion_topics.md")
-        lines = self.read(path).splitlines()
-        idx = {}
-        for n, line in enumerate(lines, 1):
-            cells = [v.strip() for v in line.strip("|").split("|")]
-            if line.startswith("|") and len(cells) >= 3 and cells[2] in plans.VALID_STATES:
-                idx[cells[0].strip("[]")] = (cells[2], n)
-        topic = None
-        foreign = False
-        for n, line in enumerate(lines, 1):
+        path = self.topic_path
+        details, states, index = {}, defaultdict(list), defaultdict(list)
+        topic = columns = None
+        in_index = foreign = False
+        for n, line in enumerate(self.read(path).splitlines(), 1):
             if line.startswith("#"):
-                topic = re.match(r"^#{2,}\s+\[([\w.-]+)\]\s*(.+)", line)
-                if topic:
-                    foreign = self.branch and topic[1].split(".")[0] != self.who
-                if foreign and topic:
-                    self.gap(path, "分叉编号冲突", n)
-                    topic = None
-                start = n
-            elif topic and (m := re.match(r"^[-* ]*Status:\s*([\w-]+)", line.replace("**", ""), re.I)):
-                state = m[1].lower().replace("-", "_")
-                key, title = topic.groups()
-                if key in idx and state != idx[key][0]:
-                    self.gap(path, f"{key} 状态冲突，见索引行 {idx[key][1]}", n)
-                elif state in OPEN and "<one-line goal>" not in title:
-                    self.add("目标", path, start, f"[{key}] {title}")
-                    self.add("进行中" if state in ("active", "in_progress") else "进度",
-                             path, n, f"[{key}] {state}")
-                topic = None
+                in_index = bool(re.fullmatch(r"##\s+(?:Topic Index|话题索引)\s*", line, re.I))
+                columns = topic = None
+                match = re.match(r"^#{2,}\s+\[([\w.-]+)\]\s*(.+)", line)
+                if match:
+                    key, title = match.groups()
+                    foreign = self.branch and key.split(".")[0] != self.who
+                    if foreign:
+                        self.gap(path, "分叉编号冲突", n)
+                    else:
+                        topic = key
+                        details.setdefault(key, []).append((title, n))
+            elif in_index and line.startswith("|"):
+                raw = [v.strip().strip("*") for v in line.strip().strip("|").split("|")]
+                cells = [v.casefold() for v in raw]
+                ids = [i for i, v in enumerate(cells) if v in ("id", "编号", "话题编号", "话题id")]
+                labels = [i for i, v in enumerate(cells) if v in ("status", "状态")]
+                if ids and labels:
+                    columns = (ids[0], labels[0]) if len(ids) == len(labels) == 1 else None
+                    if columns is None:
+                        self.gap(path, "话题索引表头重复", n)
+                elif columns and max(columns) < len(cells):
+                    key = raw[columns[0]].strip("[]")
+                    if re.fullmatch(r"[\w.-]+", key) and not re.fullmatch("-+", key):
+                        if not self.branch or key.split(".")[0] == self.who:
+                            index[key].append((cells[columns[1]].replace("-", "_"), n))
+            elif in_index:
+                columns = None
+            elif topic:
+                m = re.match(r"^[-* ]*(?:Status|状态)\s*[:：]\s*([\w-]*)", line.replace("**", ""), re.I)
+                if m:
+                    states[topic].append((m[1].lower().replace("-", "_"), n))
             if not foreign and re.match(r"^\s*[-*]?\s*round_\d+", line, re.I) and "keep this entry as history" not in line:
                 self.add("进度", path, n, line)
+
+        for key in dict.fromkeys([*details, *index]):
+            rows, body, listed = details.get(key, []), states[key], index[key]
+            values = body + listed
+            if len(rows) > 1 or len(body) > 1 or len(listed) > 1 or len({s for s, _ in values}) > 1:
+                refs = ", ".join(str(n) for _, n in values)
+                self.gap(path, f"{key} 重复或状态冲突，见行 {refs}", (rows or listed)[0][1])
+                continue
+            if not body or body[0][0] not in plans.VALID_STATES:
+                if rows or listed[0][0] in OPEN:
+                    self.gap(path, f"{key} 缺少有效话题正文状态", (rows or listed)[0][1])
+                continue
+            state, line_no = body[0]
+            title, start = rows[0]
+            if state in OPEN and "<one-line goal>" not in title:
+                self.add("目标", path, start, f"[{key}] {title}")
+                self.add("进行中" if state in ("active", "in_progress") else "进度",
+                         path, line_no, f"[{key}] {state}")
+                if not listed:
+                    self.gap(path, f"{key} 话题索引缺项", start)
 
     def plan_rows(self):
         index = WS / "plans/INDEX.md"
@@ -136,7 +180,7 @@ class Brief:
                 self.gap(index, f"{name} 缺少原文件", n)
 
     def notes(self):
-        folder = self.scope / "notes"
+        folder = self.notes_dir
         paths = sorted(p for p in folder.glob("*.md") if p.name not in ("README.md", "example_note.md"))
         closing = folder / "closing-log.md"
         if len(paths) > 8:
@@ -159,34 +203,62 @@ class Brief:
                         self.add(key, path, n, match[2])
 
     def decisions(self):
-        records = []
-        for path in sorted((WS / "memory").glob("*/*.md")):
-            if memory.FILE_RE.match(path.name):
-                fields, body, errors = memory.parse_frontmatter(self.read(path))
-                records.append(memory.Memory(path, str(path.relative_to(WS)), fields, body, errors))
+        records, title_lines, outside_ids = [], {}, set()
+        folder = WS / "memory"
+        unknown = False
+        for path in sorted(folder.glob("*/*.md")):
+            if not memory.FILE_RE.match(path.name):
+                continue
+            # A memory filename may itself contain the title. Never attach it
+            # to a diagnostic until the header has established visibility.
+            try:
+                if path.resolve() != path or not path.is_file():
+                    unknown = True
+                    continue
+                text = path.read_text(encoding="utf-8")
+            except (OSError, UnicodeError, RuntimeError):
+                unknown = True
+                continue
+            fields, body, errors = memory.parse_frontmatter(text)
+            m = memory.Memory(path, str(path.relative_to(WS)), fields, body, errors)
+            if re.match(r"^P\d+(?:\.|$)", m.topic) and m.topic.split(".")[0] != self.who:
+                if m.id:
+                    outside_ids.add(m.id)
+                continue
+            if errors or ("topic" in fields and not re.fullmatch(r"[A-Za-z0-9][A-Za-z0-9._-]*", m.topic)):
+                unknown = True
+                continue
+            if any(line.startswith(("<<<<<<< ", ">>>>>>> ")) for line in body.splitlines()):
+                m.problems.append("merge conflict")
+            if m.title:
+                title_lines[path] = field_line(text, "title")
+            records.append(m)
+        if unknown:
+            self.gap(folder, "有记忆不可读或归属不明，已隐藏路径")
+        if outside_ids.intersection(m.id for m in records):
+            self.gap(folder, "跨域记忆编号冲突，已隐藏记录")
+        records = [m for m in records if m.id not in outside_ids]
         counts = Counter(m.id for m in records)
         titles = Counter(m.title.casefold() for m in records if m.active)
         by_id = {m.id: m for m in records}
         for m in sorted(records, key=lambda m: m.stamp):
-            if m.problems_all() or counts[m.id] > 1 or memory.TYPE_DIRS.get(m.type) != m.path.parent.name:
-                self.gap(m.path, "记忆不可读或编号冲突")
+            if not m.title or m.problems_all() or counts[m.id] > 1 or memory.TYPE_DIRS.get(m.type) != m.path.parent.name:
+                self.gap(m.path, "记忆不可读或编号冲突", title_lines.get(m.path, 1))
                 continue
             if m.status == "superseded" and str(m.fields.get("superseded_by")) not in by_id:
-                self.gap(m.path, "已取代记忆缺少后继")
+                self.gap(m.path, "已取代记忆缺少后继", title_lines[m.path])
             if not m.active or m.type not in ("ruling", "decision"):
-                continue
-            if m.topic and re.match(r"^P\d+(?:\.|$)", m.topic) and m.topic.split(".")[0] != self.who:
                 continue
             prior = m.fields.get("supersedes")
             old = by_id.get(str(prior))
             if prior and (not old or old.problems_all() or counts[old.id] != 1 or old.status != "superseded"
                           or old.fields.get("superseded_by") != m.id):
-                self.gap(m.path, "取代链冲突")
+                self.gap(m.path, "取代链冲突", title_lines[m.path])
             elif (m.stale or titles[m.title.casefold()] > 1 or not m.body.strip()
                   or m.body.lstrip().startswith("TODO:") or m.fields.get("superseded_by")):
-                self.gap(m.path, "过期、同名或未填记忆，需核对")
+                self.gap(m.path, "过期、同名或未填记忆，需核对", title_lines[m.path])
             else:
-                self.add("决定", m.path, 1, f"{m.id} {m.title}（记忆，核对 sources）")
+                self.add("决定", m.path, title_lines[m.path], f"{m.id} {m.title}（记忆，核对 sources）")
 
     def sessions(self, branch):
         path = WS / "branches/INDEX.md"
@@ -212,7 +284,7 @@ class Brief:
                 if cat_write.validate_board_message(text, msg.name):
                     self.gap(msg, "留言格式异常")
                 else:
-                    self.add("其他会话", msg, 1, "留言 " + header["from"] + " → " + header["subject"])
+                    self.add("其他会话", msg, field_line(text, "subject"), "留言 " + header["from"] + " → " + header["subject"])
 
     def render(self):
         branch = git("symbolic-ref", "-q", "--short", "HEAD")
@@ -244,8 +316,6 @@ class Brief:
 
 if __name__ == "__main__":
     try:
-        if WS != cat_write.WORKSPACE or WS != memory.WORKSPACE or WS.resolve() != WS:
-            raise ValueError("工作区路径不一致，请清除指向其他检出的覆盖变量")
-        print(Brief(cat_write._current_branch_id(WS)).render())
-    except (OSError, ValueError, subprocess.SubprocessError) as exc:
+        print(current_brief().render())
+    except (OSError, RuntimeError, ValueError, subprocess.SubprocessError) as exc:
         sys.exit(f"无法重建项目现状，请直接核对当前检出和原文件。{exc}")

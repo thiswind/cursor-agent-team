@@ -1287,3 +1287,41 @@ def test_context_branch_reads_only_own_notes(tmp_path, template):
     assert rc == 0 and "本分叉接力" in out and "主线私有" not in out
     rc, out = run(host / CAT / "_scripts/cat_context.py", cwd=branch)
     assert rc and "主线私有" not in out
+
+
+def test_stale_host_override_cannot_publish_main_file(tmp_path, template, monkeypatch):
+    host = make_host(tmp_path, template)
+    branch, _ = open_branch(host, "override")
+    for checkout in (host, branch):
+        (checkout / "same.md").write_text(checkout.name)
+    before = git(host, "rev-parse", "HEAD")
+    monkeypatch.setenv("CAT_HOST_ROOT", str(host))
+    for script_root in (branch, host):
+        rc, out = run(script_root / CAT / "_scripts/commit_workspace.py", "same.md", cwd=branch)
+        assert rc and "wrong checkout" in out
+        assert git(host, "rev-parse", "HEAD") == before
+
+
+def test_preflight_and_memory_visibility_follow_branch(tmp_path, template):
+    host = make_host(tmp_path, template)
+    branch, _ = open_branch(host, "visible")
+    folder = ws(branch) / "branches/P2"
+    (folder / "notes").mkdir(exist_ok=True)
+    (folder / "notes/one.md").write_text("one")
+    (ws(branch) / "discussion_topics.md").rename(ws(branch) / "old.md")
+    rc, out = run(branch / CAT / "_scripts/preflight_check.py", cwd=branch)
+    count = len(list((folder / "notes").glob("*.md")))
+    assert rc == 0 and "topics[OK]" in out and f"notes[{count}] scope[P2]" in out
+    def write_memory(stamp, slug, title, topic, status="active"):
+        path = ws(branch) / f"memory/decisions/{stamp}-{slug}.md"
+        path.parent.mkdir(exist_ok=True, parents=True)
+        path.write_text(f"---\nid: M-{stamp}\ntitle: {title}\ntopic: {topic}\ntype: decision\n"
+                        f"date: 2020-01-01\nsources: [note]\nstatus: {status}\n---\nbody\n")
+    write_memory("20200101-000001", "mine", "本轮决定", "P2")
+    write_memory("20200101-000002", "secret", "本轮决定", "P3.1")
+    write_memory("20200101-000003", "secret-bad", "外部错误", "P3", "invalid")
+    write_memory("20200101-000004", "secret-collision", "外部编号", "P3")
+    write_memory("20200101-000004", "collision", "冲突决定", "P2")
+    rc, out = run(branch / CAT / "_scripts/cat_context.py", cwd=branch)
+    assert rc == 0 and "本轮决定" in out and "跨域记忆编号冲突" in out
+    assert "secret" not in out and "外部" not in out and "冲突决定" not in out

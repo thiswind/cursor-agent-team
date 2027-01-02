@@ -20,7 +20,6 @@ Prerequisites:
     Use a pinned plain directory (default) or submodule. See docs/DEPLOYMENT.md.
 """
 
-import json
 import os
 import sys
 
@@ -97,92 +96,43 @@ def _replace_routing_section(existing: str) -> str:
     """Return `existing` with the CAT routing section replaced by the current one.
     Three shapes are handled:
       1. marker-delimited (v0.33.3+)  — replace between START and END
-      2. legacy heading-only append (v0.20–v0.33.2) — replace from the heading
-         to the next `## ` heading or end of file
+      2. legacy heading-only append (v0.20–v0.33.2) — replace only the known
+         lines, leaving the host tail intact
       3. no section at all — caller appends
     Only the CAT section moves; everything the host wrote stays byte-identical."""
     import re
+    u.validate_markers(existing, _CAT_ROUTING_START, _CAT_ROUTING_END)
     if _CAT_ROUTING_START in existing:
         pat = re.compile(re.escape(_CAT_ROUTING_START) + r".*?" + re.escape(_CAT_ROUTING_END), re.S)
         return pat.sub(lambda _m: _CAT_ROUTING_SECTION.rstrip("\n"), existing, count=1)
     if _CAT_ROUTING_HEADING in existing:
-        # legacy append: heading line, then body until next H2 or EOF
-        pat = re.compile(r"^" + re.escape(_CAT_ROUTING_HEADING) + r"\s*$.*?(?=^## |\Z)", re.M | re.S)
-        return pat.sub(lambda _m: _CAT_ROUTING_SECTION.rstrip("\n") + "\n\n", existing, count=1)
+        # The last legacy bullet, not EOF, is the limit of our ownership.
+        pat = re.compile(
+            r"^" + re.escape(_CAT_ROUTING_HEADING) + r"[ \t]*\r?\n(?:\r?\n)*"
+            r"The CAT framework is installed in this repo [^\r\n]*\r?\n"
+            r"(?:\r?\n)*- Role-mask rules: [^\r\n]*\r?\n"
+            r"- Skills: [^\r\n]*\r?\n- Shared state: [^\r\n]*", re.M)
+        if existing.count(_CAT_ROUTING_HEADING) != 1 or not pat.search(existing):
+            raise SystemExit("Review unmarked CAT routing in AGENTS.md before installing")
+        return pat.sub(lambda _m: _CAT_ROUTING_SECTION.rstrip("\n"), existing, count=1)
     return existing
 
 
-def _load_owned_files(info_path):
-    """Load files owned by a previous valid Trae CN installation."""
-    try:
-        with open(info_path, encoding="utf-8") as f:
-            info = json.load(f)
-    except (OSError, json.JSONDecodeError):
-        return []
-    if not isinstance(info, dict):
-        return []
-    if info.get("source") != "cursor-agent-team" or info.get("platform") != "trae_cn":
-        return []
-    files = info.get("files")
-    if not isinstance(files, list):
-        return []
-    return [item for item in files if isinstance(item, str) and item]
-
-
-def _install_agents_md(submodule_dir, project_root):
-    """Install AGENTS.md: copy the template on a fresh host, then make sure the
-    CAT routing section and the round-close section are current — on first
-    install AND on reinstall.
-    The template carries no managed section any more (v0.33.5): each section
-    has one source (the routing stance in _CAT_ROUTING_SECTION, the round-close
-    rule text in _install_utils) and reaches every host root through the same
-    code path, so a fresh install can never lag a refresh by a wording change."""
-    agents_src = os.path.join(submodule_dir, AGENTS_FILE)
-    agents_dst = os.path.join(project_root, "AGENTS.md")
-    if not os.path.exists(agents_src):
-        u.colored_print("Warning: AGENTS.md template not found", "yellow")
-        return []
-    if not os.path.exists(agents_dst):
-        with open(agents_src, encoding="utf-8") as f:
-            existing = f.read()
-        content = existing.rstrip("\n") + "\n\n" + _CAT_ROUTING_SECTION.rstrip("\n") + "\n"
-        content = u.apply_round_close_section(content)
-        with open(agents_dst, "w", encoding="utf-8") as f:
-            f.write(content)
-        u.colored_print("✓ AGENTS.md template copied with the current CAT sections", "green")
-        return ["AGENTS.md"]
-    with open(agents_dst, encoding="utf-8") as f:
-        existing = f.read()
-    if _CAT_ROUTING_START in existing or _CAT_ROUTING_HEADING in existing:
-        # v0.33.3: refresh the section instead of skipping — the routing text
-        # is CAT's (stance changes must reach host roots), the rest is the host's.
-        updated = _replace_routing_section(existing)
-        if updated != existing:
-            with open(agents_dst, "w", encoding="utf-8") as f:
-                f.write(updated)
-            u.colored_print("✓ AGENTS.md CAT routing section refreshed (host content kept)", "green")
-        else:
-            u.colored_print("✓ AGENTS.md CAT routing section already current", "green")
-    else:
-        with open(agents_dst, "a", encoding="utf-8") as f:
-            f.write("\n" + _CAT_ROUTING_SECTION)
-        u.colored_print("✓ AGENTS.md CAT routing section appended (existing content kept)", "green")
-    _ensure_round_close(agents_dst)
-    return []
-
-
-def _ensure_round_close(agents_dst):
-    """Bring the CAT:ROUND-CLOSE section (the 每轮收尾落盘 rule) in AGENTS.md
-    up to the product text; the host's own content is kept byte-identical."""
-    state = u.ensure_round_close_section(os.path.dirname(agents_dst))
-    if state == "refreshed":
-        u.colored_print("✓ AGENTS.md round-close section refreshed (host content kept)", "green")
-    elif state == "appended":
-        u.colored_print("✓ AGENTS.md round-close section appended (existing content kept)", "green")
-    elif state == "created":
-        u.colored_print("✓ AGENTS.md round-close section created", "green")
-    else:
-        u.colored_print("✓ AGENTS.md round-close section already current", "green")
+def _agents_text(submodule_dir, text):
+    """Compose both managed sections before the single AGENTS.md replacement."""
+    if text is None:
+        with open(os.path.join(submodule_dir, AGENTS_FILE), encoding="utf-8") as template:
+            text = template.read()
+    u.validate_markers(text, u.ROUND_CLOSE_START, u.ROUND_CLOSE_END)
+    u.validate_markers(text, _CAT_ROUTING_START, _CAT_ROUTING_END)
+    if _CAT_ROUTING_START in text and u.ROUND_CLOSE_START in text:
+        if (text.index(_CAT_ROUTING_START) < text.index(u.ROUND_CLOSE_END)
+                and text.index(u.ROUND_CLOSE_START) < text.index(_CAT_ROUTING_END)):
+            raise SystemExit("Overlapping CAT sections in AGENTS.md")
+    updated = _replace_routing_section(text)
+    if _CAT_ROUTING_START not in updated:
+        updated += "\n" + _CAT_ROUTING_SECTION
+    return u.apply_round_close_section(updated)
 
 
 def main():
@@ -197,7 +147,6 @@ def main():
 
     # Step 1: Environment check
     print("Step 1: Checking environment...")
-    u.protect_layer(project_root, ".trae", COMMAND_FILES + RULE_FILES)
     ok, msg = u.check_environment(project_root, submodule_dir)
     if not ok:
         u.colored_print(f"Error: {msg}", "red")
@@ -206,6 +155,10 @@ def main():
     print()
 
     # Step 2: Create directories
+    layer = u.InstallLayer(project_root, submodule_dir, ".trae", "trae_cn",
+                           COMMAND_FILES + RULE_FILES, SKILL_FILES,
+                           agents=lambda text: _agents_text(submodule_dir, text))
+
     print("Step 2: Creating directory structure...")
     for d in (".trae/skills", ".trae/commands", ".trae/rules"):
         u.ensure_dir(os.path.join(project_root, d))
@@ -235,49 +188,9 @@ def main():
     u.print_memory_note(project_root, submodule_dir)
     print()
 
-    # Step 2c: Recover layer ownership
-    info_path = os.path.join(project_root, ".trae", ".cursor-agent-team-installed")
-    owned_files = _load_owned_files(info_path)
-
-    # Step 3: Copy skills
-    print("Step 3: Copying skills...")
-    installed_skills, failed_skills = u.copy_dirs(
-        SKILL_FILES, submodule_dir, project_root, owned_files=owned_files
-    )
-    if failed_skills:
-        u.colored_print(f"Error: {len(failed_skills)} skill(s) failed to copy", "red")
-        sys.exit(1)
-    u.colored_print(f"✓ Skills copied ({len(SKILL_FILES)} skills)", "green")
-    print()
-
-    # Step 3b: Copy project rules (Trae CN native format)
-    print("Step 3b: Copying project rules...")
-    installed_rules, failed_rules = u.copy_files(RULE_FILES, submodule_dir, project_root)
-    if failed_rules:
-        u.colored_print(f"Error: {len(failed_rules)} rule(s) failed to copy", "red")
-        sys.exit(1)
-    u.colored_print(f"✓ Rules copied ({len(RULE_FILES)} rules)", "green")
-    print()
-
-    # Step 3c: Copy slash commands
-    print("Step 3c: Copying slash commands...")
-    installed_commands, failed_commands = u.copy_files(COMMAND_FILES, submodule_dir, project_root)
-    if failed_commands:
-        u.colored_print(f"Error: {len(failed_commands)} command(s) failed to copy", "red")
-        sys.exit(1)
-    u.colored_print(f"✓ Commands copied ({len(COMMAND_FILES)} commands)", "green")
-    print()
-
-    # Step 4: AGENTS.md (memory file for IDE + traecli)
-    print("Step 4: Installing AGENTS.md...")
-    agents_installed = _install_agents_md(submodule_dir, project_root)
-    print()
-
-    # Step 5: Installation record
-    print("Step 5: Recording installation information...")
+    print("Step 3: Installing platform layer...")
     version = u.get_version(submodule_dir)
-    all_installed = installed_skills + installed_rules + installed_commands + agents_installed
-    u.write_install_info(info_path, version, "trae_cn", all_installed)
+    installed = layer.install(version)
     u.colored_print("✓ Installation information recorded", "green")
     print()
 
@@ -287,7 +200,7 @@ def main():
     print("=" * 42)
     print()
     print("Installed items:")
-    for item in all_installed:
+    for item in installed:
         print(f"  ✅ {item}")
     print()
     print(f"Version: {version}")
