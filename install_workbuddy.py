@@ -20,8 +20,7 @@ Usage:
     python3 cursor-agent-team/install_workbuddy.py
 
 Prerequisites:
-    git submodule add https://github.com/thiswind/cursor-agent-team.git cursor-agent-team
-    python3 cursor-agent-team/_scripts/build_workbuddy.py   # generate _workbuddy/skills/
+    Use a pinned plain directory (default) or submodule. See docs/DEPLOYMENT.md.
 """
 
 import json
@@ -78,6 +77,7 @@ def main():
     print()
 
     print("Step 1: Checking environment...")
+    u.protect_layer(project_root, ".workbuddy")
     ok, msg = u.check_environment(project_root, submodule_dir)
     if not ok:
         u.colored_print(f"Error: {msg}", "red")
@@ -103,7 +103,7 @@ def main():
     if ok is True:
         u.colored_print("ai_workspace generated", "green")
     elif ok is False:
-        u.colored_print(f"Warning: ai_workspace generation failed: {err}", "yellow")
+        raise SystemExit(f"ai_workspace generation failed: {err}")
     else:
         u.colored_print("Step 2b: Skipped (no ai_workspace_config.json)", "yellow")
     print()
@@ -159,8 +159,7 @@ def main():
     # on this project that are still behind.
     u.print_other_platform_note(project_root, version, ".workbuddy", SUBMODULE_NAME)
 
-    print("Step 5: Checking git tracking hints...")
-    u.warn_if_ignored(project_root, SUBMODULE_NAME)
+    u.print_git_tracking_note([".workbuddy/skills/", "AGENTS.md"], submodule_dir)
     print()
 
     print("=" * 42)

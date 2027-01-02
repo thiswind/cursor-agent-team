@@ -248,6 +248,8 @@ def step_snapshot(args):
     )
     if not args.no_commit:
         _require_clean(args.root, path)
+        import commit_workspace as cw
+        cw.require_addable(args.root, [str(path.relative_to(args.root))])
     with path.open("x", encoding="utf-8") as stream:
         stream.write(body)
     args.owned[path] = hashlib.sha256(body.encode()).hexdigest()
@@ -351,6 +353,8 @@ def prepare_commit(args):
     if args.no_commit:
         return
     args.root = cw.repository(PRODUCT)
+    if args.root not in (PRODUCT, PRODUCT.parent):
+        raise ValueError("unexpected Git owner. Use --no-commit for disk only.")
     args.start_head = cw.head(args.root)
     cw.require_ready(args.root)
     _require_clean(args.root, args.note_path)
@@ -359,6 +363,12 @@ def prepare_commit(args):
     if args.summary is not None:
         _require_clean(args.root, args.summary_path)
     _memory_claims(args)
+    targets = [args.note_path, *args.owned]
+    if args.tree_file:
+        targets.append(args.tree_path)
+    if args.summary is not None:
+        targets.append(args.summary_path)
+    cw.require_addable(args.root, [str(p.relative_to(args.root)) for p in targets])
 
 
 def step_commit(args):
@@ -475,7 +485,7 @@ def main() -> int:
     try:
         prepare_commit(args)
     except Exception as exc:
-        print(f"[closing] NOT STARTED: unable to establish commit scope: {exc}")
+        print(f"[closing] NOT STARTED: unable to establish commit scope: {exc}. No automatic save. --no-commit is disk only.")
         print(json.dumps({"closing": "not-started", "steps": {"6/7": "blocked"}}))
         return 1
     report = {}

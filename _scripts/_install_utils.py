@@ -196,18 +196,8 @@ def copy_dirs(dir_list, src_base, dst_base, owned_files=None):
 
 
 def get_version(submodule_dir):
-    """Get version from an exact tag, then tracked release metadata."""
-    version = "0.1.0"
-    try:
-        result = subprocess.run(
-            ["git", "describe", "--tags", "--exact-match", "HEAD"],
-            cwd=submodule_dir, capture_output=True, text=True,
-        )
-        if result.returncode == 0 and result.stdout.strip():
-            return result.stdout.strip()
-    except FileNotFoundError:
-        pass
-
+    """Use product metadata even when the host has an exact Git tag."""
+    version = "unknown"
     version_file = os.path.join(submodule_dir, "VERSION")
     if os.path.isfile(version_file):
         with open(version_file, encoding="utf-8") as f:
@@ -426,7 +416,8 @@ def state_layer_policy(submodule_dir):
     step, next to the count of memory files not tracked yet.
     """
     path = os.path.join(submodule_dir, ".gitignore")
-    if os.path.isfile(os.path.join(submodule_dir, ".git")):
+    _validate_destination(path, submodule_dir)
+    if os.path.exists(os.path.join(submodule_dir, ".git")):
         return "skipped", "nested .gitignore: git submodule form, the file comes with the tag"
     if not os.path.isfile(path):
         return "skipped", "nested .gitignore: not present"
@@ -461,32 +452,33 @@ def state_layer_policy(submodule_dir):
             if line in OLD_MEMORY_RULES:
                 colored_print(f"      {line}", "yellow")
         return "edited", "nested .gitignore: has local edits and still excludes notes/ or scratchpad/"
-    return "custom", "nested .gitignore: custom, does not exclude agent memory"
+    return "custom", "nested .gitignore: custom, see effective Git policy below"
 
 
 def print_memory_note(project_root, submodule_dir, cat_dir_name="cursor-agent-team"):
-    """One line for the host agent: notes and drafts on disk that git does
-    not track yet. They became addable in v2.7.0; whether they are committed
-    is the host agent's decision (CAT adds no path on its own)."""
-    n = 0
-    if os.path.isdir(os.path.join(project_root, ".git")):
-        for zone in MEMORY_ZONES:
-            zone_root = os.path.join(submodule_dir, "ai_workspace", zone)
-            if not os.path.isdir(zone_root):
-                continue
-            on_disk = 0
-            for base, dirs, files in os.walk(zone_root):
-                dirs[:] = [d for d in dirs if d != "temp"]
-                on_disk += len(files)
-            listed = subprocess.run(
-                ["git", "ls-files", "-z", "--", f"ai_workspace/{zone}"],
-                cwd=submodule_dir, capture_output=True)
-            n += max(0, on_disk - listed.stdout.count(b"\0"))
-    colored_print("State layer note (v2.7.0): notes/ and scratchpad/ are agent memory and are "
-                  "tracked by default; nothing is committed by itself.", "green")
-    colored_print(f"  {n} note/scratchpad file(s) on disk are not tracked yet \u2014 commit the ones "
-                  "that should travel (commit_workspace.py takes explicit paths).", "yellow")
-    return n
+    from cat_doctor import check_ignore
+    state = check_ignore(Path(project_root), cat_dir_name)
+    colored_print(f"State layer [{state['status']}]: {state['detail']}",
+                  "red" if state["status"] == "critical" else "yellow")
+    print("  Review individual files before committing. Installation never stages anything.")
+    return state.get("untracked_memory", 0)
+
+
+def protect_layer(project_root, host_dir, pairs=()):
+    """Stop on edits to recorded artifacts. AGENTS.md has managed sections."""
+    path = os.path.join(project_root, host_dir, ".cursor-agent-team-installed")
+    for target in (path, os.path.join(project_root, "AGENTS.md")):
+        _validate_destination(target, project_root)
+    owned, edited = detect_local_edits(path, project_root)
+    for source, rel in pairs:
+        target = Path(project_root) / rel
+        _validate_destination(target, project_root)
+        if target.exists() and rel not in owned:
+            if target.read_bytes() != (Path(__file__).parent.parent / source).read_bytes():
+                edited.append(rel)
+    edited = [rel for rel in edited if rel != "AGENTS.md"]
+    if edited:
+        raise SystemExit("Reconcile local changes before installing: " + ", ".join(edited))
 
 
 # ---------------------------------------------------------------------------
@@ -570,37 +562,14 @@ def ensure_round_close_section(project_root):
     return "refreshed" if marked else "appended"
 
 
-def warn_if_ignored(project_root, pattern):
-    """Warn if the host .gitignore hides the submodule path."""
-    gi_path = os.path.join(project_root, ".gitignore")
-    if not os.path.isfile(gi_path):
-        return
-
-    with open(gi_path, encoding="utf-8") as f:
-        lines = f.read().splitlines()
-
-    for line in lines:
-        stripped = line.strip()
-        if not stripped or stripped.startswith("#"):
-            continue
-        # Match bare, rooted, and trailing-slash directory forms:
-        # `cursor-agent-team`, `/cursor-agent-team`, `cursor-agent-team/`.
-        # v2.6.0 (FR-WB-003, clean-room): the trailing-slash form silently
-        # escaped detection on every host, hiding the state-layer warning.
-        normalized = stripped.rstrip("/")
-        if normalized == pattern or normalized == f"/{pattern}":
-            colored_print(
-                f"  Warning: .gitignore contains '{stripped}'. If this is a git submodule, "
-                "commit the submodule gitlink and consider removing that ignore rule.",
-                "yellow",
-            )
-            return
-
-
-def print_git_tracking_note(paths):
-    """Print files users commonly commit after submodule installation."""
+def print_git_tracking_note(paths, submodule_dir):
+    nested = os.path.exists(os.path.join(submodule_dir, ".git"))
     print("Git tracking note:")
-    print("  If installed as a submodule, commit these files in your host project:")
+    if nested:
+        print("  Host stores .gitmodules and the pinned gitlink. Save state on a private submodule branch.")
+    else:
+        print("  Plain directory: the host owns product and state. Review .cat-revision and individual paths.")
+    print("  Review installed layer paths and its .cursor-agent-team-installed record:")
     for path in paths:
         print(f"    {path}")
 
@@ -617,11 +586,16 @@ def get_submodule_dir(script_path):
 
 def check_environment(project_root, submodule_dir):
     """Check that .git and submodule directory exist. Returns (ok, message)."""
-    if not os.path.isdir(os.path.join(project_root, ".git")):
+    if not os.path.exists(os.path.join(project_root, ".git")):
         return False, "Not in a git repository."
     if not os.path.isdir(submodule_dir):
-        return False, f"Submodule not found at {submodule_dir}."
-    return True, "Environment check passed."
+        return False, f"Product not found at {submodule_dir}."
+    from cat_doctor import detect_form, check_layout
+    form, detail = detect_form(Path(project_root))
+    issues = check_layout(Path(project_root))["issues"]
+    if form not in ("plain-dir", "submodule") or issues:
+        return False, f"{detail}, {issues}"
+    return True, f"Environment: {form}. {detail}"
 
 
 def ensure_ai_workspace(submodule_dir):

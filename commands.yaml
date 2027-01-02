@@ -1052,7 +1052,8 @@ operation_skills:
       Skipping never sweeps up older files. Resolve pre-existing drafts and
       staged targets separately. The commit uses a private index in the
       owning repository. In a submodule use a private local branch. The
-      parent pointer stays unchanged. Use `--no-commit` for disk only.
+      parent pointer stays unchanged. Git exclusions block new targets.
+      Review them or use `--no-commit` for disk only.
     scripts:
       - file: closing_protocol.py
         what: "orchestrator: --tree-file FILE --tree-base BASE / --verify-file / --note / --memory ID... | --memory-skipped REASON / --snapshot-title / --summary TEXT / --commit-msg"

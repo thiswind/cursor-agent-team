@@ -35,7 +35,7 @@
 
 ## 笔记放两处
 
-跨会话的深度笔记放 `notes/`，一次任务的笔记放 `scratchpad/notes/`。写笔记的入口只有 `cursor-agent-team/_scripts/cat_write.py notes --append`，它在主线写 `notes/`，在分叉自动写 `branches/<分叉号>/notes/`，显式给出的 `--branch <分叉号>` 必须与本分叉一致。主线里，收尾一步写的收尾记录和交接快照也在 `notes/`。`scratchpad/notes/` 没有专门的入口，只有 `cursor-agent-team/_scripts/new_scaffold.py new-session` 能在那里起一份 `session_*.md`。一次任务的笔记直接在这里写文件。两处都入库。
+跨会话的深度笔记放 `notes/`，一次任务的笔记放 `scratchpad/notes/`。追加深度笔记用 `cursor-agent-team/_scripts/cat_write.py notes --append`，它在主线写 `notes/`，在分叉自动写 `branches/<分叉号>/notes/`，显式给出的 `--branch <分叉号>` 必须与本分叉一致。主线里，收尾一步写的收尾记录和交接快照也在 `notes/`。`scratchpad/notes/` 没有专门的入口，只有 `cursor-agent-team/_scripts/new_scaffold.py new-session` 能在那里起一份 `session_*.md`。一次任务的笔记直接在这里写文件。两处默认都可入库。旧笔记留在原位，引用时注明原路径。
 
 ## 禁止事项
 
@@ -62,9 +62,9 @@ branches/INDEX.md
 board/README.md
 ```
 
-`memory/` 整个目录也受保护，这是另一条规则。这份清单要和脚本里的保持一致。
+`memory/` 和各层 `notes/` 默认都受保护，包括旧笔记和分叉笔记。这份清单要和脚本里的保持一致。
 
-清理命令是 `python3 cursor-agent-team/_scripts/cleanup_ai_workspace.py --older-than <天数>`。它会走遍 `ai_workspace/` 下的每个文件，删掉修改时间超过指定天数、又不受保护的那些。笔记、草稿、账本和留言都在其内，它们都是入库的记忆。先加 `--dry-run` 看一遍清单，再决定删不删：`python3 cursor-agent-team/_scripts/cleanup_ai_workspace.py --older-than <天数> --dry-run`。
+清理命令是 `python3 cursor-agent-team/_scripts/cleanup_ai_workspace.py --older-than <天数>`。它会走遍 `ai_workspace/` 下的每个文件，删掉修改时间超过指定天数、又不受保护的那些。草稿、账本和留言都在其内，它们都是入库的记忆。先加 `--dry-run` 看一遍清单，再决定删不删：`python3 cursor-agent-team/_scripts/cleanup_ai_workspace.py --older-than <天数> --dry-run`。
 
 ## 目录结构
 

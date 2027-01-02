@@ -13,7 +13,7 @@ Seven steps become one command (the first five were prompt paragraphs; the round
 - nothing is: pass `--memory-skipped "REASON"`. Most rounds remember
   nothing; that is normal.
 
-With neither, the protocol does not start: the gate is decided before any step writes anything, so a rerun with the answer writes no second note. The gate has to be answered; the answer does not have to be a memory. Only named new memories matching gateway receipts travel with the closing, including any verified predecessor retirement. Skipping never sweeps up older files. Resolve pre-existing drafts and staged targets separately. The commit uses a private index in the owning repository. In a submodule use a private local branch. The parent pointer stays unchanged. Use `--no-commit` for disk only.
+With neither, the protocol does not start: the gate is decided before any step writes anything, so a rerun with the answer writes no second note. The gate has to be answered; the answer does not have to be a memory. Only named new memories matching gateway receipts travel with the closing, including any verified predecessor retirement. Skipping never sweeps up older files. Resolve pre-existing drafts and staged targets separately. The commit uses a private index in the owning repository. In a submodule use a private local branch. The parent pointer stays unchanged. Git exclusions block new targets. Review them or use `--no-commit` for disk only.
 
 ## The scripts (single source of truth)
 

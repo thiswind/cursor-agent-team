@@ -99,8 +99,6 @@ def detect_form(host_root: Path, cat_dir_name="cursor-agent-team"):
     if not cat.is_dir():
         return ("absent", f"no {cat_dir_name}/ directory")
     nested_git = cat / ".git"
-    if nested_git.is_file():
-        return ("submodule", "nested .git is a gitfile (proper submodule/worktree)")
     gitmodules = host_root / ".gitmodules"
     has_gitmodules_entry = False
     if gitmodules.is_file():
@@ -119,9 +117,12 @@ def detect_form(host_root: Path, cat_dir_name="cursor-agent-team"):
         if not (host_git.is_dir() or host_git.is_file()):
             return False
         link = run_git(host_root, "ls-files", "-s", "--", cat_dir_name)
-        return bool(link) and "160000" in link
+        return any(row.startswith("160000 ") and row.partition("\t")[2] == cat_dir_name
+                   for row in (link or "").splitlines())
 
-    if nested_git.is_dir():
+    if nested_git.is_file() and not has_gitlink():
+        return ("unknown", "nested .git file but no gitlink in host index")
+    if nested_git.exists():
         if has_gitlink():
             return ("submodule", "gitlink 160000 present (submodule registered)")
         return ("unknown",
@@ -135,7 +136,7 @@ def detect_form(host_root: Path, cat_dir_name="cursor-agent-team"):
         return ("unknown",
                 ".gitmodules entry but neither gitlink nor nested .git — "
                 "neither a plain directory nor a submodule")
-    return ("plain-dir", "no nested .git — plain tracked directory (workshop shape)")
+    return ("plain-dir", "plain directory (default), state belongs to the host")
 
 
 def check_version(cat_root: Path):
@@ -161,12 +162,14 @@ def check_version(cat_root: Path):
         st = run_git(cat_root, "status", "--porcelain")
         dirty = bool(st)
     tag_show = "/".join(tags) if tags else None
-    detail = f"VERSION={version}" + (f", last-tag={tag_show}" if tag_show else "") + \
+    pin = cat_root / ".cat-revision"
+    revision = pin.read_text().strip() if pin.is_file() and not pin.is_symlink() else None
+    detail = f"VERSION={version}" + (f", source={revision}" if revision else "") + (f", last-tag={tag_show}" if tag_show else "") + \
              (", working-tree dirty" if dirty else "")
     warn = None
     if tags and not any(version in t for t in tags):
         warn = f"VERSION file ({version}) and git tag ({tag_show}) disagree"
-    return {"version": version, "tag": tag, "tags": tags, "dirty": dirty,
+    return {"version": version, "source": revision, "tag": tag, "tags": tags, "dirty": dirty,
             "detail": detail, "warning": warn}
 
 
@@ -186,8 +189,44 @@ def check_ignore(host_root: Path, cat_dir_name="cursor-agent-team"):
     if not ws.is_dir():
         return {"tracked_files": None, "policy": "none", "status": "ok",
                 "detail": "no ai_workspace/"}
-    tracked = run_git(ws.parent, "ls-files", "-z", "--", "ai_workspace")
-    n = (tracked or "").count("\0")
+    cat = ws.parent
+    owner = cat if (cat / ".git").exists() else host_root
+    actual = run_git(cat, "rev-parse", "--show-toplevel")
+    issues = []
+    if not actual or Path(actual).resolve() != owner.resolve():
+        issues.append("cannot identify owning Git repository")
+    elif not run_git(cat, "symbolic-ref", "--quiet", "HEAD"):
+        issues.append("detached HEAD: switch to a private local branch")
+    def paths(*args):
+        raw = run_git(cat, "ls-files", "-z", *args, "--", "ai_workspace")
+        if raw is None:
+            issues.append("Git index unavailable")
+        return {p for p in (raw or "").split("\0") if p}
+    tracked = paths()
+    n = len(tracked)
+    def durable(names):
+        return {p for p in names if not p.startswith(("ai_workspace/inspiration_capital/cards/",
+                                                     "ai_workspace/sessions/"))
+                and not set(p.split("/")) & {"temp", "__pycache__", ".pytest_cache"}
+                and not p.endswith((".log", ".bak", ".pyc", ".DS_Store"))}
+    pending = durable(paths("--others", "--exclude-standard"))
+    ignored = durable(paths("--others", "--ignored", "--exclude-standard"))
+    probes = ["ai_workspace/" + name for name in
+              ("notes/closing-log.md", "memory/decisions/20000101-000000-probe.md",
+               "plans/PLAN-CAT-001.md", "discussion_topics.md", "scratchpad/notes/session.md")]
+    try:
+        probe = subprocess.run(["git", "check-ignore", "-z", "--stdin"], cwd=cat,
+                               input="\0".join(probes) + "\0", capture_output=True, text=True, timeout=10)
+        blocked = probe.stdout.strip("\0").split("\0") if probe.stdout else []
+        if probe.returncode not in (0, 1):
+            issues.append("cannot determine effective Git exclusions")
+    except (OSError, subprocess.TimeoutExpired):
+        blocked = []
+        issues.append("cannot determine effective Git exclusions")
+    if not n:
+        issues.append("no workspace files in the index")
+    if ignored or blocked:
+        issues.append("Git ignores state (no forced add): " + ", ".join(sorted(ignored | set(blocked))[:3]))
     nested_ignore = host_root / cat_dir_name / ".gitignore"
     policy = "unknown"
     memory_ignored = False
@@ -204,10 +243,8 @@ def check_ignore(host_root: Path, cat_dir_name="cursor-agent-team"):
             policy = "legacy-ignore-all"
         else:
             policy = "custom"
-    # v2.7.0: notes/ and scratchpad/ are memory and tracked; a nested file
-    # that still excludes them predates that (the installers say the same)
-    untracked = _untracked_memory(host_root, cat_dir_name, ("notes", "scratchpad"))
-    status = "ok" if n > 0 else ("warn" if policy == "legacy-ignore-all" else "critical")
+    untracked = len(pending | ignored)
+    status = "critical" if issues else ("warn" if untracked else "ok")
     warning = None
     # a warning only for a file nobody touched: an older pristine one (md5).
     # A host that un-commented a zone on purpose, or a file the installer
@@ -219,29 +256,13 @@ def check_ignore(host_root: Path, cat_dir_name="cursor-agent-team"):
     if pristine_old:
         warning = ("the nested .gitignore predates v2.7.0: it still excludes notes/ or scratchpad/ "
                    "(agent memory is tracked since v2.7.0) — replace it with the shipped file")
-    detail = f"{n} state files tracked; .gitignore policy={policy}"
-    if memory_ignored:
-        detail += f"; {untracked} note/scratchpad file(s) on disk are ignored by the nested .gitignore"
-    elif untracked:
-        detail += (f"; notes/ and scratchpad/ are tracked since v2.7.0 and {untracked} file(s) "
-                   "on disk are not tracked yet (nothing is committed by itself)")
+    detail = (f"owner={owner}, {n} state files in index, {len(pending)} untracked, "
+              f"{len(ignored)} ignored, .gitignore policy={policy}")
+    if issues:
+        detail += " — " + " / ".join(dict.fromkeys(issues)) + ". Review before closing. --no-commit is disk only."
     return {"tracked_files": n, "policy": policy, "status": status, "warning": warning,
-            "untracked_memory": untracked, "detail": detail}
-
-
-def _untracked_memory(host_root: Path, cat_dir_name: str, zones) -> int:
-    """Files on disk under the memory zones that git does not track —
-    notes and drafts that predate v2.7.0, when they were ignored."""
-    n = 0
-    for zone in zones:
-        d = host_root / cat_dir_name / "ai_workspace" / zone
-        if not d.is_dir():
-            continue
-        on_disk = sum(1 for p in d.rglob("*")
-                      if p.is_file() and not p.is_symlink() and "temp" not in p.relative_to(d).parts)
-        listed = run_git(host_root / cat_dir_name, "ls-files", "-z", "--", f"ai_workspace/{zone}") or ""
-        n += max(0, on_disk - listed.count("\0"))
-    return n
+            "untracked_memory": untracked, "ignored": len(ignored), "pending": len(pending),
+            "blocked": blocked, "owner": str(owner), "detail": detail}
 
 
 def check_parallel(host_root: Path, cat_dir_name="cursor-agent-team"):
@@ -275,21 +296,20 @@ def check_layout(host_root: Path, cat_dir_name="cursor-agent-team"):
         return {"issues": [], "detail": "host is not a git repo"}
     ls = run_git(host_root, "ls-files", "-s") or ""
     cat_links = [l for l in ls.splitlines()
-                 if l.startswith("160000") and cat_dir_name in l]
+                 if l.startswith("160000 ") and l.partition("\t")[2] == cat_dir_name]
     gitmodules_cat = False
     if (host_root / ".gitmodules").is_file():
         gm = (host_root / ".gitmodules").read_text(encoding="utf-8")
         for ln in gm.splitlines():
             s = ln.strip()
             if s.startswith("path") and "=" in s:
-                if s.split("=", 1)[1].strip() == cat_dir_name:
+                if s.split("=", 1)[1].strip().strip('"') == cat_dir_name:
                     gitmodules_cat = True
-    nested_git_is_dir = (host_root / cat_dir_name / ".git").is_dir()
     if gitmodules_cat and not cat_links:
         issues.append(".gitmodules has an entry for CAT but the host index "
                       "has no gitlink")
-    if nested_git_is_dir and cat_links:
-        issues.append("both a nested .git directory and a gitlink present")
+    if cat_links and not gitmodules_cat:
+        issues.append("CAT gitlink lacks .gitmodules entry")
     if cat_links and not (host_root / cat_dir_name / ".git").exists():
         issues.append("gitlink registered but no nested .git")
     return {"issues": issues,
@@ -598,7 +618,7 @@ def doctor(host_root: Path, json_out=False):
         # even when the detected policy was whitelist-v0.24 and the state was
         # simply untracked (e.g. the host ignores cursor-agent-team/ wholesale).
         # Report the actual policy instead of a misleading fixed string.
-        criticals.append(f"state layer not tracked (policy {ign.get('policy')})")
+        criticals.append("state storage: " + ign["detail"])
     # when the form is unknown, its own critical line already carries the
     # mismatch; the layout check then only lists it in its issues
     if lay["issues"] and form != "unknown":

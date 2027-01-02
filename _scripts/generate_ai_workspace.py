@@ -2,8 +2,7 @@
 """
 Generate ai_workspace from config at install time.
 PLAN-AF-001: single config (JSON) at cursor-agent-team root; this script creates
-dirs and writes seed files. Symlinks at notes/ and inspiration_capital/cards are
-removed first if present.
+dirs and writes seed files. Existing files are kept. Refuse linked paths.
 """
 
 import json
@@ -88,7 +87,7 @@ def _root_readme():
 
 ## 笔记放两处
 
-跨会话的深度笔记放 `notes/`，一次任务的笔记放 `scratchpad/notes/`。写笔记的入口只有 `cursor-agent-team/_scripts/cat_write.py notes --append`，它在主线写 `notes/`，在分叉自动写 `branches/<分叉号>/notes/`，显式给出的 `--branch <分叉号>` 必须与本分叉一致。主线里，收尾一步写的收尾记录和交接快照也在 `notes/`。`scratchpad/notes/` 没有专门的入口，只有 `cursor-agent-team/_scripts/new_scaffold.py new-session` 能在那里起一份 `session_*.md`。一次任务的笔记直接在这里写文件。两处都入库。
+跨会话的深度笔记放 `notes/`，一次任务的笔记放 `scratchpad/notes/`。追加深度笔记用 `cursor-agent-team/_scripts/cat_write.py notes --append`，它在主线写 `notes/`，在分叉自动写 `branches/<分叉号>/notes/`，显式给出的 `--branch <分叉号>` 必须与本分叉一致。主线里，收尾一步写的收尾记录和交接快照也在 `notes/`。`scratchpad/notes/` 没有专门的入口，只有 `cursor-agent-team/_scripts/new_scaffold.py new-session` 能在那里起一份 `session_*.md`。一次任务的笔记直接在这里写文件。两处默认都可入库。旧笔记留在原位，引用时注明原路径。
 
 ## 禁止事项
 
@@ -115,9 +114,9 @@ branches/INDEX.md
 board/README.md
 ```
 
-`memory/` 整个目录也受保护，这是另一条规则。这份清单要和脚本里的保持一致。
+`memory/` 和各层 `notes/` 默认都受保护，包括旧笔记和分叉笔记。这份清单要和脚本里的保持一致。
 
-清理命令是 `python3 cursor-agent-team/_scripts/cleanup_ai_workspace.py --older-than <天数>`。它会走遍 `ai_workspace/` 下的每个文件，删掉修改时间超过指定天数、又不受保护的那些。笔记、草稿、账本和留言都在其内，它们都是入库的记忆。先加 `--dry-run` 看一遍清单，再决定删不删：`python3 cursor-agent-team/_scripts/cleanup_ai_workspace.py --older-than <天数> --dry-run`。
+清理命令是 `python3 cursor-agent-team/_scripts/cleanup_ai_workspace.py --older-than <天数>`。它会走遍 `ai_workspace/` 下的每个文件，删掉修改时间超过指定天数、又不受保护的那些。草稿、账本和留言都在其内，它们都是入库的记忆。先加 `--dry-run` 看一遍清单，再决定删不删：`python3 cursor-agent-team/_scripts/cleanup_ai_workspace.py --older-than <天数> --dry-run`。
 
 ## 目录结构
 
@@ -654,35 +653,6 @@ def load_config(config_path):
         return json.load(f)
 
 
-def remove_symlinks_if_any(ai_workspace_root):
-    """Remove symlinks at notes and inspiration_capital/cards if they are symlinks."""
-    for subpath in ["notes", "inspiration_capital/cards"]:
-        p = Path(ai_workspace_root) / subpath
-        if p.exists() and p.is_symlink():
-            p.unlink()
-
-
-def should_write_file(rel_path: str, out_path: Path, *, force: bool) -> bool:
-    """
-    PLAN-AF-002: Non-destructive defaults.
-
-    - Always write: README files and templates (stable guidance).
-    - Write-if-missing: everything else (indexes, topic tree, examples, etc.).
-    - Force mode overrides and writes everything.
-    """
-    if force:
-        return True
-
-    # Always-write (safe guidance)
-    if rel_path == "README.md" or rel_path.endswith("/README.md"):
-        return True
-    if rel_path.startswith("templates/"):
-        return True
-
-    # Default: do not overwrite existing user/history/index/example files
-    return not out_path.exists()
-
-
 def run(cursor_agent_team_root, config_path=None, *, force: bool = False):
     """
     Generate ai_workspace under cursor_agent_team_root from config.
@@ -699,19 +669,24 @@ def run(cursor_agent_team_root, config_path=None, *, force: bool = False):
     dirs = config.get("directories", [])
     files = config.get("files", {})
 
-    # (a) Remove symlinks first
-    remove_symlinks_if_any(ai_workspace)
-
-    # (b) Create directories (parent-before-child already in DEFAULT_DIRECTORIES)
+    for name in [*dirs, *files]:
+        rel = Path(name)
+        if not rel.parts or rel.is_absolute() or ".." in rel.parts:
+            raise ValueError(f"invalid workspace path: {name}")
+        current = root
+        for part in ("ai_workspace", *rel.parts):
+            current = current / part
+            if current.is_symlink():
+                raise ValueError(f"linked workspace path left untouched: {current}")
     for d in dirs:
         (ai_workspace / d).mkdir(parents=True, exist_ok=True)
-
-    # (c) Write files
     for rel_path, content in files.items():
         out_path = ai_workspace / rel_path
         out_path.parent.mkdir(parents=True, exist_ok=True)
-        if should_write_file(rel_path, out_path, force=force):
-            out_path.write_text(content, encoding="utf-8")
+        if not force and out_path.is_file():
+            continue
+        with out_path.open("w" if force else "x", encoding="utf-8") as out:
+            out.write(content)
 
 
 def main():

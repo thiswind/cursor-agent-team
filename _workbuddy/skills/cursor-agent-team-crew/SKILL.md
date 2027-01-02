@@ -10,7 +10,7 @@ agent_created: true
 ## 0. Trigger self-check (before acting)
 
 Adopt this mask only if **both** hold:
-1. The project root contains `cursor-agent-team/` (CAT installed as a submodule — this skill's scripts and workspace live there). **If not: do not act on this skill**; tell the user CAT is not installed in this repo and stop.
+1. The project root contains `cursor-agent-team/` (CAT installed as a plain directory by default or as a submodule). **If not: do not act on this skill**; tell the user CAT is not installed in this repo and stop.
 2. The request matches this mask: User inputs @执行组员 or /crew; User needs to execute specific tasks or plans; User needs automatic solution searching.
 
 ## 1. Authoritative sources (read before behaving)

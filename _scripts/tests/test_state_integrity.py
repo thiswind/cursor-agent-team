@@ -245,3 +245,57 @@ def test_plan_round_trip(cat):
     update('paused')
     assert write(cat, 'index-rebuild').returncode == 0
     assert before == [p.read_bytes() for p in (plan, index)]
+
+
+def test_ignored_note_preflight_and_disk_only(cat):
+    (cat.parent / ".gitignore").write_text("cursor-agent-team/ai_workspace/notes/*.md\n")
+    args = ("--note", "local secret", "--memory-skipped", "demo")
+    before = git(cat.parent, "rev-parse", "HEAD")
+    r = run(cat, "closing_protocol", *args)
+    assert r.returncode and "Git ignores" in r.stdout and not (cat / NOTE).exists()
+    r = run(cat, "closing_protocol", *args, "--no-commit")
+    assert r.returncode == 0 and "disk-only" in r.stdout and (cat / NOTE).exists()
+    assert git(cat.parent, "rev-parse", "HEAD") == before
+    doctor = run(cat, "cat_doctor", "--json")
+    assert doctor.returncode and json.loads(doctor.stdout)["ignore"]["ignored"] >= 1
+
+
+def test_seed_keeps_local_data_and_refuses_symlinks(cat, tmp_path):
+    shutil.copy(ROOT / "ai_workspace_config.json", cat)
+    paths = [cat / WS / p for p in ("README.md", "plans/INDEX.md", "notes/example_note.md",
+                                    "templates/agent_requirement_template.md", "memory/README.md")]
+    for path in paths:
+        path.write_text("local")
+    assert run(cat, "generate_ai_workspace").returncode == 0
+    assert all(p.read_text() == "local" for p in paths)
+    (cat / WS / "notes").rename(cat / WS / "old-notes")
+    (cat / WS / "notes").symlink_to(tmp_path)
+    assert run(cat, "generate_ai_workspace").returncode != 0
+    assert (cat / WS / "notes").is_symlink() and not (tmp_path / "example_note.md").exists()
+
+
+def test_plain_export_is_pinned_and_keeps_host_state(tmp_path):
+    source, host = tmp_path / "source", tmp_path / "host"
+    shutil.copytree(ROOT / "_scripts", source / "_scripts")
+    for name in ("install.py", "ai_workspace_config.json", "VERSION"):
+        shutil.copy(ROOT / name, source)
+    (source / NOTE).parent.mkdir(parents=True)
+    (source / NOTE).write_text("seed")
+    init(source)
+    host.mkdir()
+    init(host)
+    def export():
+        rev = git(source, "rev-parse", "HEAD").decode().strip()
+        return subprocess.run([sys.executable, str(source / "_scripts/vendor_cat.py"), rev],
+                              cwd=host, capture_output=True)
+    assert export().returncode == 0
+    cat = host / CAT
+    (cat / NOTE).write_text("private")
+    (source / "VERSION").write_text("new")
+    git(source, "commit", "-qam", "new")
+    assert export().returncode == 0
+    assert (cat / NOTE).read_text() == "private" and (cat / "VERSION").read_text() == "new"
+    assert (cat / ".cat-revision").read_bytes() == git(source, "rev-parse", "HEAD")
+    assert not (cat / ".git").exists() and not git(host, "diff", "--cached", "--name-only")
+    (cat / "install.py").write_text("custom")
+    assert export().returncode != 0 and (cat / "install.py").read_text() == "custom"

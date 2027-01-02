@@ -5,7 +5,7 @@ Usage:
     python3 cursor-agent-team/install_claude_code.py
 
 Prerequisites:
-    git submodule add https://github.com/thiswind/cursor-agent-team.git cursor-agent-team
+    Use a pinned plain directory (default) or submodule. See docs/DEPLOYMENT.md.
 """
 
 import os
@@ -79,6 +79,7 @@ def main():
     print()
 
     print("Step 1: Checking environment...")
+    u.protect_layer(project_root, ".claude", COMMAND_FILES + RULE_FILES)
     ok, msg = u.check_environment(project_root, submodule_dir)
     if not ok:
         u.colored_print(f"Error: {msg}", "red")
@@ -99,8 +100,7 @@ def main():
     if ok is True:
         u.colored_print("✓ ai_workspace generated", "green")
     elif ok is False:
-        u.colored_print(f"Warning: ai_workspace generation failed: {err}", "yellow")
-        print("  (Install continues; you may need to run generate_ai_workspace.py manually.)")
+        raise SystemExit(f"ai_workspace generation failed: {err}")
     else:
         u.colored_print("Step 2b: Skipped (no ai_workspace_config.json)", "yellow")
     print()
@@ -144,10 +144,6 @@ def main():
     u.colored_print("✓ Installation information recorded", "green")
     print()
 
-    print("Step 5: Checking git tracking hints...")
-    u.warn_if_ignored(project_root, SUBMODULE_NAME)
-    print()
-
     print("=" * 42)
     u.colored_print("Installation completed successfully!", "green")
     print("=" * 42)
@@ -171,12 +167,10 @@ def main():
     print("  A frontier agent that auto-discovers skills can run CAT without slash commands.")
     print()
     u.print_git_tracking_note([
-        ".gitmodules",
-        SUBMODULE_NAME,
         ".claude/commands/",
         ".claude/rules/",
         ".claude/skills/",
-    ])
+    ], submodule_dir)
     print()
     print("Persona System:")
     print(f"  To enable persona, edit: {SUBMODULE_NAME}/config/persona_config.yaml")

@@ -10,7 +10,7 @@ description: "Executes PLAN-marked parallel work via cross-platform sub-agents w
 ## 0. Trigger self-check (before acting)
 
 Adopt this mask only if **both** hold:
-1. The project root contains `cursor-agent-team/` (CAT installed as a submodule — this skill's scripts and workspace live there). **If not: do not act on this skill**; tell the user CAT is not installed in this repo and stop.
+1. The project root contains `cursor-agent-team/` (CAT installed as a plain directory by default or as a submodule). **If not: do not act on this skill**; tell the user CAT is not installed in this repo and stop.
 2. The request matches this mask: User invokes /workflow; A PLAN marked Executor: workflow needs execution with parallel fan-out.
 
 ## 1. Authoritative sources (read before behaving)

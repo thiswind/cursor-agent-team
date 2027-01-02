@@ -145,11 +145,14 @@ On Trae CN, Cursor and Claude Code each mask is also a slash command, for when y
 
 ## 7. Install
 
-You need an environment that runs Python 3, and one of four hosts. **Supported hosts are Trae CN and Claude Code**; the Cursor and WorkBuddy adapters stay in the tree as experimental and are not supported for now. The installers use only the Python standard library and install no third-party packages.
+Use Git and Python 3.10 or later in the host repository. **Supported hosts are Trae CN and Claude Code**; the Cursor and WorkBuddy adapters stay in the tree as experimental and are not supported for now. The installers use only the Python standard library and install no third-party packages.
 
 ```bash
-# 1. Add CAT to your project as a submodule
-git submodule add https://github.com/thiswind/cursor-agent-team.git cursor-agent-team
+# 1. Set CAT_TAG to a release containing vendor_cat.py and confirm its commit.
+git clone https://github.com/thiswind/cursor-agent-team.git ../cat-product
+git -C ../cat-product checkout --detach "refs/tags/${CAT_TAG:?}"
+CAT_SHA=$(git -C ../cat-product rev-parse HEAD)
+python3 ../cat-product/_scripts/vendor_cat.py "$CAT_SHA"
 
 # 2. Run the line for the host you use
 python3 cursor-agent-team/install.py                    # Trae CN
@@ -163,7 +166,7 @@ python3 cursor-agent-team/install.py --ide workbuddy    # WorkBuddy
 Or just tell your model:
 
 ```text
-Install CAT into this project as a git submodule under cursor-agent-team/,
+Pin a release and install CAT as a plain directory under cursor-agent-team/,
 run the installer for my host, then read cursor-agent-team/AGENTS-GUIDE.md.
 ```
 
@@ -182,7 +185,9 @@ Each installer rewrites only its own host's layer. WorkBuddy has no `alwaysApply
 
 The WorkBuddy skills under `_workbuddy/skills/` are generated from the host-agnostic `_skills/` and shipped in the repo. If you build CAT from a source checkout where they are missing, run `python3 cursor-agent-team/_scripts/build_workbuddy.py` once before the WorkBuddy installer (and use `--check` as the drift gate).
 
-**Upgrade**: `git submodule update --remote cursor-agent-team`, then run the installer of each host you use again. One line per host.
+By default the host repository owns the product, `.cat-revision` and reviewed project memory. Check who can read the repository before committing. An optional submodule stores state on a private local branch and does not support parallel sessions.
+
+**Upgrades**. Back up local data and customizations. Follow the [deployment guide](docs/DEPLOYMENT.md) to export the new pinned commit and rerun each installed layer. Keep the existing workspace intact.
 
 **Health check**: `python3 cursor-agent-team/_scripts/cat_doctor.py`. It checks six things: deployment form, version, ignore policy, layout consistency, whether each host's installed layer matches the product tree, and whether the host root's `AGENTS.md` carries the managed closing-rule section matching the product text. Run it after an upgrade; it names any layer still behind.
 

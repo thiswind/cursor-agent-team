@@ -144,11 +144,14 @@ CAT 把这条线写进了规则：
 
 ## 7 安装
 
-需要一个能运行 Python 3 的环境，四个宿主任选。**受支持的宿主是 Trae CN 和 Claude Code**；Cursor 与 WorkBuddy 的适配代码留在树里，属于实验性、暂不支持。安装器只用 Python 标准库，不装任何第三方包。
+需要 Git 和 Python 3.10 或更新版本，四个宿主任选。**受支持的宿主是 Trae CN 和 Claude Code**；Cursor 与 WorkBuddy 的适配代码留在树里，属于实验性、暂不支持。安装器只用 Python 标准库，不装任何第三方包。
 
 ```bash
-# 1. 把 CAT 作为子模块加进你的项目
-git submodule add https://github.com/thiswind/cursor-agent-team.git cursor-agent-team
+# 1. 在宿主仓根目录运行。先将 CAT_TAG 设为带导入脚本的发行标签，核对提交号。
+git clone https://github.com/thiswind/cursor-agent-team.git ../cat-product
+git -C ../cat-product checkout --detach "refs/tags/${CAT_TAG:?}"
+CAT_SHA=$(git -C ../cat-product rev-parse HEAD)
+python3 ../cat-product/_scripts/vendor_cat.py "$CAT_SHA"
 
 # 2. 用哪个宿主就跑哪一行
 python3 cursor-agent-team/install.py                    # Trae CN
@@ -162,7 +165,7 @@ python3 cursor-agent-team/install.py --ide workbuddy    # WorkBuddy
 或者直接告诉你的模型：
 
 ```text
-把 CAT 以 git 子模块装到这个项目的 cursor-agent-team/ 下，
+按部署指南选定发行提交，把 CAT 以普通目录装到项目的 cursor-agent-team/ 下，
 运行我这个平台的安装器，然后读 cursor-agent-team/AGENTS-GUIDE.md。
 ```
 
@@ -181,7 +184,9 @@ python3 cursor-agent-team/install.py --ide workbuddy    # WorkBuddy
 
 `_workbuddy/skills/` 下的 WorkBuddy 技能由 host-agnostic 的 `_skills/` 生成，已随仓库发布。若你从源码检出且这些产物缺失，装 WorkBuddy 前先跑一次 `python3 cursor-agent-team/_scripts/build_workbuddy.py`（用 `--check` 做漂移检查）。
 
-**升级**：`git submodule update --remote cursor-agent-team`，然后把你在用的那个平台的安装器再跑一遍。用几个平台就跑几行。
+普通目录由宿主仓保存产品、`.cat-revision` 和经审阅的项目记忆。提交前核对可见范围。子模块仍可选，状态须在子仓私有分支另存，不能用并行工作树。
+
+**升级**前备份状态和定制，按[部署指南](docs/DEPLOYMENT.md)导入新发行提交，再重跑所用的各平台安装器。保留已有工作区，不整目录覆盖。
 
 **体检**：`python3 cursor-agent-team/_scripts/cat_doctor.py`。它查六件事：部署形态、版本、忽略规则、布局是否自洽、各平台安装层是否与产品树一致、宿主根 `AGENTS.md` 的收尾规则托管小节是否与产品文本一致。升级完跑一次，它点名还落后的层。
 

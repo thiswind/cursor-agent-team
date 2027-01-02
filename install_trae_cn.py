@@ -17,7 +17,7 @@ Usage:
     python cursor-agent-team/install_trae_cn.py
 
 Prerequisites:
-    git submodule add https://github.com/thiswind/cursor-agent-team.git cursor-agent-team
+    Use a pinned plain directory (default) or submodule. See docs/DEPLOYMENT.md.
 """
 
 import json
@@ -197,6 +197,7 @@ def main():
 
     # Step 1: Environment check
     print("Step 1: Checking environment...")
+    u.protect_layer(project_root, ".trae", COMMAND_FILES + RULE_FILES)
     ok, msg = u.check_environment(project_root, submodule_dir)
     if not ok:
         u.colored_print(f"Error: {msg}", "red")
@@ -218,8 +219,7 @@ def main():
     if ok is True:
         u.colored_print("✓ ai_workspace generated", "green")
     elif ok is False:
-        u.colored_print(f"Warning: ai_workspace generation failed: {err}", "yellow")
-        print("  (Install continues; you may need to run generate_ai_workspace.py manually.)")
+        raise SystemExit(f"ai_workspace generation failed: {err}")
     else:
         u.colored_print("Step 2b: Skipped (no ai_workspace_config.json)", "yellow")
     print()
@@ -235,19 +235,9 @@ def main():
     u.print_memory_note(project_root, submodule_dir)
     print()
 
-    # Step 2c: Ownership protection — detect host edits to owned files
+    # Step 2c: Recover layer ownership
     info_path = os.path.join(project_root, ".trae", ".cursor-agent-team-installed")
     owned_files = _load_owned_files(info_path)
-    if owned_files:
-        owned, edited = u.detect_local_edits(info_path, project_root)
-        if edited:
-            u.colored_print(
-                f"Warning: {len(edited)} installer-owned file(s) have LOCAL "
-                "edits that re-installing would overwrite:", "yellow")
-            for rel in edited:
-                print(f"    {rel}")
-            print("  Back them up now (they will be overwritten below).")
-            print()
 
     # Step 3: Copy skills
     print("Step 3: Copying skills...")
@@ -291,11 +281,6 @@ def main():
     u.colored_print("✓ Installation information recorded", "green")
     print()
 
-    # Step 6: Check git tracking hints
-    print("Step 6: Checking git tracking hints...")
-    u.warn_if_ignored(project_root, SUBMODULE_NAME)
-    print()
-
     # Summary
     print("=" * 42)
     u.colored_print("Installation completed successfully!", "green")
@@ -327,13 +312,11 @@ def main():
     print("   the GUI (Settings > MCP) or via .trae/mcp.json yourself.")
     print()
     u.print_git_tracking_note([
-        ".gitmodules",
-        SUBMODULE_NAME,
         ".trae/skills/",
         ".trae/rules/",
         ".trae/commands/",
         "AGENTS.md",
-    ])
+    ], submodule_dir)
     print()
     print("Note: The workspace at cursor-agent-team/ai_workspace/ is shared")
     print("      between Trae CN, Cursor, Claude Code and WorkBuddy.")

@@ -2,14 +2,8 @@
 """
 commit_workspace.py — CAT closing-protocol helper for ai_workspace state files.
 
-Why this exists (FR-0008/0009/0010, host-agent feedback ledger 2026-09):
-CAT's own installer writes `ai_workspace/` ignore rules (host root) and
-`ai_workspace/**` (nested cursor-agent-team/.gitignore). Untracked files under
-those rules are SILENTLY skipped by `git add` — single-file add exits 1, but
-directory-level add exits 0 — so notes and plans can sit on disk while the
-repo history shows nothing. Two real incidents: a note lost for 3 days
-(FR-0010), and a submodule host whose entire state layer never entered any
-repository (FR-0017).
+Honor effective Git exclusions, including host rules. Refuse ignored new
+files explicitly. An existing tracked file remains tracked under Git rules.
 
 The caller names whole files. Refuse staged targets, build an isolated Git
 index from HEAD, and publish only that tree. A dry run leaves the real index
@@ -87,6 +81,16 @@ def require_unstaged(root, names):
     if dirty:
         raise CommitError(f"target already staged: {os.fsdecode(dirty.split(bytes(1))[0])!r}. "
                           "Resolve its ownership before committing.")
+
+
+def require_addable(root, names):
+    result = subprocess.run(["git", "check-ignore", "-z", "--stdin"], cwd=root,
+                            input=b"".join(os.fsencode(n) + b"\0" for n in names), capture_output=True)
+    if result.returncode == 0:
+        name = os.fsdecode(result.stdout.partition(b"\0")[0])
+        raise CommitError(f"Git ignores {name!r}. Review ignore policy or use --no-commit for disk only.")
+    if result.returncode != 1:
+        raise CommitError("cannot determine Git ignore policy: " + result.stderr.decode(errors="replace"))
 
 
 def head(root):
@@ -203,11 +207,12 @@ def commit_files(root, expected, message, *, dry_run=False, expected_head=...):
     if not branch.startswith(b"refs/heads/"):
         raise CommitError("a local branch is required")
     require_unstaged(root, names)
+    require_addable(root, names)
     before_index = index_entries(root, names)
     with tempfile.TemporaryDirectory(prefix="cat-index-") as tmp:
         idx = Path(tmp) / "index"
         git(root, "read-tree", before or "--empty", index=idx)
-        git(root, "add", "-f", "--", *names, index=idx)
+        git(root, "add", "--", *names, index=idx)
         tree = git(root, "write-tree", index=idx).strip()
         base = before or git(root, "hash-object", "-w", "-t", "tree", "--stdin", stdin=b"").decode().strip()
         staged = set(git(root, "diff-tree", "-r", "--no-commit-id", "--name-only", "--no-renames",

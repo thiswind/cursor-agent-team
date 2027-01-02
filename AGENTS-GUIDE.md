@@ -21,7 +21,7 @@
 
 ## 1. 面具地图
 
-面具共六个，每个面具是一份生成的命令文件加一份常驻规则文件。面具和习惯正交。面具组织工作，习惯限定成色。面具说你坐在哪个座位，习惯说你坐得多好。面具的定义在宿主项目内的 CAT 副本里。表2 的路径按子模块布局写，装法不同就换前缀。
+面具共六个，每个面具是一份生成的命令文件加一份常驻规则文件。面具和习惯正交。面具组织工作，习惯限定成色。面具说你坐在哪个座位，习惯说你坐得多好。面具的定义在宿主项目内的 CAT 副本里。普通目录和子模块共用相同的相对路径。
 
 | 面具 | 角色 | 相位数 | 命令定义 | 规则文件 | 核心职责 |
 |---|---|---|---|---|---|
@@ -63,7 +63,7 @@
 | 生成与核验 | `build_workbuddy.py` | 从宿主无关的 `_skills/` 重新生成 `_workbuddy/skills/`（19 个技能） | `python3 cursor-agent-team/_scripts/build_workbuddy.py`；加 `--check` 作 CI 漂移门 | 写 `_workbuddy/` 产物；`--check` 只读 |
 | 工作区守护 | `validate_topic_tree.py` | R1-R6 规则、一步更新加自动归档。新文件就是整棵新树，每个话题 ID 和每条旧 round 都保留（R1、R6），`Last Updated` 恰好一行（R3），不许用省略标记顶替历史（R2） | `python3 cursor-agent-team/_scripts/validate_topic_tree.py validate --old A --new B`；`update --stdin --base BASE`（只预览用 `--dry-run`） | `update` 写话题树加 temp 备份；退役话题自动归档 |
 | 工作区守护 | `update_plan_status.py` | 计划状态与 `INDEX.md` 记账 | `python3 cursor-agent-team/_scripts/update_plan_status.py <计划编号> --status completed` | 写计划文件加 `INDEX.md` |
-| 工作区守护 | `generate_ai_workspace.py` | 安装时的工作区脚手架 | `python3 cursor-agent-team/_scripts/generate_ai_workspace.py`（无旗标）／加 `--force`（危险） | 写 `ai_workspace/`，默认不破坏（README 与模板刷新，用户历史保留） |
+| 工作区守护 | `generate_ai_workspace.py` | 安装时的工作区脚手架 | `python3 cursor-agent-team/_scripts/generate_ai_workspace.py`（无旗标）／加 `--force`（危险） | 写 `ai_workspace/`，默认不破坏（只补缺失文件，保留已有内容和定制模板） |
 | 工作区守护 | `cleanup_ai_workspace.py` | 工作区内的安全删除 | `python3 cursor-agent-team/_scripts/cleanup_ai_workspace.py` 四选一（`--file f`、`--dir d`、`--pattern x` 或 `--older-than 7`）加 `--dry-run` | 删除（受保护清单强制执行）；**`--dry-run` 也照记 `temp/cleanup.log`** |
 | 工作区守护 | `cleanup_topic_tree_temp.py` | 校验临时文件的白名单清理 | `python3 cursor-agent-team/_scripts/cleanup_topic_tree_temp.py`（无旗标）／加 `--dry-run` | 只删白名单内的临时文件 |
 | 工作区守护 | `cat_write.py` | 唯一写入口（notes、话题树一轮、计划状态、分叉话题文件、留言板） | `python3 cursor-agent-team/_scripts/cat_write.py notes --append "<内容>" <文件>`（先消息后文件）；`topic-read FILE [--branch P2]`；`topic-round FILE --base BASE`；`branch-topic FILE --branch P2 --base BASE`；`board-post --to main --subject S --body-file F`；`board-reply ID --body-file F`（发件人是检出所在分叉） | 全局 flock 串行，先校验后写，原子替换，`temp/` 下留日志 |
@@ -123,7 +123,7 @@ python3 cursor-agent-team/_scripts/cat_write.py topic-round "$DRAFT" --base "$BA
 - LS 型工具对大目录会丢内容。下「目录是空的」结论前，用 `ls -l -t` 或 `tree` 交叉核对。
 - R2 省略号检查只在「略」字单用或组成省略语时才命中，省略语如「此处略」「下略」「从略」等。策略、战略、忽略、简略这类普通词自 2026-11-30 起放行，更早的构建会误伤。
 - 两个清理脚本 `--dry-run` 也照记 `temp/cleanup.log`。
-- 受保护清单在 `ai_workspace/README.md` 的「受保护的文件与清理」一节，十个文件加 `memory/` 全部。`cleanup_ai_workspace.py` 强制执行。
+- 受保护清单在 `ai_workspace/README.md` 的「受保护的文件与清理」一节，十个文件、`memory/` 和各层 `notes/`。`cleanup_ai_workspace.py` 强制执行。
 
 ## 4. 会话交接
 
@@ -133,7 +133,7 @@ python3 cursor-agent-team/_scripts/cat_write.py topic-round "$DRAFT" --base "$BA
 
 ### 4.1 状态唯一信源
 
-状态住在 `cursor-agent-team/ai_workspace/`。话题树是时间线，`notes/` 放深快照，`plans/` 放计划。v2.7.0 起并行会话在用时还有分叉登记表 `branches/INDEX.md` 和留言板 `board/`。项目根 `AGENTS.md` 只做路由，零状态。遗留的 `HANDOFF.md` 若还在，按 `cat-handoff` 技能的迁移流程处理，那个技能不随 CAT 分发。没有那个技能时，把文件里仍有效的内容抄进 `ai_workspace/scratchpad/notes/` 的一条笔记，原文件原地留着。
+状态住在 `cursor-agent-team/ai_workspace/`。话题树是时间线，`notes/` 放深快照，`plans/` 放计划。v2.7.0 起并行会话在用时还有分叉登记表 `branches/INDEX.md` 和留言板 `board/`。项目根 `AGENTS.md` 只做路由，零状态。旧的 `HANDOFF.md` 和旧笔记保留原位。仍有效的交接内容经 `cat_write.py notes --append` 追加到深度笔记，注明原路径。
 
 ### 4.2 收尾协议
 
@@ -164,7 +164,7 @@ python3 cursor-agent-team/_scripts/closing_protocol.py \
 
 最小命令是 `python3 cursor-agent-team/_scripts/closing_protocol.py --memory-skipped "本轮没有长期记忆"`。本轮新建记忆或用 `promote` 补全骨架时，给每条在用的记忆传一次 `--memory ID`。取代旧记忆时只点名后继，同一笔网关事务退役的前件会一起提交。收尾逐次核对写入前后的摘要，追溯到已提交版本或网关创建记录。旧日志缺少凭据或中途混入手改时，须单独复核。其他记忆留在原处。计划另用 `update_plan_status.py` 更新。脚手架初态 `draft` 可读入索引，不能用 `--status` 回退到该状态。
 
-提交前先核对仓根、HEAD、文件内容和暂存区。收尾目标有旧稿、暂存或混合改动时先分开保存。自动提交需要 Git 支持 `git hook run --ignore-missing`。提交钩子改变候选树、真实索引正被占用或目标出现新暂存时，工具会在更新引用前停止。提交失败可能已落盘，先看实际文件、提交和暂存区，再处理未完成的步骤。`--no-commit` 仅落盘。手动提交时，点名文件表示已确认整份内容归本轮所有。可先用 `commit_workspace.py --dry-run` 检查独立索引。其他路径的暂存会保留。
+提交前先核对仓根、HEAD、文件内容和暂存区。收尾目标有旧稿、暂存或混合改动时先分开保存。自动提交需要 Git 支持 `git hook run --ignore-missing`。提交钩子改变候选树、真实索引正被占用或目标出现新暂存时，工具会在更新引用前停止。提交失败可能已落盘，先看实际文件、提交和暂存区，再处理未完成的步骤。`--no-commit` 仅落盘。手动提交时，点名文件表示已确认整份内容归本轮所有。可先用 `commit_workspace.py --dry-run` 检查独立索引。其他路径的暂存会保留。新增目标被忽略时提交停止。用 `git check-ignore -v -- <路径>` 查看原因，保密文件保持忽略。安装器和体检区分索引内、待添加和被忽略三类文件，进索引后还要提交才能随仓库流转。
 
 七步依次是：话题树追加、响应自验、收尾笔记、记忆闸门、交接快照、提交、轮次审计。话题树追加经写入口和它的校验器。深笔记只在有新栈或新坑时写。交接快照是一条带日期的笔记，项目根的 `HANDOFF.md` 自 2026-08-31 全宿主迁移后已退役。提交是同步点。轮次审计只警告。快照怎么填，见 3.3 的快照例外。协议靠 `--note` 文本加门行认出重跑。同一次会话的第二次收尾，要换一句 `--note`。分叉中的自动收尾只保存本轮状态。合回、关闭和主会话接力另见第 6 节。
 
@@ -176,7 +176,7 @@ CAT 在宿主仓里只有两种部署形态，长什么样、要留意什么见�
 
 | 形态 | 长什么样 | 要留意 |
 |---|---|---|
-| 普通目录（默认） | `cursor-agent-team/` 是宿主仓里一个正常的被跟踪目录 | v2.7.0 起嵌套 `.gitignore` 默认跟踪智能体记忆（`discussion_topics.md`、`plans/**`、`notes/`、`scratchpad/`、会话记录、各 README），只排除运行期区（`temp/`、`sessions/`、`scratchpad/temp/`、`*.bak`、`*.log`）和灵感卡，一次普通 `git add` 就能把状态层收进来。提交走 `_scripts/commit_workspace.py`，它逐路径断言状态文件已被跟踪。`git add -f` 只用于有意留在排除区里的文件 |
+| 普通目录（默认） | `cursor-agent-team/` 是宿主仓里一个正常的被跟踪目录 | v2.7.0 起嵌套 `.gitignore` 默认跟踪智能体记忆（`discussion_topics.md`、`plans/**`、`notes/`、`scratchpad/`、会话记录、各 README），只排除运行期区（`temp/`、`sessions/`、`scratchpad/temp/`、`*.bak`、`*.log`）和灵感卡，提交逐个点名文件。新文件被 Git 忽略时先核对原因，不强制添加 |
 | 子模块 | `cursor-agent-team` 是一个 gitlink（模式 160000），钉在上游某个 tag 上 | `ai_workspace/` 在子模块内，git 不允许往子模块路径添加文件，宿主仓存不下状态层。v0.24 起嵌套白名单 `.gitignore` 让被跟踪的状态文件用一次普通 `git add` 进子模块自己的仓。提交走 `_scripts/commit_workspace.py`，工具自动定位子仓，路径相对它来写。先切到私有本地分支。分离头指针时自动提交会停止，父仓指针不会随之更新。并用 `cat_doctor.py` 检查状态文件确实被跟踪 |
 
 普通目录形态下，提交走 `python3 cursor-agent-team/_scripts/commit_workspace.py`。并行会话（第 6 节）只有这种形态能用。
@@ -198,7 +198,7 @@ python3 cursor-agent-team/_scripts/cat_smoke.py     # 核心路径在这个版�
 
 1. 先看变化。子模块形态在 `cursor-agent-team/` 里先 `git fetch --tags`，再用 `git log --oneline HEAD..<目标 tag>` 列出当前提交到目标 tag 之间的提交，CHANGELOG 先读。普通目录比对新旧两个 VERSION 文件。
 2. 动手之前重跑一遍 5.2 的体检，确认形态完好。
-3. 更新产品树。普通目录把 `cursor-agent-team/` 的文件换成目标发行版的文件，产品没有获取脚本，要自己取发行版的文件放入。子模块在 `cursor-agent-team/` 里 `git checkout <目标 tag>`，再回宿主仓提交新的子模块指针。然后对宿主用的每一层各跑一次安装器，两种形态都要跑。安装器幂等，从不删 `ai_workspace/`，v0.24.0 起自家文件被本地改过时先警告再覆盖。
+3. 按 `docs/DEPLOYMENT.md` 的固定提交步骤更新普通目录或子模块。已有工作区、配置、私有分支和本地定制先备份，再更新各安装层。安装器发现有摘要记录的安装文件被本地修改时停止，宿主根的托管小节单独刷新。
 4. 跑 `python3 cursor-agent-team/_scripts/cat_doctor.py`，再跑 `python3 cursor-agent-team/_scripts/cat_smoke.py`。宿主里带安装层产物的，产品树里再跑 `python3 _scripts/build_commands.py --check` 和一轮测试。
 5. 话题树追加一轮版本记录，经写入口的校验器，再用 `python3 cursor-agent-team/_scripts/commit_workspace.py` 提交。子模块形态下提交做在子模块自己的仓里，路径相对子仓根填写。
 6. 宿主的树缺早期模板骨架的，同一轮补齐，不往后拖。
