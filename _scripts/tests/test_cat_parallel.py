@@ -16,6 +16,7 @@ The drill asserts the four things the design names:
   3. the main topic tree was changed by the main session only
   4. after close no worktree is left
 """
+import hashlib
 import json
 import os
 import re
@@ -113,6 +114,7 @@ def branch_round(root, bid, extra_topic=None, note=None):
     """One topic round in a branch, the way a session does it: the new
     file is composed in a scratch file, then lands through the gateway."""
     topic = ws(root) / "branches" / bid / "topic.md"
+    base = hashlib.sha256(topic.read_bytes()).hexdigest()
     text = topic.read_text(encoding="utf-8")
     today = text.rsplit("Last Updated**: ", 1)[1].strip()
     if extra_topic:
@@ -129,7 +131,7 @@ def branch_round(root, bid, extra_topic=None, note=None):
     src = ws(root) / "temp" / f"round_{bid}.md"
     src.parent.mkdir(parents=True, exist_ok=True)
     src.write_text(text, encoding="utf-8")
-    rc, res = gw(root, "branch-topic", str(src), "--branch", bid, cwd=root)
+    rc, res = gw(root, "branch-topic", str(src), "--branch", bid, "--base", base, cwd=root)
     assert rc == 0 and res.get("success"), res
 
 
@@ -651,7 +653,7 @@ def _drill(host):
     main_tree_new = W / "temp" / "main_round.md"
     main_tree_new.parent.mkdir(parents=True, exist_ok=True)
     main_tree_new.write_text(text.replace("**Last Updated**", f"- round_02 ({today}): main session before the split.\n\n**Last Updated**", 1), encoding="utf-8")
-    rc, res = gw(host, "topic-round", str(main_tree_new))
+    rc, res = gw(host, "topic-round", str(main_tree_new), "--base", hashlib.sha256(text.encode()).hexdigest())
     assert rc == 0 and res.get("success"), res
     commit(host, "main: topic round before the split")
 
@@ -703,7 +705,7 @@ def _drill(host):
     # --- session main: one more main round; it sees everything
     text = main_tree.read_text(encoding="utf-8")
     main_tree_new.write_text(text.replace("**Last Updated**", f"- round_03 ({today}): main session after both branches merged.\n\n**Last Updated**", 1), encoding="utf-8")
-    rc, res = gw(host, "topic-round", str(main_tree_new))
+    rc, res = gw(host, "topic-round", str(main_tree_new), "--base", hashlib.sha256(text.encode()).hexdigest())
     assert rc == 0 and res.get("success"), res
     commit(host, "main: topic round after the merges")
 

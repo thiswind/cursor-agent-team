@@ -65,7 +65,7 @@ For each sub-agent:
 
 1. Record results with `update_plan_status.py` (completed / paused / in_progress)
 2. Promote accepted artifacts out of scratchpad staging
-3. Append topic-tree entry via `validate_topic_tree.py update`
+3. Read a new draft via `cat_write.py topic-read FILE`, append the round and run `cat_write.py topic-round FILE --base BASE` with the returned base. On conflict start from a fresh read.
 4. Gleaning check
 5. Report: per-subtask summary table + traceability (task ID → PLAN → logs)
 

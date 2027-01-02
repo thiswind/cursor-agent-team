@@ -1,0 +1,247 @@
+"""Offline integration tests. Exercise the actual scripts and inspect disk and Git."""
+from concurrent.futures import ThreadPoolExecutor
+import hashlib
+import json
+from pathlib import Path
+import shutil
+import subprocess
+import sys
+
+import pytest
+
+ROOT = Path(__file__).resolve().parents[2]
+CAT = 'cursor-agent-team'
+WS = Path('ai_workspace')
+TREE = WS / 'discussion_topics.md'
+NOTE = WS / 'notes/closing-log.md'
+
+
+def git(root, *args):
+    return subprocess.check_output(['git', *args], cwd=root)
+
+
+def init(root):
+    git(root, 'init', '-q')
+    git(root, 'config', 'user.name', 'offline')
+    git(root, 'config', 'user.email', 'offline@example.invalid')
+    git(root, 'add', '.')
+    git(root, 'commit', '--allow-empty', '-qm', 'base')
+
+
+@pytest.fixture
+def cat(tmp_path, monkeypatch):
+    for var in ('CAT_HOST_ROOT', 'CAT_PRODUCT_ROOT', 'GIT_INDEX_FILE'):
+        monkeypatch.delenv(var, raising=False)
+    cat = tmp_path / 'host' / CAT
+    shutil.copytree(ROOT / '_scripts', cat / '_scripts')
+    shutil.copytree(ROOT / WS, cat / WS, ignore=shutil.ignore_patterns('temp'))
+    shutil.copy(ROOT / '.gitignore', cat)
+    init(cat.parent)
+    return cat
+
+
+def run(cat, script, *args, stdin=None):
+    return subprocess.run([sys.executable, '-B', str(cat / '_scripts' / (script + '.py')), *args],
+                          cwd=cat.parent, input=stdin, capture_output=True, text=True, timeout=30)
+
+
+def write(cat, *args):
+    return run(cat, 'cat_write', *args)
+
+
+def sha(data):
+    return hashlib.sha256(data).hexdigest()
+
+
+def test_seven_writers_and_retries(cat):
+    tree = cat / TREE
+    original = tree.read_bytes()
+    def attempt(i):
+        draft = cat.parent / f'draft-{i}'
+        draft.write_bytes(original + f'\n- round_2{i}: writer {i}\n'.encode())
+        return write(cat, 'topic-round', draft, '--base', sha(original), '--strict')
+    with ThreadPoolExecutor(7) as pool:
+        replies = list(pool.map(attempt, range(7)))
+    assert sorted(r.returncode for r in replies) == [0] + [1] * 6
+    for i, r in enumerate(replies):
+        if not r.returncode:
+            continue
+        assert json.loads(r.stdout)['conflict'] and 'topic-read' in r.stdout
+        retry = cat.parent / f'retry-{i}'
+        read = write(cat, 'topic-read', retry)
+        assert retry.read_bytes() == tree.read_bytes()
+        base = json.loads(read.stdout)['base']
+        retry.write_bytes(retry.read_bytes() + f'\n- round_2{i}: writer {i}\n'.encode())
+        assert write(cat, 'topic-round', retry, '--base', base, '--strict').returncode == 0
+    for i in range(7):
+        assert tree.read_text().count(f'writer {i}') == 1
+    assert len(list((cat / WS / 'temp').glob('discussion_topics_*.md.bak'))) == 7
+
+
+@pytest.mark.parametrize('mode', ['gateway', 'validator', 'closing'])
+def test_legacy_writer_requires_base_even_with_force(cat, mode):
+    before = (cat / TREE).read_bytes()
+    draft = cat.parent / 'old'
+    draft.write_bytes(before + b'\n- round_02: old\n')
+    if mode == 'gateway':
+        r = write(cat, 'topic-round', draft, '--force')
+    elif mode == 'validator':
+        r = run(cat, 'validate_topic_tree', 'update', '--force', '--stdin', stdin=draft.read_text())
+    else:
+        r = run(cat, 'closing_protocol', '--tree-file', draft, '--no-commit',
+                '--memory-skipped', 'demo', '--force')
+    assert r.returncode and 'base' in r.stdout
+    assert (cat / TREE).read_bytes() == before and not (cat / NOTE).exists()
+
+
+def test_stale_draft_with_refreshed_token(cat):
+    tree = cat / TREE
+    draft = cat.parent / 'old'
+    draft.write_bytes(tree.read_bytes())
+    with tree.open('a') as out:
+        out.write('\n- round_02: other session\n')
+    r = write(cat, 'topic-round', draft, '--base', sha(tree.read_bytes()))
+    assert r.returncode == 1 and 'other session' in tree.read_text()
+
+
+HISTORY = """# Discussions
+
+### [A] First
+- Status: active
+- Last Active: 2020-01-01 09:00
+- round_01: preserve this
+---
+### [B] Other
+- Status: active
+- round_02: still active
+---
+## Topic Index
+
+| ID | Title | Status | Last Active |
+|:---|:------|:-------|:------------|
+| [Z] | Previous | closed | 2019-01-01 |
+
+**Last Updated**: 2026-12-31
+"""
+
+
+def test_archive_validates_actual_bytes_and_keeps_history(cat):
+    tree = cat / TREE
+    tree.write_text(HISTORY)
+    draft = cat.parent / 'draft'
+    draft.write_text(HISTORY.replace('Status: active', 'Status: completed', 1))
+    old = cat.parent / 'old'
+    old.write_bytes(tree.read_bytes())
+    r = write(cat, 'topic-round', draft, '--strict', '--base', sha(old.read_bytes()))
+    assert r.returncode == 0, r.stdout + r.stderr
+    assert run(cat, 'validate_topic_tree', 'validate', '--old', old, '--new', tree, '--strict').returncode == 0
+    assert '[Z]' in tree.read_text() and '**Last Updated**: 2026-12-31' in tree.read_text()
+    assert 'still active' in tree.read_text() and 'preserve this' not in tree.read_text()
+    archived, = (cat / WS / 'topic_archives').rglob('*.md')
+    assert 'preserve this' in archived.read_text() and archived.name in tree.read_text()
+    journal = json.loads(write(cat, 'journal', '--tail', '1').stdout)['entries'][0]
+    assert journal['md5_after'] == hashlib.md5(tree.read_bytes()).hexdigest()[:12]
+
+
+def test_archive_failure_keeps_original(cat):
+    tree = cat / TREE
+    tree.write_text(HISTORY)
+    draft = cat.parent / 'draft'
+    draft.write_text(HISTORY.replace('Status: active', 'Status: completed', 1))
+    (cat / WS / 'topic_archives').write_text('occupied')
+    r = write(cat, 'topic-round', draft, '--base', sha(tree.read_bytes()), '--strict')
+    assert r.returncode == 1 and 'archive' in r.stdout
+    assert tree.read_text() == HISTORY
+
+
+def changed(root):
+    return set(git(root, 'diff-tree', '--no-commit-id', '--name-only', '-r', '-z', '--root', 'HEAD').split(b'\0')[:-1])
+
+
+def test_only_named_files_and_literal_paths(cat):
+    host = cat.parent
+    p = cat / WS / 'notes/中文 [x]*\t\n.md'
+    p.write_text('yes')
+    (host / 'unrelated').write_text('staged')
+    git(host, 'add', 'unrelated')
+    index = git(host, 'diff', '--cached', '--binary')
+    rel = str(p.relative_to(host))
+    r = run(cat, 'commit_workspace', rel)
+    assert r.returncode == 0, r.stdout
+    assert changed(host) == {rel.encode()}
+    assert git(host, 'diff', '--cached', '--binary') == index
+
+
+@pytest.mark.parametrize('mode', ['closing', 'helper'])
+def test_partial_staging_untouched(cat, mode):
+    host = cat.parent
+    note = cat / NOTE
+    note.write_text('staged')
+    git(host, 'add', str(note))
+    note.write_text('unstaged')
+    index = git(host, 'diff', '--cached', '--binary')
+    head = git(host, 'rev-parse', 'HEAD')
+    r = (run(cat, 'closing_protocol', '--memory-skipped', 'none') if mode == 'closing'
+         else run(cat, 'commit_workspace', str(note.relative_to(host))))
+    assert r.returncode != 0 and git(host, 'rev-parse', 'HEAD') == head
+    assert git(host, 'diff', '--cached', '--binary') == index and note.read_text() == 'unstaged'
+
+
+def test_old_memory_and_staging_stay_out(cat):
+    host = cat.parent
+    (host / 'staged').write_text('before')
+    git(host, 'add', 'staged')
+    assert run(cat, 'cat_memory', 'new', '--type', 'fact', '--title', 'Old', '--source', 'demo',
+               '--body', 'older work', '--at', '20250101-000001').returncode == 0
+    r = run(cat, 'closing_protocol', '--memory-skipped', 'nothing new')
+    assert r.returncode == 0, r.stdout
+    assert changed(host) == {str(Path(CAT) / NOTE).encode()}
+    assert git(host, 'diff', '--cached', '--name-only', '-z') == b'staged\0'
+
+
+def test_preexisting_unstaged_note_not_adopted(cat):
+    note = cat / NOTE
+    note.write_text('private unrelated draft')
+    r = run(cat, 'closing_protocol', '--memory-skipped', 'demo', '--note', 'mine')
+    assert r.returncode and note.read_text() == 'private unrelated draft'
+
+
+def test_real_submodule_commit_and_failure(cat, tmp_path):
+    remote = tmp_path / 'source'
+    cat.rename(remote)
+    init(remote)
+    git(cat.parent, 'rm', '--cached', '-qr', CAT)
+    git(cat.parent, '-c', 'protocol.file.allow=always', 'submodule', 'add', '-q', str(remote), CAT)
+    git(cat.parent, 'commit', '-qm', 'use submodule')
+    for k, v in [('user.name', 'offline'), ('user.email', 'offline@example.invalid')]:
+        git(cat, 'config', k, v)
+    parent = git(cat.parent, 'rev-parse', 'HEAD')
+    r = run(cat, 'closing_protocol', '--note', 'first', '--memory-skipped', 'demo')
+    assert r.returncode == 0 and changed(cat) == {str(NOTE).encode()}, r.stdout
+    assert git(cat.parent, 'rev-parse', 'HEAD') == parent
+    hook = Path(git(cat, 'rev-parse', '--absolute-git-dir').decode().strip()) / 'hooks/pre-commit'
+    hook.write_text('#!/bin/sh\nexit 1\n')
+    hook.chmod(0o755)
+    r = run(cat, 'closing_protocol', '--note', 'second', '--memory-skipped', 'demo')
+    assert r.returncode and '"closing": "complete"' not in r.stdout
+    assert 'second' not in git(cat, 'show', f'HEAD:{NOTE}').decode()
+
+
+def test_plan_round_trip(cat):
+    plans = cat / WS / 'plans'
+    plan = plans / 'PLAN-EXAMPLE-001.md'
+    index = plans / 'INDEX.md'
+    plan.write_text(plan.read_text().replace('(install time)', '2025-10-04'))
+    def update(status):
+        r = run(cat, 'update_plan_status', plan.stem, '--status', status)
+        assert r.returncode == 0, r.stdout
+    update('completed')
+    assert 'pending' not in plan.read_text() and plan.read_text().count('Status') == 1
+    assert write(cat, 'index-rebuild').returncode == 0
+    assert 'completed' in index.read_text() and 'README.md' not in index.read_text()
+    update('paused')
+    assert '| paused | 2025-10-04 |' in index.read_text()
+    before = [p.read_bytes() for p in (plan, index)]
+    update('paused')
+    assert write(cat, 'index-rebuild').returncode == 0
+    assert before == [p.read_bytes() for p in (plan, index)]

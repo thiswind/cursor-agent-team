@@ -4,7 +4,7 @@
 
 | 分叉目录里 | 是什么 | 谁来写 |
 |------|------|------|
-| `topic.md` | 这个分叉的话题树，格式和校验器同主话题树，编号带分叉前缀，如 `P2`、`P2.1` | `cursor-agent-team/_scripts/cat_write.py branch-topic` |
+| `topic.md` | 这个分叉的话题树，格式和校验器同主话题树，编号带分叉前缀，如 `P2`、`P2.1` | `cursor-agent-team/_scripts/cat_write.py topic-read FILE --branch Pn` 取新稿，`branch-topic FILE --branch Pn --base BASE` |
 | `notes/`、`scratchpad/` | 分叉自己的笔记、草稿和账本，入库，靠合并流动 | 会话，照平常的路径写；经 `notes --append` 写的笔记带上 `--branch <分叉号>` |
 | `summary.md` | 留给后面会话的几句结论，`close` 会要它 | 会话 |
 

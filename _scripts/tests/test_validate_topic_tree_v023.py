@@ -128,7 +128,8 @@ class TestUpdateBackupRetention(unittest.TestCase):
                     "  - round_04 (2026-08-04): ship",
                     "  - round_04 (2026-08-04): ship\n  - round_05 (2026-08-05): grow",
                 )
-                result = vtt.update_topic_tree(grown)
+                import hashlib
+                result = vtt._update_locked(grown, tree_path, base=hashlib.sha256(tree_path.read_bytes()).hexdigest())
                 self.assertTrue(result["success"], msg=str(result.get("errors")))
                 self.assertIn("backup_kept", result)
                 kept = Path(result["backup_kept"])

@@ -588,15 +588,14 @@ def test_closing_memory_gate(HOST):
     assert sorted(notes.glob("*-snapshot*.md")) == first
 
 
-def test_closing_commits_a_ruling_written_during_the_round(HOST):
-    """A ruling taken down on the spot is not in --memory; the closing commit still takes it."""
+def test_closing_requires_explicit_ownership_for_a_ruling(HOST):
+    """An unnamed ruling is not proven to belong to this round."""
     new(HOST, "On the spot", mtype="ruling", at="20260101-190100")
     rc, out = closing(HOST, "--memory-skipped", "nothing else this round")
     assert rc == 0
     files = git(HOST, "show", "--format=", "--name-only", "HEAD").stdout.split()
-    # the memory, and the closing log with its gate line (notes are tracked state)
-    assert files == ["cursor-agent-team/ai_workspace/memory/rulings/20260101-190100-on-the-spot.md",
-                     "cursor-agent-team/ai_workspace/notes/closing-log.md"]
+    assert files == ["cursor-agent-team/ai_workspace/notes/closing-log.md"]
+    assert mem_file(HOST, "M-20260101-190100").exists()
 
 
 def test_doctor_memory_line(HOST):

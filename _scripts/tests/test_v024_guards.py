@@ -6,6 +6,7 @@ dispatch_header + verify_dispatch_return (G5), new_scaffold (G7),
 closing_protocol step logic, cat_doctor form detection.
 """
 
+import hashlib
 import json
 import os
 import re
@@ -946,7 +947,6 @@ class TestInstallRecordMd5(TmpBase):
         u.write_install_info(str(marker), "v2.5.1", "trae_cn",
                              [".trae/skills/cursor-agent-team-crew/SKILL.md"])
         rec = json.loads(marker.read_text(encoding="utf-8"))
-        import hashlib
         self.assertEqual(rec["md5"], {".trae/skills/cursor-agent-team-crew/SKILL.md":
                                       hashlib.md5(b"crew skill\n").hexdigest()})
 
@@ -1376,7 +1376,8 @@ class TestInstalledCopyPathResolution(TmpBase):
         host = self._real_host()
         tree = self._real_tree(host)
         r = self._run(host, "cat_write.py", "--wait", "10", "topic-round",
-                      str(tree), "--strict")
+                      str(tree), "--strict", "--base",
+                      hashlib.sha256(tree.read_bytes()).hexdigest())
         self.assertEqual(r.returncode, 0, r.stderr + r.stdout)
         out = json.loads(r.stdout)
         self.assertTrue(out["success"], out)
@@ -1399,7 +1400,8 @@ class TestInstalledCopyPathResolution(TmpBase):
         self.assertNotIn("Last Updated", text)
         before = tree.read_bytes()
         r = self._run(host, "cat_write.py", "--wait", "10", "topic-round",
-                      str(tree), "--strict")
+                      str(tree), "--strict", "--base",
+                      hashlib.sha256(tree.read_bytes()).hexdigest())
         self.assertEqual(r.returncode, 1, r.stderr + r.stdout)   # rejected, not crashed
         out = json.loads(r.stdout)
         self.assertFalse(out["success"], out)
@@ -1594,7 +1596,6 @@ class TestVerifyResponseStamp(TmpBase):
         result = VR.verify(resp_text, 2)
         # drive main-level stamp logic directly (no subprocess: subprocess
         # would use the real STAMP_PATH)
-        import hashlib
         from datetime import datetime
         rec = {"ts": datetime.now().isoformat(timespec="seconds"),
                "file": "<test>", "md5": hashlib.md5(resp_text.encode()).hexdigest(),

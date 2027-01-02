@@ -11,29 +11,17 @@ repo history shows nothing. Two real incidents: a note lost for 3 days
 (FR-0010), and a submodule host whose entire state layer never entered any
 repository (FR-0017).
 
-What it does (one command = one safe closing step):
-  1. `git add -f` every requested path (force past the ignore rules)
-  2. ASSERT each path is actually staged/tracked (`git ls-files --error-unmatch`
-     + `git diff --cached --name-only` check) — fail loudly instead of silently
-  3. `git commit` with the given message (default provided)
-
-Usage:
-  python3 _scripts/commit_workspace.py <path...> -m "message"          # commit
-  python3 _scripts/commit_workspace.py <path...> -m "message" --dry-run
-  python3 _scripts/commit_workspace.py <path...> --check-only          # assert only
-
-Exit codes: 0 success / 1 assertion or git failure / 2 not a git host.
-
-Notes:
-- Paths are resolved relative to the *host project root* (script's grandparent
-  dir), not CWD — safe to call from anywhere.
-- Also stages already-tracked modifications of the given paths (add is idempotent).
-- Never touches files outside the explicit path list.
+The caller names whole files. Refuse staged targets, build an isolated Git
+index from HEAD, and publish only that tree. A dry run leaves the real index
+alone. Paths are relative to the repository owning CAT, including a nested
+submodule. CAT_HOST_ROOT explicitly selects a different host for the CLI.
 """
 import argparse
+import hashlib
 import os
 import subprocess
 import sys
+import tempfile
 from pathlib import Path
 
 SCRIPT_DIR = Path(__file__).resolve().parent
@@ -59,80 +47,151 @@ def _locate_cat_root(script_dir: Path) -> Path:
 
 
 CAT_ROOT = _locate_cat_root(SCRIPT_DIR)   # cursor-agent-team/
-HOST_ROOT = Path(os.environ.get("CAT_HOST_ROOT", str(CAT_ROOT.parent))).resolve()  # the host project root
 
 
-def sh(cmd, cwd):
-    return subprocess.run(cmd, cwd=cwd, capture_output=True, text=True)
+class CommitError(Exception):
+    pass
+
+
+def git(root, *args, index=None):
+    """Never interpret a file name as a glob or magic pathspec."""
+    env = os.environ.copy()
+    if index is not None:
+        env["GIT_INDEX_FILE"] = str(index)
+    result = subprocess.run(["git", "--literal-pathspecs", *args], cwd=root,
+                            capture_output=True, env=env)
+    if result.returncode:
+        raise CommitError(result.stderr.decode(errors="replace").strip()
+                          or f"git {args[0]} failed (exit {result.returncode})")
+    return result.stdout
+
+
+def repository(start):
+    return Path(os.fsdecode(git(start, "rev-parse", "--show-toplevel").removesuffix(b"\n"))).resolve()
+
+
+def digest(path):
+    return hashlib.sha256(path.read_bytes()).hexdigest() if path.exists() else "missing"
+
+
+def index_entries(root, names):
+    return git(root, "ls-files", "--stage", "-z", "--", *names)
+
+
+def require_unstaged(root, names):
+    dirty = git(root, "diff", "--cached", "--name-only", "--no-renames", "-z", "--", *names)
+    if dirty:
+        raise CommitError(f"target already staged: {os.fsdecode(dirty.split(bytes(1))[0])!r}. "
+                          "Resolve its ownership before committing.")
+
+
+def head(root):
+    # A new repository has no HEAD yet. A broken index must still fail loudly.
+    refs = git(root, "rev-parse", "--revs-only", "HEAD").strip()
+    return refs.decode() or None
+
+
+def require_ready(root):
+    if os.environ.get("GIT_INDEX_FILE"):
+        raise CommitError("alternate Git index in use. Run outside the enclosing Git operation.")
+    if head(root) and git(root, "rev-parse", "--abbrev-ref", "HEAD").strip() == b"HEAD":
+        raise CommitError("detached HEAD: switch to a private local branch before committing "
+                          "(closing with --no-commit saves to disk only)")
+    git_dir = Path(os.fsdecode(git(root, "rev-parse", "--absolute-git-dir").removesuffix(b"\n")))
+    if (any((git_dir / name).exists() for name in (
+            "MERGE_HEAD", "CHERRY_PICK_HEAD", "REVERT_HEAD", "rebase-merge", "rebase-apply", "sequencer"))
+            or git(root, "ls-files", "--unmerged", "-z")):
+        raise CommitError("finish the pending Git operation before saving workspace state")
+
+
+def commit_files(root, expected, message, *, dry_run=False):
+    """expected maps absolute paths to caller-observed SHA-256 digests."""
+    if not expected:
+        return "no new files to commit"
+    require_ready(root)
+    names = []
+    for path, wanted in expected.items():
+        if path.resolve() != path or not path.is_file() or repository(path.parent) != root:
+            raise CommitError(f"not a regular file: {path}")
+        if digest(path) != wanted:
+            raise CommitError(f"changed since the write: {path}")
+        names.append(str(path.relative_to(root)))
+    require_unstaged(root, names)
+    before_index = index_entries(root, names)
+    before = head(root)
+    with tempfile.TemporaryDirectory(prefix="cat-index-") as tmp:
+        idx = Path(tmp) / "index"
+        git(root, "read-tree", before or "--empty", index=idx)
+        git(root, "add", "-f", "--", *names, index=idx)
+        staged = set(git(root, "diff", "--cached", "--name-only", "--no-renames",
+                         "-z", index=idx).split(b"\0")) - {b""}
+        if not staged.issubset(set(map(os.fsencode, names))):
+            raise CommitError("unexpected file in the private index")
+        for path, name in zip(expected, names):
+            # Hash the actual staged blob. Reject unexpected clean filters,
+            # concurrent edits or a missed add instead of committing a guess.
+            data = git(root, "cat-file", "blob", ":0:" + name, index=idx)
+            if hashlib.sha256(data).hexdigest() != expected[path] or digest(path) != expected[path]:
+                raise CommitError(f"staged content differs from the requested bytes: {name!r}")
+        if dry_run or not staged:
+            return f"{len(staged)} changed file(s), no commit"
+        tree = git(root, "write-tree", index=idx).strip()
+        if head(root) != before or index_entries(root, names) != before_index:
+            raise CommitError("HEAD or target staging changed during preparation")
+        git(root, "commit", "-m", message, index=idx)
+        after = head(root)
+        parents = git(root, "log", "-1", "--format=%P").decode().strip()
+        if (not after or after == before or parents != (before or "")
+                or git(root, "rev-parse", "HEAD^{tree}").strip() != tree):
+            raise CommitError("unexpected commit tree: inspect HEAD and index before retrying")
+        if index_entries(root, names) != before_index:
+            raise CommitError(f"committed {after}, staging changed concurrently. Inspect the index.")
+        # Only advance these entries. Leave all other staged content untouched.
+        try:
+            git(root, "restore", "--staged", "--source", after, "--", *names)
+            require_unstaged(root, names)
+        except CommitError as exc:
+            raise CommitError(f"committed {after}, index not confirmed. Inspect staging: {exc}") from exc
+        return f"committed {len(staged)} path(s) in {root} at {after}"
 
 
 def main():
-    parser = argparse.ArgumentParser(description="CAT workspace closing-commit helper")
-    parser.add_argument("paths", nargs="+", help="Files under the host root to commit (file paths only; a directory is refused)")
-    parser.add_argument("-m", "--message", default="chore: CAT workspace state update",
-                        help="Commit message")
-    parser.add_argument("--dry-run", action="store_true", help="Stage+assert only, no commit")
-    parser.add_argument("--check-only", action="store_true",
-                        help="Only assert the paths are tracked; no add, no commit")
+    parser = argparse.ArgumentParser(description="Commit explicitly owned whole files only")
+    parser.add_argument("paths", nargs="+")
+    parser.add_argument("-m", "--message", default="chore: CAT workspace state update")
+    parser.add_argument("--dry-run", action="store_true", help="verify a private index, no commit")
+    parser.add_argument("--check-only", action="store_true", help="only check tracking")
     args = parser.parse_args()
-
-    if subprocess.run(["git", "rev-parse", "--is-inside-work-tree"],
-                      cwd=str(HOST_ROOT), capture_output=True).returncode != 0:
-        print("ERROR: host root is not a git repository (state stays disk-only here)")
-        sys.exit(2)
-
-    resolved = []
-    for p in args.paths:
-        rp = (HOST_ROOT / p).resolve()
-        if rp.is_dir():
-            print(f"ERROR: {p} is a directory: name the files inside it one by one "
-                  f"(nothing has been staged or committed)")
-            sys.exit(1)
-        if not rp.exists():
-            print(f"ERROR: path does not exist: {p} (resolved {rp})")
-            sys.exit(1)
-        resolved.append(rp)
-
-    # Step 1: force-add past ignore rules
-    if not args.check_only:
-        r = sh(["git", "add", "-f"] + [str(p) for p in resolved], cwd=str(HOST_ROOT))
-        if r.returncode != 0:
-            print(f"ERROR: git add -f failed:\n{r.stderr}")
-            sys.exit(1)
-
-    # Step 2: assertion — every path must be tracked AND (when committing) staged
-    staged = set()
-    if not args.check_only:
-        sr = sh(["git", "diff", "--cached", "--name-only"], cwd=str(HOST_ROOT))
-        staged = set(sr.stdout.splitlines())
-
-    failures = []
-    for rp in resolved:
-        rel = str(rp.relative_to(HOST_ROOT))
-        tracked = sh(["git", "ls-files", "--error-unmatch", rel], cwd=str(HOST_ROOT)).returncode == 0
-        if not tracked:
-            failures.append(f"{rel}: NOT tracked — add silently failed (ignore rule?)")
-        elif not args.check_only and rel not in staged and sh(
-                ["git", "diff", "--name-only", "HEAD", "--", rel], cwd=str(HOST_ROOT)).stdout.strip():
-            failures.append(f"{rel}: tracked but not staged this run")
-    if failures:
-        print("ASSERTION FAILED (nothing committed):")
-        for f in failures:
-            print(f"  - {f}")
-        sys.exit(1)
-
-    if args.check_only or args.dry_run:
-        print(f"OK: {len(resolved)} path(s) tracked"
-              + ("" if args.check_only else " and staged (dry-run, no commit)"))
-        sys.exit(0)
-
-    # Step 3: commit
-    r = sh(["git", "commit", "-m", args.message], cwd=str(HOST_ROOT))
-    if r.returncode != 0:
-        print(f"ERROR: git commit failed:\n{r.stderr}")
-        sys.exit(1)
-    print(f"OK: committed {len(resolved)} path(s) — {r.stdout.strip().splitlines()[0] if r.stdout.strip() else 'done'}")
+    try:
+        start = Path(os.environ.get("CAT_HOST_ROOT", CAT_ROOT)).resolve()
+        # A legacy override can name the parent of a real submodule.
+        root = repository(CAT_ROOT if CAT_ROOT.is_relative_to(start) else start)
+    except (OSError, CommitError) as exc:
+        print(f"ERROR: not a git repository (disk only): {exc}")
+        return 2
+    try:
+        expected = {}
+        for name in args.paths:
+            path = root / name
+            if root == CAT_ROOT and not Path(name).is_absolute() and Path(name).parts[:1] == (root.name,):
+                path = root.parent / name
+            if path.is_dir():
+                raise CommitError(f"{name} is a directory: specify individual files")
+            if not path.is_file():
+                raise CommitError(f"path does not exist: {name}")
+            if path.resolve() != path or repository(path.parent) != root:
+                raise CommitError(f"file does not belong to this repository: {name}")
+            if args.check_only and not index_entries(root, [str(path.relative_to(root))]):
+                raise CommitError(f"{name}: NOT tracked")
+            expected[path] = digest(path)
+        info = "all files tracked" if args.check_only else commit_files(
+            root, expected, args.message, dry_run=args.dry_run)
+        print("OK:", info)
+        return 0
+    except (OSError, ValueError, CommitError) as exc:
+        print(f"ERROR: {exc}")
+        return 1
 
 
 if __name__ == "__main__":
-    main()
+    sys.exit(main())

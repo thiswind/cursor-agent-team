@@ -82,7 +82,10 @@ python cursor-agent-team/_scripts/preflight_check.py
 - If the target plan cannot be inferred, do not guess; report: `Plan status not updated: target plan could not be inferred.`
 - If this execution changes the topic state, update `discussion_topics.md` through the write gateway (the validator runs inside it):
   ```bash
-  python cursor-agent-team/_scripts/cat_write.py topic-round <file holding the whole new tree>
+  # Choose a new DRAFT path. Save the returned base as BASE, then edit the draft.
+  python cursor-agent-team/_scripts/cat_write.py topic-read "$DRAFT"
+  python cursor-agent-team/_scripts/cat_write.py topic-round "$DRAFT" --base "$BASE"
+  # On conflict read a fresh draft and reapply only this round.
   ```
 - Record format when topic update is needed: `[Time] - /crew - [PlanID] - Execution completed (success/failed/partial)`
 

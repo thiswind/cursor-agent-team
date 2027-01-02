@@ -110,7 +110,10 @@ commands:
           3. If ambiguous, ask the user to choose between 2-3 possible topics
           4. Update the topic tree only through the write gateway (the validator runs inside it):
              ```bash
-             python3 cursor-agent-team/_scripts/cat_write.py topic-round <file holding the whole new tree>
+             # Choose a new DRAFT path. Save the returned base as BASE, then edit the draft.
+             python3 cursor-agent-team/_scripts/cat_write.py topic-read "$DRAFT"
+             python3 cursor-agent-team/_scripts/cat_write.py topic-round "$DRAFT" --base "$BASE"
+             # On conflict read a fresh draft and reapply only this round.
              ```
           5. Minimal action rule: only read project files when the user mentions them or they are needed to answer. "Where are we?" → topic tree only.
       - n: 2
@@ -278,7 +281,10 @@ commands:
           - If the target plan cannot be inferred, do not guess; report: `Plan status not updated: target plan could not be inferred.`
           - If this execution changes the topic state, update `discussion_topics.md` through the write gateway (the validator runs inside it):
             ```bash
-            python3 cursor-agent-team/_scripts/cat_write.py topic-round <file holding the whole new tree>
+            # Choose a new DRAFT path. Save the returned base as BASE, then edit the draft.
+            python3 cursor-agent-team/_scripts/cat_write.py topic-read "$DRAFT"
+            python3 cursor-agent-team/_scripts/cat_write.py topic-round "$DRAFT" --base "$BASE"
+            # On conflict read a fresh draft and reapply only this round.
             ```
           - Record format when topic update is needed: `[Time] - /crew - [PlanID] - Execution completed (success/failed/partial)`
 
@@ -571,7 +577,10 @@ commands:
           2. Avoid file conflicts with version suffixes like `-v2` when needed
           3. Update `cursor-agent-team/ai_workspace/discussion_topics.md` through the write gateway (the validator runs inside it):
              ```bash
-             python3 cursor-agent-team/_scripts/cat_write.py topic-round <file holding the whole new tree>
+             # Choose a new DRAFT path. Save the returned base as BASE, then edit the draft.
+             python3 cursor-agent-team/_scripts/cat_write.py topic-read "$DRAFT"
+             python3 cursor-agent-team/_scripts/cat_write.py topic-round "$DRAFT" --base "$BASE"
+             # On conflict read a fresh draft and reapply only this round.
              ```
       - n: 4
         title: Output
@@ -892,7 +901,7 @@ commands:
         body: |
           1. Record results with `update_plan_status.py` (completed / paused / in_progress)
           2. Promote accepted artifacts out of scratchpad staging
-          3. Append topic-tree entry via `validate_topic_tree.py update`
+          3. Read a new draft via `cat_write.py topic-read FILE`, append the round and run `cat_write.py topic-round FILE --base BASE` with the returned base. On conflict start from a fresh read.
           4. Gleaning check
           5. Report: per-subtask summary table + traceability (task ID → PLAN → logs)
     example: |
@@ -976,13 +985,13 @@ operation_skills:
       files is the #1 discipline violation this skill exists to prevent.
     scripts:
       - file: cat_write.py
-        what: "the gateway: notes --append [--branch Pn] / topic-round / plan-status / index-rebuild / branch-topic / board-post / board-reply / journal / lock-wait-report / memory (since 3.0.0)"
+        what: "the gateway: notes --append [--branch Pn] / topic-read FILE [--branch Pn] / topic-round FILE --base BASE / plan-status / index-rebuild / branch-topic / board-post / board-reply / journal / lock-wait-report / memory (since 3.0.0)"
     rules:
       - "State-layer files are NEVER written with Write/Edit tools — always via cat_write.py"
-      - "topic-round validates first (R1-R6); rejected writes never land"
+      - "Read a new draft with topic-read and keep its base before editing. topic-round checks --base under lock and validates R1-R6. On conflict read a new draft and reapply only your changes. Never refresh just the base, even with --force"
       - "Lock wait is journaled; check lock-wait-report if sessions feel slow"
       - "Parallel sessions: file-boundary split + gateway serialization = safe"
-      - "A branch topic file and a board message go through the same gateway (branch-topic / board-post / board-reply). The lock is local to one worktree, which is right: each file has one writer"
+      - "For a branch, read with topic-read FILE --branch Pn and write with branch-topic FILE --branch Pn --base BASE. Messages use board-post or board-reply"
       - "Since 3.0.0 the gateway also lands the agent memory (memory/ files and the generated index) through its memory operation; call it through cat_memory.py, never by hand"
     references:
       - "RFC-CONCURRENCY-001 (workshop plans/) — design & rulings"
@@ -1011,8 +1020,10 @@ operation_skills:
       Seven steps become one command (the first five were prompt paragraphs; the
       round audit was added 2026-11-30, the memory gate in 3.0.0). Each step
       other than the memory gate is skipped when its argument is absent, so
-      partial closings stay honest; the commit step runs commit_workspace.py
-      (add -f + per-path assert), the same helper shipped in v0.23.0.
+      partial closings stay honest. For a tree use `cat_write.py topic-read FILE`
+      and pass `--tree-file FILE --tree-base BASE` after editing the new draft.
+      Read with `--branch Pn` inside a parallel branch. On conflict reread and
+      reapply this round only. Do not publish the draft twice.
 
 
       **The memory gate (step 4, 3.0.0).** Closing asks whether anything this
@@ -1028,14 +1039,17 @@ operation_skills:
       With neither, the protocol does not start: the gate is decided before
       any step writes anything, so a rerun with the answer writes no second
       note. The gate has to be answered; the answer does not have to be a
-      memory. Memory files written
-      during the round (a ruling taken down on the spot) are committed with
-      the round whether or not `--memory` names them.
+      memory. Only named new memories matching gateway receipts travel
+      with the closing, including any verified predecessor retirement.
+      Skipping never sweeps up older files. Resolve pre-existing drafts and
+      staged targets separately. The commit uses a private index in the
+      owning repository. In a submodule use a private local branch. The
+      parent pointer stays unchanged. Use `--no-commit` for disk only.
     scripts:
       - file: closing_protocol.py
-        what: "orchestrator: --tree-file / --verify-file / --note / --memory ID... | --memory-skipped REASON / --snapshot-title / --commit-msg"
+        what: "orchestrator: --tree-file FILE --tree-base BASE / --verify-file / --note / --memory ID... | --memory-skipped REASON / --snapshot-title / --commit-msg"
       - file: commit_workspace.py
-        what: "add -f + per-path tracked assert + commit (v0.23.0)"
+        what: "commit explicitly owned whole files via a private index and verify the commit tree"
     rules:
       - "Closing is one command, not six remembered steps"
       - "A failed step prints its recovery hint; earlier steps are already done — do not redo them"
@@ -1155,7 +1169,7 @@ operation_skills:
       - file: cat_parallel.py
         what: "start / status / merge / sync / board post, reply, unread / close"
     rules:
-      - "The gateway is `cursor-agent-team/_scripts/cat_write.py` (on a host that installs the `cursor-agent-team-writes` skill, its copy): branch-topic FILE --branch Pn, board-post, board-reply; a reply needs its body: --body-file F, or `-` for stdin"
+      - "The gateway is `cursor-agent-team/_scripts/cat_write.py` (on a host that installs the `cursor-agent-team-writes` skill, its copy): topic-read FILE --branch Pn, branch-topic FILE --branch Pn --base BASE, board-post, board-reply; a reply needs its body: --body-file F, or `-` for stdin"
       - "ai_workspace/memory/ is shared ground a branch may write: one memory per file with cat_memory.py (new, supersede), never adopted into branches/<Pn>/ and never refused by merge. cat_parallel.py rebuilds the memory index after merge (both checkouts), after sync, and when it reports a conflict on a memory; reconcile a conflicted memory by keeping one successor and retiring the other without its supersedes line"
       - "A branch writes only its own directory (branches/<Pn>/) and the board. The main topic tree and the registry are written by the main session; a branch asks for a main-line change on the board"
       - "Inside a branch worktree, write notes, drafts and ledgers under ai_workspace/branches/<Pn>/ (the same relative path the skill names, with branches/<Pn>/ in front). The shared ai_workspace/notes/ and scratchpad/ there hold the main line's files: read them, never change them. A new file written to a shared path is moved into the branch directory by the next merge, sync or status; a committed or changed one is refused with the git mv that fixes it"

@@ -654,7 +654,8 @@ def topic_skeleton(bid: str, name: str, base: str) -> str:
 
 > Branch topic tree for parallel session `{bid}`. Same format and validator as the main tree
 > (`discussion_topics.md`). Every topic ID here carries the branch prefix: `{bid}`, `{bid}.1`,
-> `{bid}.1.2`. Written only via the gateway: `cat_write.py branch-topic FILE --branch {bid}`.
+> `{bid}.1.2`. Read via `cat_write.py topic-read FILE --branch {bid}`, then use its base:
+> `cat_write.py branch-topic FILE --branch {bid} --base BASE`.
 
 ## Active Topic
 
@@ -792,11 +793,14 @@ def _start_locked(ctx: Ctx, name: str, base: str, args) -> int:
             reg_disk.parent.mkdir(parents=True, exist_ok=True)
             reg_disk.write_text(head.stdout, encoding="utf-8")
     bdir = ws / "branches" / bid
-    bdir.mkdir(parents=True, exist_ok=True)
-    skel = ws / "temp" / "cat_parallel" / "topic_skeleton.md"
+    try:
+        bdir.mkdir(parents=True)
+    except FileExistsError:
+        die(f"分叉目录已存在：{bdir}", f"the branch directory already exists: {bdir}")
+    skel = ws / "temp" / "cat_parallel" / f"{bid}_topic_skeleton.md"
     skel.parent.mkdir(parents=True, exist_ok=True)
     skel.write_text(topic_skeleton(bid, name, base), encoding="utf-8")
-    res = gateway(cat, "branch-topic", str(skel), "--branch", bid)
+    res = gateway(cat, "branch-topic", str(skel), "--branch", bid, "--base", "missing")
     if not res.get("success"):
         shutil.rmtree(bdir, ignore_errors=True)
         die(f"分叉话题文件没有写成：{res.get('errors')}", f"the branch topic file was not written: {res.get('errors')}")
@@ -845,7 +849,7 @@ def _start_locked(ctx: Ctx, name: str, base: str, args) -> int:
         f"你现在是并行会话 {bid}（{name}），工作目录是 {wt}。",
         f"1. 冷启动照常，另读 {CAT_DIR}/ai_workspace/branches/INDEX.md，并运行 cat_parallel.py board unread。",
         f"2. 话题写在自己的分叉 {CAT_DIR}/ai_workspace/branches/{bid}/topic.md：根编号 [{bid}] 与以 {bid}. 开头的子编号，"
-        "经 cat_write.py branch-topic 写入。笔记、草稿、台账写到 "
+        "经 cat_write.py topic-read 取基线，branch-topic 带 --base 写入。笔记、草稿、台账写到 "
         f"{CAT_DIR}/ai_workspace/branches/{bid}/ 下（共用位置 notes/、scratchpad/ 里主线原有的文件只读）。",
         "3. 主话题树 discussion_topics.md 只由主会话写；要动主线，到留言板给 main 发请求。",
         "4. 每完成一步：git commit，然后 cat_parallel.py merge。开始下一步前：cat_parallel.py sync。",

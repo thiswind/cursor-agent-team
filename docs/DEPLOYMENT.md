@@ -37,7 +37,7 @@ CAT 装进宿主仓有两种形态。体检能认出这两种，其他情况见�
 
 要改哪一区入库，就改产品自带的嵌套 `.gitignore`。七个记忆区在这里各有一行注释：`notes/`、`scratchpad/`、分叉下的 `notes/` 和 `scratchpad/`、三组会话记录。去掉注释号，这一区就不再入库，也不再能 `git add`。别的区要改回不入库，得自己在这个文件里加一行。宿主根目录的 `.gitignore` 覆盖不了它。已经提交过的文件不会因此离开仓库，要再跑一次 `git rm --cached -r <区>`。
 
-没有任何脚本会把整个 `ai_workspace/` 扫进一次提交。不需要会话逐个点名的提交只有两处。收尾一步把它这一轮新写的话题树、笔记、快照和记忆文件交给 `_scripts/commit_workspace.py` 提交。`_scripts/cat_parallel.py` 在开分叉时提交登记表和分叉的话题文件，关闭分叉时再提交一次登记表，并把分叉写在共用位置的记忆文件搬进分叉目录，连搬动一起提交，每次只提交点名的路径。其余的记忆由会话随工作一起提交，用 `_scripts/commit_workspace.py` 带明确的路径，路径必须是文件，目录会被拒绝；它核对每个路径都进了暂存区，核对不过就什么都不提交。子模块形态下先把环境变量 `CAT_HOST_ROOT` 指向 `cursor-agent-team/`，路径相对它来写，否则脚本会报错退出。
+没有任何脚本会把整个 `ai_workspace/` 扫进一次提交。不需要会话逐个点名的提交只有两处。收尾一步把它这一轮写入的话题树及归档、笔记、新快照和用 `--memory ID` 点名且与写入记录吻合的记忆交给 `_scripts/commit_workspace.py` 提交。`_scripts/cat_parallel.py` 在开分叉时提交登记表和分叉的话题文件，关闭分叉时再提交一次登记表，并把分叉写在共用位置的记忆文件搬进分叉目录，连搬动一起提交，每次只提交点名的路径。其余的记忆由会话随工作一起提交，用 `_scripts/commit_workspace.py` 带明确的路径，路径必须是文件，目录会被拒绝；先确认整份文件都属于本轮。工具用独立索引核对内容和最终提交，保留其他路径的暂存。目标本身已有暂存会拒绝。子模块自动定位到子仓，路径相对子仓根填写。分离头指针时先切到私有本地分支，或用 `closing_protocol.py --no-commit` 配合记忆闸门仅落盘。子仓提交不会更新宿主指针，也不会推送。
 
 升级以后，盘上原有的笔记和草稿从被忽略变成可以入库。每个安装器和 `_scripts/cat_doctor.py` 都会报出这样的文件有多少个。提交哪些由宿主的会话决定，安装器自己不提交任何东西。安装器还会处理嵌套的 `.gitignore`。v0.24.0 到 v2.6.0 之间那六份没改过的旧文件，会被原地换成新政策。其余还在排除记忆的文件一律不动，安装器只警告，并点名要注释掉的行；更早的整份忽略文件也是这样处理的，只是没有行可点名。子模块形态跳过这一步，文件随 tag 来。
 
@@ -82,9 +82,9 @@ Cursor 和 Claude Code 没有宿主根 `AGENTS.md` 的写入器，同一份文�
 2. 动手之前跑一次体检：`python3 cursor-agent-team/_scripts/cat_doctor.py`，确认形态完好。
 3. 更新产品树。普通目录把文件换成目标发行版的文件。子模块在 `cursor-agent-team/` 里 `git checkout` 到目标 tag，再回宿主仓提交新的指针。
 4. 宿主用了几层，就各跑一次安装器，命令见「安装器与落点」一节的表。
-5. 读安装器的状态层说明，决定哪些尚未入库的记忆要提交，用 `_scripts/commit_workspace.py` 带明确的文件路径提交它们。嵌套的 `.gitignore` 带本地改动时，把安装器点名的行注释掉。子模块形态下，这些提交做在 `cursor-agent-team/` 自己的仓库里：把环境变量 `CAT_HOST_ROOT` 指向 `cursor-agent-team/`，路径相对它来写。
+5. 读安装器的状态层说明，决定哪些尚未入库的记忆要提交，用 `_scripts/commit_workspace.py` 带明确的文件路径提交它们。嵌套的 `.gitignore` 带本地改动时，把安装器点名的行注释掉。子模块形态下，这些提交做在 `cursor-agent-team/` 自己的仓库里：在私有本地分支上按子仓相对路径提交。
 6. 再跑一次体检，再跑一遍 `python3 cursor-agent-team/_scripts/cat_smoke.py`。
-7. 用 `python3 cursor-agent-team/_scripts/cat_write.py topic-round <文件>` 在话题树里追加一轮升级记录，那个文件里是整棵新的话题树；然后提交。子模块形态下同样提交在 `cursor-agent-team/` 里。
+7. 用 `python3 cursor-agent-team/_scripts/cat_write.py topic-read FILE` 取得新稿，保留返回的 `base`。追加一轮升级记录后用 `python3 cursor-agent-team/_scripts/cat_write.py topic-round FILE --base BASE` 落盘，冲突就重读新稿再追加。提交树及新归档。子模块形态下同样提交在 `cursor-agent-team/` 里。
 
 从更早的发行版升上来之后，宿主会碰到三件以前没有的事。一是盘上原有的笔记和草稿从被忽略变成可以入库，怎么处理见「状态层入库」一节末段。二是收尾多了一道记忆闸门。收尾一开始先看 `--memory` 和 `--memory-skipped` 这两个选项给了没有；都没给时，收尾不会开始，什么都不会写。会话必须选一个。三是主检出里可能开着分叉工作树，它们放在主检出的目录里面。带两个 f 的 `git clean -ffdx` 会把它们连同里面的东西一起删掉，带一个 f 的 `git clean -fdx` 会跳过它们；要跑前者，先等这些分叉都关闭。
 

@@ -73,13 +73,13 @@ def _root_readme():
 
 | 东西 | 路径 | 命名或写法 |
 |------|------|------|
-| 话题树 | `discussion_topics.md` | 只经 `cursor-agent-team/_scripts/cat_write.py topic-round` 写 |
+| 话题树 | `discussion_topics.md` | 先用 `cursor-agent-team/_scripts/cat_write.py topic-read FILE` 取新稿，再用 `topic-round FILE --base BASE` 写 |
 | 深度笔记 | `notes/` | `note_<主题>_YYYYMMDD.md` |
 | 一次任务的笔记 | `scratchpad/notes/` | `note_<主题>_YYYYMMDD.md` |
 | 计划 | `plans/` | `PLAN-<话题号>-<序号>.md` |
 | 需求 | `agent_requirements/` | `AGENT-REQUIREMENT-<话题号>-<序号>.md` |
 | 会话记录 | `crew/sessions/`、`prompt_engineer/sessions/`、`spec_translator/sessions/` | `session_YYYYMMDD_HHMMSS/` |
-| 分叉话题 | `branches/<分叉号>/topic.md` | `cursor-agent-team/_scripts/cat_write.py branch-topic` 写，编号带分叉前缀 |
+| 分叉话题 | `branches/<分叉号>/topic.md` | `cursor-agent-team/_scripts/cat_write.py topic-read FILE --branch Pn` 取新稿，`branch-topic FILE --branch Pn --base BASE` 写，编号带分叉前缀 |
 | 留言 | `board/<编号>-<简名>.md` | `cursor-agent-team/_scripts/cat_parallel.py board post` 或 `board reply` |
 | 记忆 | `memory/<类别>/` | `<YYYYMMDD-HHMMSS>-<短标题>.md`，由 `cursor-agent-team/_scripts/cat_memory.py` 写 |
 | 灵感卡脚本 | `inspiration_capital/scripts/` | `create_card.py`、`draw_cards.py` |
@@ -92,7 +92,7 @@ def _root_readme():
 
 ## 禁止事项
 
-- 话题树只经 `cursor-agent-team/_scripts/cat_write.py topic-round` 写，它先校验再落盘。
+- 话题树先用 `cursor-agent-team/_scripts/cat_write.py topic-read FILE` 取新稿，再用 `topic-round FILE --base BASE` 写。BASE 取自读取时的 base，冲突后重读新稿，只重放本轮改动。
 - 分叉话题和留言只经 `cat_write.py` 写（`branch-topic`、`board-post`、`board-reply`），分叉里用 `cursor-agent-team/_scripts/cat_parallel.py board post`；`merge` 会核对留言的格式和发信人。
 - 不手改 `branches/INDEX.md`，它由 `cat_parallel.py` 的 `start` 和 `close` 维护。
 - 计划不存到 `plans/` 之外：`plan-status` 和 `index-rebuild` 只认这个目录里的文件。
@@ -508,7 +508,7 @@ def get_default_config():
 
 `/discuss` 生成的执行计划放这里，一个计划一个文件，`INDEX.md` 是它们的索引。本文件的路径都相对 `ai_workspace/`。
 
-计划的状态用 `plan-status` 改，索引用 `index-rebuild` 重建；这两条命令只在 `plans/` 里找计划。文件的命名见主说明 `README.md` 的速查表。
+用 `update_plan_status.py PLAN-ID --status completed` 更新计划状态和已有索引行。步骤勾选用 `cat_write.py plan-status`。用 `cat_write.py index-rebuild` 从 `PLAN-*.md` 重建文件、标题、状态和创建日期四列。文件的命名见主说明 `README.md` 的速查表。
 
 **Last Updated**: 2027-01-01
 """,
@@ -571,7 +571,7 @@ def get_default_config():
 
 | 分叉目录里 | 是什么 | 谁来写 |
 |------|------|------|
-| `topic.md` | 这个分叉的话题树，格式和校验器同主话题树，编号带分叉前缀，如 `P2`、`P2.1` | `cursor-agent-team/_scripts/cat_write.py branch-topic` |
+| `topic.md` | 这个分叉的话题树，格式和校验器同主话题树，编号带分叉前缀，如 `P2`、`P2.1` | `cursor-agent-team/_scripts/cat_write.py topic-read FILE --branch Pn` 取新稿，`branch-topic FILE --branch Pn --base BASE` |
 | `notes/`、`scratchpad/` | 分叉自己的笔记、草稿和账本，入库，靠合并流动 | 会话，照平常的路径写；经 `notes --append` 写的笔记带上 `--branch <分叉号>` |
 | `summary.md` | 留给后面会话的几句结论，`close` 会要它 | 会话 |
 

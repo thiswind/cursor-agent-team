@@ -30,6 +30,7 @@ Usage:
   python3 cat_smoke.py --verbose  # show each command and its tail
 """
 import argparse
+import hashlib
 import json
 import os
 import shutil
@@ -84,7 +85,8 @@ def build_sandbox(tmp: Path) -> Path:
     (cat / "ai_workspace" / "notes").mkdir(parents=True)
     (cat / "ai_workspace" / "plans").mkdir(parents=True)
     (host / "README.md").write_text("# smoke host\n", encoding="utf-8")
-    for r in (_git(host, "init", "-q"), _git(host, "add", "-A"),
+    for r in (_git(host, "init", "-q"), _git(host, "config", "user.name", "cat-smoke"),
+              _git(host, "config", "user.email", "smoke@cat.local"), _git(host, "add", "-A"),
               _git(host, "commit", "-q", "-m", "init")):
         if r.returncode != 0:
             raise RuntimeError(f"sandbox git: {r.stderr.strip()}")
@@ -147,7 +149,7 @@ def closing_protocol_tree(cat):
     host = cat.parent
     tree_in = host / "tree.md"
     tree_in.write_text(TREE_OK, encoding="utf-8")
-    rc, out = run(cat, "closing_protocol.py", "--tree-file", str(tree_in),
+    rc, out = run(cat, "closing_protocol.py", "--tree-file", str(tree_in), "--tree-base", "missing",
                   "--memory-skipped", "smoke: nothing to remember")
     ok = rc == 0 and (cat / "ai_workspace" / "discussion_topics.md").read_text(encoding="utf-8") == TREE_OK
     committed = _git(host, "show", "--format=", "--name-only", "HEAD").stdout.split()
@@ -155,10 +157,14 @@ def closing_protocol_tree(cat):
     return "closing_protocol --tree-file + --memory-skipped (7 steps, commits only the tree)", ok, out.splitlines()[-1] if out else ""
 
 
+def _base(cat):
+    return hashlib.sha256((cat / "ai_workspace/discussion_topics.md").read_bytes()).hexdigest()
+
+
 def gateway_topic_round(cat):
     new = cat.parent / "tree2.md"
     new.write_text(TREE_OK_R2, encoding="utf-8")
-    rc, out = run(cat, "cat_write.py", "--wait", "30", "topic-round", "--strict", str(new))
+    rc, out = run(cat, "cat_write.py", "--wait", "30", "topic-round", "--strict", str(new), "--base", _base(cat))
     d = last_json(out)
     landed = (cat / "ai_workspace" / "discussion_topics.md").read_text(encoding="utf-8")
     ok = rc == 0 and d.get("success") is True and "smoke-two" in landed
@@ -169,7 +175,7 @@ def gateway_topic_round_negative(cat):
     before = (cat / "ai_workspace" / "discussion_topics.md").read_text(encoding="utf-8")
     bad = cat.parent / "tree_bad.md"
     bad.write_text(TREE_R2, encoding="utf-8")
-    rc, out = run(cat, "cat_write.py", "--wait", "30", "topic-round", "--strict", str(bad))
+    rc, out = run(cat, "cat_write.py", "--wait", "30", "topic-round", "--strict", str(bad), "--base", _base(cat))
     d = last_json(out)
     after = (cat / "ai_workspace" / "discussion_topics.md").read_text(encoding="utf-8")
     ok = rc != 0 and d.get("success") is False and "R2" in out and before == after
@@ -184,7 +190,7 @@ def installed_gateway_topic_round(cat):
     installed = install_layer(cat, "cursor-agent-team-writes", "cat_write.py")
     new = cat.parent / "tree3.md"
     new.write_text(TREE_OK_R2, encoding="utf-8")
-    cmd = [PY, "-B", str(installed), "--wait", "30", "topic-round", "--strict", str(new)]
+    cmd = [PY, "-B", str(installed), "--wait", "30", "topic-round", "--strict", str(new), "--base", _base(cat)]
     r = subprocess.run(cmd, cwd=str(cat), capture_output=True, text=True)
     out, rc = (r.stdout + "\n" + r.stderr).strip(), r.returncode
     d = last_json(out)
@@ -382,27 +388,23 @@ def memory_closing_gate(cat):
     ok = ok and (note.read_text(encoding="utf-8") if note.exists() else "") == before
     rc, out = run(cat, "closing_protocol.py", "--note", "smoke: gate", "--memory-skipped", "smoke: nothing this round")
     ok = ok and rc == 0 and "MEMORY-GATE: SKIP(smoke: nothing this round)" in note.read_text(encoding="utf-8")
-    # the round's memories (written earlier, never committed) go with the closing commit, even on a skip
-    committed = sorted(_git(host, "show", "--format=", "--name-only", "HEAD").stdout.split())
-    memories = [c for c in committed if c.startswith("cursor-agent-team/ai_workspace/memory/")]
-    ok = ok and committed == sorted(memories + ["cursor-agent-team/ai_workspace/notes/closing-log.md"])
-    ok = ok and any(c.endswith("000003-smoke-ruling-revised.md") for c in memories) \
-        and any(c.endswith("000004-smoke-fact.md") for c in memories) \
-        and any(c.endswith("000001-smoke-ruling.md") for c in memories)       # superseded ones are history: kept
+    # Unnamed memory files (even ones created by the gateway) stay out.
+    committed = _git(host, "show", "--format=", "--name-only", "HEAD").stdout.split()
+    ok = ok and committed == ["cursor-agent-team/ai_workspace/notes/closing-log.md"]
     rc, out = run(cat, "closing_protocol.py", "--note", "smoke: gate", "--memory", "M-19990101-000000")
     ok = ok and rc == 1 and "not an active memory" in out
     rc, out = run(cat, "closing_protocol.py", "--note", "smoke: gate",
                   "--memory-skipped", "a", "--memory", "M-20260101-000003")
     ok = ok and rc == 1 and "not both" in out
-    rc, out = run(cat, "closing_protocol.py", "--note", "smoke: gate", "--memory", "M-20260101-000003")
+    rc, out = run(cat, "closing_protocol.py", "--note", "smoke: gate", "--memory", "M-20260101-000002")
     text = note.read_text(encoding="utf-8")
-    ok = ok and rc == 0 and "MEMORY-GATE: PASS — recorded or updated this round: M-20260101-000003" in text
-    # everything was committed by the previous closing; this one holds the note only
+    ok = ok and rc == 0 and "MEMORY-GATE: PASS — recorded or updated this round: M-20260101-000002" in text
     committed = _git(host, "show", "--format=", "--name-only", "HEAD").stdout.split()
-    ok = ok and committed == ["cursor-agent-team/ai_workspace/notes/closing-log.md"]
+    ok = ok and committed == ["cursor-agent-team/ai_workspace/memory/lessons/20260101-000002-smoke-lesson.md",
+                              "cursor-agent-team/ai_workspace/notes/closing-log.md"]
     rc, out = run(cat, "cat_doctor.py", "--root", str(host))
     ok = ok and rc == 0 and "memory  : 3 memories, 1 past stale_after" in out
-    return "closing memory gate (undecided: not started, nothing written; skip and pass are written down; memories committed) + doctor line", ok, out.splitlines()[-1] if out else ""
+    return "closing memory gate (undecided: not started, nothing written; skip and pass are written down; only named memory committed) + doctor line", ok, out.splitlines()[-1] if out else ""
 
 
 def installed_memory_script(cat):

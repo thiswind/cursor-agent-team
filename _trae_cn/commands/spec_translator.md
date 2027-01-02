@@ -64,7 +64,10 @@ Map plan content as follows:
 2. Avoid file conflicts with version suffixes like `-v2` when needed
 3. Update `cursor-agent-team/ai_workspace/discussion_topics.md` through the write gateway (the validator runs inside it):
    ```bash
-   python cursor-agent-team/_scripts/cat_write.py topic-round <file holding the whole new tree>
+   # Choose a new DRAFT path. Save the returned base as BASE, then edit the draft.
+   python cursor-agent-team/_scripts/cat_write.py topic-read "$DRAFT"
+   python cursor-agent-team/_scripts/cat_write.py topic-round "$DRAFT" --base "$BASE"
+   # On conflict read a fresh draft and reapply only this round.
    ```
 
 ## Phase 4: Output

@@ -71,7 +71,7 @@ Masks and habits are orthogonal: a mask says which seat you sit in, the habits s
 
 ## 4. Hard rules (non-negotiable, all masks)
 1. Workspace writes go under `cursor-agent-team/ai_workspace/` only.
-2. The topic tree is never edited by hand. A round goes through the write gateway, `python cursor-agent-team/_scripts/cat_write.py topic-round FILE`, which runs the validator; `validate_topic_tree.py update` is that validator called by hand.
+2. The topic tree is never edited by hand. A round goes through the write gateway, `python3 cursor-agent-team/_scripts/cat_write.py topic-read FILE` to create a new draft and get its base, then `topic-round FILE --base BASE` after editing. On conflict read a new draft and reapply only your changes. In a branch use `topic-read FILE --branch Pn` and `branch-topic FILE --branch Pn --base BASE`.
 3. Serious work products are written to files first, then summarized in chat (path pointers, not dumps).
 4. Phase markers (`phase_marker.py`) and response self-verification (`verify_response.py`) are machine-checked contracts.
 

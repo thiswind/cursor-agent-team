@@ -18,17 +18,17 @@ Usage:
     # Validate mode (original behavior)
     python validate_topic_tree.py validate --old <old_file_path> --new <new_file_path>
     
-    # Update mode (new one-step update)
-    python validate_topic_tree.py update --content "new content..."
-    python validate_topic_tree.py update --file /path/to/new_content.md
-    cat new_content.md | python validate_topic_tree.py update --stdin
+    # Keep the base from cat_write.py topic-read before editing the draft
+    python validate_topic_tree.py update --base BASE --content "new content..."
+    python validate_topic_tree.py update --base BASE --file /path/to/new_content.md
+    cat new_content.md | python validate_topic_tree.py update --stdin --base BASE
     
     # Update mode options
     python validate_topic_tree.py update --stdin --dry-run    # Preview only
-    python validate_topic_tree.py update --stdin --force      # Skip validation (dangerous!)
+    python validate_topic_tree.py update --stdin --base BASE --force  # never bypasses the baseline
 
     # Branch topic file (v2.7.0 parallel sessions) — validate only; writes go
-    # through the gateway: cat_write.py branch-topic FILE --branch P2
+    # through the gateway: cat_write.py branch-topic FILE --branch P2 --base BASE
     python validate_topic_tree.py validate --old old.md --new new.md --branch P2
 
 Output Format (JSON):
@@ -62,9 +62,12 @@ Exit Codes:
 """
 
 import argparse
+import hashlib
 import json
+import os
 import re
-import shutil
+import tempfile
+from collections import Counter
 import sys
 from datetime import datetime, timedelta
 from pathlib import Path
@@ -504,151 +507,113 @@ def validate_topic_tree(old_path: str, new_path: str, strict: bool = False,
     return result
 
 
-def update_topic_tree(new_content: str, dry_run: bool = False, force: bool = False, strict: bool = False,
-                      target=None, branch: str = None) -> dict:
-    """
-    One-step topic tree update with automatic backup, validation, and commit/rollback
-
-    target / branch (v2.7.0): a branch topic file (branches/<branch>/topic.md)
-    instead of the main tree. Same rules plus R7. A branch file is never
-    auto-compressed (archiving would write the shared topic_archives/),
-    and its backup lands under temp/branches/<branch>/.
-    
-    This function:
-    1. Backs up the current topic tree
-    2. Validates the new content against the backup
-    3. If valid (or force=True): commits the new content
-    4. If invalid: returns detailed error info for AI to fix
-    
-    Args:
-        new_content: New topic tree content to write
-        dry_run: If True, only validate without writing
-        force: If True, skip validation and write directly (dangerous!)
-    
-    Returns:
-        dict: Result with success status and detailed info
-    """
-    result = {
-        "success": False,
-        "dry_run": dry_run
-    }
-    is_branch = target is not None
-    tree_path = Path(target) if is_branch else TOPIC_TREE_PATH
-    backup_path = (TEMP_DIR / "branches" / branch / "topic.md.bak") if is_branch else BACKUP_PATH
-    if is_branch:
-        TEMP_DIR.joinpath("branches", branch).mkdir(parents=True, exist_ok=True)
-    else:
-        # Ensure temp directory exists
-        TEMP_DIR.mkdir(parents=True, exist_ok=True)
-    
-    # Step 1: Read current content
-    try:
-        if tree_path.exists():
-            old_content = tree_path.read_text(encoding="utf-8")
-        else:
-            # First time use - no validation needed against old content
-            old_content = ""
-    except Exception as e:
-        result["errors"] = [f"Cannot read current topic tree: {e}"]
-        return result
-    
-    # Step 2: Backup current content
-    try:
-        if old_content:
-            backup_path.write_text(old_content, encoding="utf-8")
-    except Exception as e:
-        result["errors"] = [f"Cannot create backup: {e}"]
-        return result
-    
-    # Step 3: Validate (unless force=True or first-time use)
-    if not force and old_content:
-        validation = validate_content(old_content, new_content, strict=strict, branch=branch)
-        
-        if not validation["valid"]:
-            # Return detailed error info for AI to fix
-            result["success"] = False
-            result["errors"] = validation["errors"]
-            result["warnings"] = validation["warnings"]
-            result["old_ids"] = validation["old_ids"]
-            result["new_ids"] = validation["new_ids"]
-            result["missing_ids"] = validation["missing_ids"]
-            if "hint" in validation:
-                result["hint"] = validation["hint"]
-            
-            # Clean up temp files on failure
-            if not is_branch:
-                _cleanup_temp_files()
-            return result
-        
-        # Copy warnings even on success
-        result["warnings"] = validation["warnings"]
-    
-    # Step 4: Commit (unless dry_run)
+def update_topic_tree(new_content, dry_run=False, force=False, strict=False,
+                      target=None, branch=None, *, base=None):
+    """Compatibility entry. Real writes always enter through the gateway."""
     if dry_run:
-        result["success"] = True
-        result["message"] = "Validation passed (dry-run mode, no actual write)"
-        if not is_branch:
-            _cleanup_temp_files()
-        return result
-    
+        path = Path(target) if target else TOPIC_TREE_PATH
+        old = path.read_text(encoding="utf-8") if path.exists() else ""
+        checks = validate_content(old, new_content, strict=strict, branch=branch)
+        return dict(checks, dry_run=True, success=checks["valid"])
+    import cat_write
+    if target is not None and Path(target).resolve() != cat_write._topic_path(branch).resolve():
+        return {"success": False, "errors": ["target does not match the gateway topic path"]}
+    return cat_write.land_topic(new_content, base=base, force=force, strict=strict, branch=branch)
+
+
+def _replace_bytes(path, data):
+    """Publish an entire file at once, never truncate the live tree."""
+    with tempfile.NamedTemporaryFile(dir=path.parent, delete=False) as f:
+        tmp = Path(f.name)
+        try:
+            f.write(data)
+            f.flush()
+            if path.exists():
+                os.fchmod(f.fileno(), path.stat().st_mode & 0o777)
+        except BaseException:
+            tmp.unlink(missing_ok=True)
+            raise
     try:
-        # Write new content
-        tree_path.write_text(new_content, encoding="utf-8")
-        result["success"] = True
-        result["message"] = ("Branch topic file updated successfully" if is_branch
-                             else "Topic tree updated successfully")
-        if is_branch:
-            result["target"] = str(tree_path)
-            return result
+        os.replace(tmp, path)
+    finally:
+        tmp.unlink(missing_ok=True)
 
-        # Auto-compress after successful update (silent, won't break main flow)
-        _auto_compress_if_needed()
 
-        # FR-0007: keep a timestamped backup instead of deleting the .bak
-        # (success-path backup retention; the pre-update .bak is PRESERVED)
-        try:
-            if old_content and BACKUP_PATH.exists():
-                stamp = datetime.now().strftime("%Y%m%d-%H%M%S")
-                kept = TEMP_DIR / f"discussion_topics_{stamp}.md.bak"
-                shutil.copy(str(BACKUP_PATH), str(kept))
-                result["backup_kept"] = str(kept)
-        except Exception:
-            pass
+def _rounds(text):
+    return Counter(line.strip() for line in text.splitlines()
+                   if re.match(r"^\s*[-*]\s*round_\w+", line))
 
-        # Clean up temp files on success (keeps the timestamped .bak above)
-        _cleanup_temp_files()
 
-    except Exception as e:
-        # Rollback on write failure
-        result["success"] = False
-        result["errors"] = [f"Write failed, attempting rollback: {e}"]
-        
-        try:
-            if old_content and backup_path.exists():
-                tree_path.write_text(old_content, encoding="utf-8")
-                result["errors"].append("Rollback successful - original content restored")
-        except Exception as rollback_e:
-            result["errors"].append(f"Rollback also failed: {rollback_e}")
-        
-        _cleanup_temp_files()
-    
+def _update_locked(new_content, tree_path, *, base, branch=None, strict=False, force=False,
+                   workspace=None, on_publish=None):
+    """Caller holds cat_write.gateway from the baseline read through journalling."""
+    original = tree_path.read_bytes() if tree_path.exists() else None
+    current = hashlib.sha256(original).hexdigest() if original is not None else "missing"
+    old = (original or b"").decode("utf-8")
+    links = re.findall(r"\]\((topic_archives/[^)\n]+)\)", old)
+    if (base != current or (_rounds(old) - _rounds(new_content))
+            or any(f"]({link})" not in new_content for link in links)):
+        return {"success": False, "conflict": True, "errors": [
+            "missing/stale --base or missing historical rounds or archive links. Run cat_write.py topic-read "
+            "NEW_DRAFT again, reapply only your changes and retry with its --base. "
+            "Do not reuse the old draft."]}
+    checks = validate_content(old, new_content, strict=strict, branch=branch)
+    if not checks["valid"] and not force:
+        return dict(checks, success=False)
+    result = {"success": True, "dry_run": False, "warnings": checks["warnings"],
+              "message": "Topic tree updated successfully"}
+    final, archives = new_content, {}
+    if not branch and checks["valid"]:
+        final, archives = auto_compress_topic_tree(new_content)
+        # Compression is optional. It must not lose a reference or trigger
+        # the same shrinkage guard the next reader would trip over.
+        if archives and (not validate_content(old, final, strict=strict)["valid"]
+                         or not validate_content(new_content, final, strict=strict)["valid"]):
+            result["warnings"].append("compression skipped: final tree would fail validation")
+            final, archives = new_content, {}
+    if original is not None:
+        temp = workspace / "temp" if workspace else TEMP_DIR
+        temp.mkdir(parents=True, exist_ok=True)
+        with tempfile.NamedTemporaryFile(dir=temp, prefix="discussion_topics_",
+                                         suffix=".md.bak", delete=False) as backup:
+            backup.write(original)
+            result["backup_kept"] = backup.name
+
+    archive_dir = workspace / "topic_archives" if workspace else ARCHIVE_DIR
+    created = {}
+    published = False
+    try:
+        for topic, text in archives.items():
+            archive = archive_dir / _archive_name(topic, text)
+            archive.parent.mkdir(parents=True, exist_ok=True)
+            with archive.open("xb") as f:
+                created[archive] = hashlib.sha256(text.encode()).hexdigest()
+                f.write(text.encode("utf-8"))
+            if archive.read_bytes() != text.encode("utf-8"):
+                raise OSError(f"archive verification failed: {archive}")
+        _replace_bytes(tree_path, final.encode("utf-8"))
+        published = True
+        landed = tree_path.read_bytes()
+        if landed != final.encode("utf-8"):
+            raise OSError("topic tree readback mismatch")
+        if checks["valid"] and not validate_content(
+                old, landed.decode("utf-8"), strict=strict, branch=branch)["valid"]:
+            raise ValueError("final topic tree did not pass validation")
+        result["after"] = hashlib.sha256(landed).hexdigest()
+        result["archives"] = {str(path): digest for path, digest in created.items()}
+        if on_publish:
+            on_publish(result, landed)
+    except Exception:
+        if published:
+            if original is None:
+                tree_path.unlink()
+            else:
+                _replace_bytes(tree_path, original)
+        for archive in created:
+            archive.unlink(missing_ok=True)
+        raise
     return result
 
-
-def _cleanup_temp_files():
-    """Clean up temporary files used during update"""
-    try:
-        if BACKUP_PATH.exists():
-            BACKUP_PATH.unlink()
-        if NEW_CONTENT_PATH.exists():
-            NEW_CONTENT_PATH.unlink()
-    except Exception:
-        pass  # Ignore cleanup errors
-
-
-# ============================================================
-# Auto-Compress Feature
-# ============================================================
 
 def parse_topic_metadata(content: str, topic_id: str) -> dict:
     """
@@ -680,7 +645,7 @@ def parse_topic_metadata(content: str, topic_id: str) -> dict:
     }
     
     # Parse metadata fields
-    status_match = re.search(r'- Status: (\w+)', block)
+    status_match = re.search(r"^- (?:Status|\*\*Status\*\*): (\w+)", block, re.M)
     if status_match:
         metadata["status"] = status_match.group(1)
     
@@ -688,7 +653,7 @@ def parse_topic_metadata(content: str, topic_id: str) -> dict:
     if created_match:
         metadata["created"] = created_match.group(1).strip()
     
-    last_active_match = re.search(r'- Last Active: ([\d\-: ]+)', block)
+    last_active_match = re.search(r"^- (?:Last Active|\*\*Last Active\*\*): ([\d\-: ]+)", block, re.M)
     if last_active_match:
         metadata["last_active"] = last_active_match.group(1).strip()
     
@@ -746,114 +711,35 @@ def generate_archive_content(topic_block: str, metadata: dict) -> str:
 """
 
 
+def _archive_name(topic, text):
+    # The archive timestamp is part of its content. Derive both the month
+    # and the link from those bytes so a rollover cannot break a reference.
+    month = re.search(r"^> Archived: (\d{4}-\d{2})", text, re.M).group(1)
+    return f"{month}/{topic.replace('.', '-')}-{hashlib.sha256(text.encode()).hexdigest()[:16]}.md"
+
+
 def auto_compress_topic_tree(content: str, archive_dir: Path = None) -> tuple:
-    """
-    Auto-compress topic tree by archiving old completed topics
-    
-    This function:
-    1. Identifies topics that should be archived
-    2. Generates archive content for each
-    3. Replaces full topic blocks with index rows
-    4. Adds/updates Topic Index section
-    
-    Args:
-        content: Current topic tree content
-        archive_dir: Directory for archive files (default: ARCHIVE_DIR)
-    
-    Returns:
-        tuple: (compressed_content, archives_dict)
-            - compressed_content: New topic tree with archived topics as index rows
-            - archives_dict: {topic_id: archive_file_content}
-    """
-    if archive_dir is None:
-        archive_dir = ARCHIVE_DIR
-    
-    # Extract all topic IDs
-    all_ids = extract_topic_ids(content)
-    
-    # Parse and check each topic
-    topics_to_archive = []
-    topics_to_keep = []
-    
-    for topic_id in sorted(all_ids):
-        metadata = parse_topic_metadata(content, topic_id)
-        # Only process topics that have a block (i.e., full detail in the file)
-        if "block" in metadata and metadata.get("block"):
-            if should_archive_topic(metadata):
-                topics_to_archive.append(metadata)
-            else:
-                topics_to_keep.append(metadata)
-    
-    # If nothing to archive, return unchanged
-    if not topics_to_archive:
-        return content, {}
-    
-    # Generate archives
+    """Replace eligible blocks in situ. Keep index-only rows and all other text."""
     archives = {}
-    for metadata in topics_to_archive:
-        archive_content = generate_archive_content(metadata.get("block", ""), metadata)
-        archives[metadata["id"]] = archive_content
-    
-    # Build new content
-    # 1. Keep header (everything before "## Topic Tree" or first topic)
-    header_match = re.search(r'^(.*?)(## Topic Tree|## Active Topics|### \[)', content, re.DOTALL)
-    if header_match:
-        header = header_match.group(1)
-    else:
-        header = content.split("###")[0]
-    
-    # 2. Build Topic Index section
-    index_lines = ["## Topic Index", "", "| ID | Title | Status | Last Active |", "|:---|:------|:-------|:------------|"]
-    for metadata in topics_to_archive:
-        index_lines.append(compress_topic_to_index(metadata))
-    index_section = "\n".join(index_lines) + "\n\n"
-    
-    # 3. Build Active Topics section (keep full detail)
-    active_section = "## Active Topics\n\n"
-    for metadata in topics_to_keep:
-        block = metadata.get("block", "")
-        if block:
-            active_section += block + "\n---\n\n"
-    
-    # 4. Combine
-    compressed = header + index_section + active_section
-    
-    # Update Last Updated
-    compressed = re.sub(
-        r'(> Last Updated: )[\d\-: ]+',
-        f'\\g<1>{datetime.now().strftime("%Y-%m-%d %H:%M:%S")}',
-        compressed
-    )
-    
-    return compressed, archives
+    block = re.compile(
+        r"^### \[(?P<id>[A-Z](?:\.\d+)*(?:-[A-Z]+)?)\] [^\n]+"
+        r".*?(?=\n(?:#{1,3} |---[ \t]*$|[^\n]*(?:Last Updated|最后更新))|\Z)",
+        re.M | re.S)
+    counts = Counter(m["id"] for m in block.finditer(content))
 
+    def compress(match):
+        topic = match["id"]
+        raw = match.group()
+        metadata = parse_topic_metadata(raw, topic)
+        if counts[topic] != 1 or not should_archive_topic(metadata):
+            return raw
+        text = generate_archive_content(raw, metadata)
+        archives[topic] = text
+        link = f"topic_archives/{_archive_name(topic, text)}"
+        row = compress_topic_to_index(metadata)
+        return row + f"\n\n[Archive {topic}]({link})\n"
 
-def _auto_compress_if_needed():
-    """
-    Called after successful update to auto-compress old topics
-    
-    This is the hook into update_topic_tree(). It runs silently and
-    won't break the main flow even if it fails.
-    """
-    try:
-        content = TOPIC_TREE_PATH.read_text(encoding="utf-8")
-        compressed, archives = auto_compress_topic_tree(content)
-        
-        if archives:
-            # Write archive files
-            month_dir = ARCHIVE_DIR / datetime.now().strftime("%Y-%m")
-            month_dir.mkdir(parents=True, exist_ok=True)
-            
-            for topic_id, archive_content in archives.items():
-                # Replace dots with dashes in filename (A.1 -> A-1)
-                safe_id = topic_id.replace(".", "-")
-                archive_path = month_dir / f"{safe_id}.md"
-                archive_path.write_text(archive_content, encoding="utf-8")
-            
-            # Rewrite main file with compressed content
-            TOPIC_TREE_PATH.write_text(compressed, encoding="utf-8")
-    except Exception:
-        pass  # Silent failure - don't break main flow
+    return block.sub(compress, content), archives
 
 
 def main():
@@ -874,9 +760,9 @@ Examples:
   python validate_topic_tree.py validate --old backup.md --new new_tree.md
   
   # Update mode
-  python validate_topic_tree.py update --content "# Topic Tree\\n..."
-  python validate_topic_tree.py update --file new_content.md
-  cat new_content.md | python validate_topic_tree.py update --stdin
+  python validate_topic_tree.py update --base BASE --content "# Topic Tree\\n..."
+  python validate_topic_tree.py update --base BASE --file new_content.md
+  cat new_content.md | python validate_topic_tree.py update --stdin --base BASE
   python validate_topic_tree.py update --stdin --dry-run
         """
     )
@@ -913,6 +799,7 @@ Examples:
         "update",
         help="One-step update with automatic backup, validation, and commit/rollback"
     )
+    update_parser.add_argument("--base", help="required for writes, from cat_write.py topic-read")
     content_group = update_parser.add_mutually_exclusive_group(required=True)
     content_group.add_argument(
         "--content",
@@ -935,7 +822,7 @@ Examples:
     update_parser.add_argument(
         "--force",
         action="store_true",
-        help="Skip validation and write directly (dangerous!)"
+        help="Override validation errors only, never bypass baseline or round preservation"
     )
     update_parser.add_argument(
         "--strict",
@@ -990,6 +877,7 @@ Examples:
         result = update_topic_tree(
             new_content,
             dry_run=args.dry_run,
+            base=args.base,
             force=args.force,
             strict=args.strict
         )
