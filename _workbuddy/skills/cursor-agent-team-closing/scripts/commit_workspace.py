@@ -53,13 +53,16 @@ class CommitError(Exception):
     pass
 
 
-def git(root, *args, index=None):
+def git(root, *args, index=None, stdin=None):
     """Never interpret a file name as a glob or magic pathspec."""
     env = os.environ.copy()
     if index is not None:
         env["GIT_INDEX_FILE"] = str(index)
-    result = subprocess.run(["git", "--literal-pathspecs", *args], cwd=root,
-                            capture_output=True, env=env)
+    if args[0] == "hook":
+        env["GIT_EDITOR"] = ":"
+    flags = [] if args[0] == "hook" else ["--literal-pathspecs"]
+    result = subprocess.run(["git", *flags, *args], cwd=root,
+                            capture_output=True, env=env, input=stdin)
     if result.returncode:
         raise CommitError(result.stderr.decode(errors="replace").strip()
                           or f"git {args[0]} failed (exit {result.returncode})")
@@ -79,7 +82,8 @@ def index_entries(root, names):
 
 
 def require_unstaged(root, names):
-    dirty = git(root, "diff", "--cached", "--name-only", "--no-renames", "-z", "--", *names)
+    dirty = git(root, "diff", "--cached", "--ita-visible-in-index", "--name-only",
+                "--no-renames", "-z", "--", *names)
     if dirty:
         raise CommitError(f"target already staged: {os.fsdecode(dirty.split(bytes(1))[0])!r}. "
                           "Resolve its ownership before committing.")
@@ -104,11 +108,90 @@ def require_ready(root):
         raise CommitError("finish the pending Git operation before saving workspace state")
 
 
-def commit_files(root, expected, message, *, dry_run=False):
+def _candidate(root, idx, before, tree, message):
+    """Run the veto hooks against the private index, without advancing HEAD."""
+    msg = idx.with_name("COMMIT_EDITMSG")
+    git(root, "hook", "run", "--ignore-missing", "pre-commit", index=idx)
+    msg.write_bytes(git(root, "stripspace", stdin=message.encode()))
+    git(root, "hook", "run", "--ignore-missing", "prepare-commit-msg", "--",
+        str(msg), "message", index=idx)
+    git(root, "hook", "run", "--ignore-missing", "commit-msg", "--", str(msg), index=idx)
+    body = git(root, "stripspace", stdin=msg.read_bytes())
+    if not body or b"\0" in body:
+        raise CommitError("empty or invalid commit message")
+    if git(root, "write-tree", index=idx).strip() != tree:
+        raise CommitError("a commit hook changed the private tree. Review the files separately.")
+    sign = git(root, "config", "--bool", "--default=false", "--get", "commit.gpgsign").strip()
+    options = ["-p", before] if before else []
+    if sign == b"true":
+        options.append("-S")
+    oid = git(root, "commit-tree", tree.decode(), *options, stdin=body, index=idx).decode().strip()
+    headers = git(root, "cat-file", "commit", oid).split(b"\n\n", 1)[0].splitlines()
+    parents = [line[7:] for line in headers if line.startswith(b"parent ")]
+    if headers[0] != b"tree " + tree or parents != ([before.encode()] if before else []):
+        raise CommitError("unexpected candidate tree or parent")
+    return oid
+
+
+def _publish(root, idx, names, before_index, branch, before, oid, expected):
+    """Prepare the complete index under Git's real lock, then CAS the ref."""
+    index = root / os.fsdecode(git(root, "rev-parse", "--git-path", "index").removesuffix(b"\n"))
+    if index.is_symlink():
+        raise CommitError("cannot safely replace a linked Git index")
+    lock = index.with_name(index.name + ".lock")
+    shadow = idx.with_name("next-index")
+    try:
+        stream = lock.open("xb")
+    except FileExistsError as exc:
+        raise CommitError(f"Git index busy: {lock}. Finish the other operation first.") from exc
+    published = False
+    try:
+        with stream:
+            require_ready(root)
+            if head(root) != before or index_entries(root, names) != before_index:
+                raise CommitError("HEAD or target staging changed during preparation")
+            require_unstaged(root, names)
+            if index.exists():
+                shadow.write_bytes(index.read_bytes())
+                os.fchmod(stream.fileno(), index.stat().st_mode & 0o777)
+            # Restore into a copy of the latest real index. Reject even implicit
+            # changes to other entries (for example a file/directory conflict).
+            git(root, "restore", "--staged", "--source", oid, "--", *names, index=shadow)
+            targets = set(map(os.fsencode, names))
+
+            def others(source):
+                return [row for row in git(root, "ls-files", "--stage", "-z", index=source).split(b"\0")
+                        if row.partition(b"\t")[2] not in targets]
+
+            if (others(None) != others(shadow)
+                    or git(root, "diff", "--cached", "--name-only", "-z", oid, "--", *names, index=shadow)):
+                raise CommitError("cannot safely synchronize target staging")
+            stream.write(shadow.read_bytes())
+            stream.flush()
+            os.fsync(stream.fileno())
+        if any(digest(path) != wanted for path, wanted in expected.items()):
+            raise CommitError("target changed before publication")
+        if git(root, "symbolic-ref", "HEAD").strip() != branch:
+            raise CommitError("branch changed during preparation")
+        git(root, "update-ref", "-m", "commit: CAT workspace", "HEAD", oid, before or "")
+        try:
+            os.replace(lock, index)
+            published = True
+        except OSError as exc:
+            raise CommitError(f"committed {oid}, index replacement failed. Inspect staging: {exc}") from exc
+    finally:
+        if not published:
+            lock.unlink(missing_ok=True)
+
+
+def commit_files(root, expected, message, *, dry_run=False, expected_head=...):
     """expected maps absolute paths to caller-observed SHA-256 digests."""
     if not expected:
         return "no new files to commit"
     require_ready(root)
+    before = head(root)
+    if expected_head is not ... and before != expected_head:
+        raise CommitError("HEAD changed during closing. Review the files before committing.")
     names = []
     for path, wanted in expected.items():
         if path.resolve() != path or not path.is_file() or repository(path.parent) != root:
@@ -116,42 +199,37 @@ def commit_files(root, expected, message, *, dry_run=False):
         if digest(path) != wanted:
             raise CommitError(f"changed since the write: {path}")
         names.append(str(path.relative_to(root)))
+    branch = git(root, "symbolic-ref", "HEAD").strip()
+    if not branch.startswith(b"refs/heads/"):
+        raise CommitError("a local branch is required")
     require_unstaged(root, names)
     before_index = index_entries(root, names)
-    before = head(root)
     with tempfile.TemporaryDirectory(prefix="cat-index-") as tmp:
         idx = Path(tmp) / "index"
         git(root, "read-tree", before or "--empty", index=idx)
         git(root, "add", "-f", "--", *names, index=idx)
-        staged = set(git(root, "diff", "--cached", "--name-only", "--no-renames",
-                         "-z", index=idx).split(b"\0")) - {b""}
+        tree = git(root, "write-tree", index=idx).strip()
+        base = before or git(root, "hash-object", "-w", "-t", "tree", "--stdin", stdin=b"").decode().strip()
+        staged = set(git(root, "diff-tree", "-r", "--no-commit-id", "--name-only", "--no-renames",
+                         "-z", base, tree.decode()).split(b"\0")) - {b""}
         if not staged.issubset(set(map(os.fsencode, names))):
             raise CommitError("unexpected file in the private index")
         for path, name in zip(expected, names):
             # Hash the actual staged blob. Reject unexpected clean filters,
             # concurrent edits or a missed add instead of committing a guess.
-            data = git(root, "cat-file", "blob", ":0:" + name, index=idx)
+            data = git(root, "cat-file", "blob", tree.decode() + ":" + name)
             if hashlib.sha256(data).hexdigest() != expected[path] or digest(path) != expected[path]:
                 raise CommitError(f"staged content differs from the requested bytes: {name!r}")
         if dry_run or not staged:
             return f"{len(staged)} changed file(s), no commit"
-        tree = git(root, "write-tree", index=idx).strip()
         if head(root) != before or index_entries(root, names) != before_index:
             raise CommitError("HEAD or target staging changed during preparation")
-        git(root, "commit", "-m", message, index=idx)
-        after = head(root)
-        parents = git(root, "log", "-1", "--format=%P").decode().strip()
-        if (not after or after == before or parents != (before or "")
-                or git(root, "rev-parse", "HEAD^{tree}").strip() != tree):
-            raise CommitError("unexpected commit tree: inspect HEAD and index before retrying")
-        if index_entries(root, names) != before_index:
-            raise CommitError(f"committed {after}, staging changed concurrently. Inspect the index.")
-        # Only advance these entries. Leave all other staged content untouched.
+        after = _candidate(root, idx, before, tree, message)
+        _publish(root, idx, names, before_index, branch, before, after, expected)
         try:
-            git(root, "restore", "--staged", "--source", after, "--", *names)
-            require_unstaged(root, names)
+            git(root, "hook", "run", "--ignore-missing", "post-commit", index=idx)
         except CommitError as exc:
-            raise CommitError(f"committed {after}, index not confirmed. Inspect staging: {exc}") from exc
+            print(f"WARNING: committed {after}, post-commit failed: {exc}", file=sys.stderr)
         return f"committed {len(staged)} path(s) in {root} at {after}"
 
 

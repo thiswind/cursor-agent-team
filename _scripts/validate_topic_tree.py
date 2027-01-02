@@ -544,15 +544,31 @@ def _rounds(text):
                    if re.match(r"^\s*[-*]\s*round_\w+", line))
 
 
+def _archive_links(text):
+    return Counter(re.findall(r"\]\((topic_archives/[^)\n]+)\)", text))
+
+
+def _check_history(draft, final, archives):
+    """Only rounds may move. Relative archive links must stay in the main tree."""
+    links = _archive_links(draft)
+    rounds = _rounds(final)
+    for topic, text in archives.items():
+        if _archive_links(text):
+            raise ValueError("compression would relocate an archive link")
+        links[f"topic_archives/{_archive_name(topic, text)}"] += 1
+        rounds.update(_rounds(text))
+    if links != _archive_links(final) or rounds != _rounds(draft):
+        raise ValueError("final tree and archives do not preserve historical references")
+
+
 def _update_locked(new_content, tree_path, *, base, branch=None, strict=False, force=False,
                    workspace=None, on_publish=None):
     """Caller holds cat_write.gateway from the baseline read through journalling."""
     original = tree_path.read_bytes() if tree_path.exists() else None
     current = hashlib.sha256(original).hexdigest() if original is not None else "missing"
     old = (original or b"").decode("utf-8")
-    links = re.findall(r"\]\((topic_archives/[^)\n]+)\)", old)
     if (base != current or (_rounds(old) - _rounds(new_content))
-            or any(f"]({link})" not in new_content for link in links)):
+            or (_archive_links(old) - _archive_links(new_content))):
         return {"success": False, "conflict": True, "errors": [
             "missing/stale --base or missing historical rounds or archive links. Run cat_write.py topic-read "
             "NEW_DRAFT again, reapply only your changes and retry with its --base. "
@@ -565,6 +581,7 @@ def _update_locked(new_content, tree_path, *, base, branch=None, strict=False, f
     final, archives = new_content, {}
     if not branch and checks["valid"]:
         final, archives = auto_compress_topic_tree(new_content)
+        _check_history(new_content, final, archives)
         # Compression is optional. It must not lose a reference or trigger
         # the same shrinkage guard the next reader would trip over.
         if archives and (not validate_content(old, final, strict=strict)["valid"]
@@ -596,6 +613,7 @@ def _update_locked(new_content, tree_path, *, base, branch=None, strict=False, f
         landed = tree_path.read_bytes()
         if landed != final.encode("utf-8"):
             raise OSError("topic tree readback mismatch")
+        _check_history(new_content, landed.decode("utf-8"), archives)
         if checks["valid"] and not validate_content(
                 old, landed.decode("utf-8"), strict=strict, branch=branch)["valid"]:
             raise ValueError("final topic tree did not pass validation")
@@ -723,7 +741,10 @@ def auto_compress_topic_tree(content: str, archive_dir: Path = None) -> tuple:
     archives = {}
     block = re.compile(
         r"^### \[(?P<id>[A-Z](?:\.\d+)*(?:-[A-Z]+)?)\] [^\n]+"
-        r".*?(?=\n(?:#{1,3} |---[ \t]*$|[^\n]*(?:Last Updated|最后更新))|\Z)",
+        # A previously compressed neighbour starts with a summary row, not
+        # a heading. Keep the row and its relative link together at tree level.
+        r".*?(?=\n(?:#{1,3} |---[ \t]*$|\| [^\n]+\|\n\n\[Archive "
+        r"|\[Archive |[^\n]*(?:Last Updated|最后更新))|\Z)",
         re.M | re.S)
     counts = Counter(m["id"] for m in block.finditer(content))
 
@@ -731,7 +752,7 @@ def auto_compress_topic_tree(content: str, archive_dir: Path = None) -> tuple:
         topic = match["id"]
         raw = match.group()
         metadata = parse_topic_metadata(raw, topic)
-        if counts[topic] != 1 or not should_archive_topic(metadata):
+        if counts[topic] != 1 or _archive_links(raw) or not should_archive_topic(metadata):
             return raw
         text = generate_archive_content(raw, metadata)
         archives[topic] = text

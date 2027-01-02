@@ -18,6 +18,8 @@ import sys
 from datetime import datetime
 from pathlib import Path
 
+# Writable destinations only. new_scaffold's initial "draft" is read by
+# metadata() and render_index(), but a status update cannot roll back to it.
 VALID_STATES = {
     "pending", "in_progress", "completed", "paused", "closed", "active"
 }
@@ -268,7 +270,8 @@ def update_plan_status(plan_id: str, status: str, workspace: Path, session=None,
 def main():
     parser = argparse.ArgumentParser(description="Update cursor-agent-team plan status bookkeeping")
     parser.add_argument("plan_id", help="Plan ID, e.g. PLAN-B-001 or B-001")
-    parser.add_argument("--status", required=True, choices=sorted(VALID_STATES), help="New plan status")
+    parser.add_argument("--status", required=True, choices=sorted(VALID_STATES),
+                        help="New plan status (draft is a scaffold-only initial state)")
     parser.add_argument("--session", help="Optional crew session path to record")
     parser.add_argument("--note", help="Optional execution note")
     parser.add_argument("--dry-run", action="store_true", help="Preview changes without writing files")

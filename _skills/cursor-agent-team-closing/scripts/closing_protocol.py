@@ -288,34 +288,55 @@ def _memory_claims(args):
     import commit_workspace as cw
     if not args.memory:
         return
-    receipts = {}
+    history = {}
     for journal in sorted((WORKSPACE / "temp/cat_write_journal").glob("journal-*.jsonl")):
         with journal.open(encoding="utf-8") as stream:
             for line in stream:
                 entry = json.loads(line)
-                if entry.get("op") == "memory" and entry.get("outcome") == "ok":
-                    receipts.update(entry.get("receipts", {}))
+                if entry.get("op") == "memory" and entry.get("outcome") in ("ok", "unverified"):
+                    for rel in entry.get("receipts", {}):
+                        history.setdefault(rel, []).append(entry)
     records = cm.load_all(WORKSPACE)
+
+    def claim(rec, retirement=None):
+        """Walk the latest contiguous gateway changes back to HEAD or creation.
+        Only the very transaction creating a successor may claim a retirement."""
+        old = _head_bytes(args.root, rec.path)
+        base = hashlib.sha256(old).hexdigest() if old is not None else "missing"
+        wanted = current = cw.digest(rec.path)
+        if wanted == "missing":
+            raise ValueError(f"memory disappeared: {rec.rel}")
+        if current == base and retirement is None:
+            return
+        for entry in reversed(history.get(rec.rel, [])):
+            prior = entry.get("bases", {}).get(rec.rel)
+            if entry["outcome"] != "ok" or not prior or entry["receipts"][rec.rel] != current:
+                break
+            if retirement is not None:
+                if entry is not retirement:
+                    break
+                retirement = None
+            elif entry["label"] == "supersede" and prior == "missing":
+                prev = cm.find_by_id(rec.fields.get("supersedes"), records)
+                if (not prev or prev.status != "superseded" or prev.id == rec.id
+                        or prev.fields.get("superseded_by") != rec.id):
+                    raise ValueError(f"cannot identify the superseded memory for {rec.id}")
+                claim(prev, entry)
+            elif entry["label"] not in ("new", "promote", "promote-fill"):
+                break
+            if prior == base:
+                args.owned[rec.path] = wanted
+                return
+            if prior == "missing":
+                break
+            current = prior
+        raise ValueError(f"unverified memory edits: {rec.rel}. Review and commit separately.")
+
     for mid in args.memory:
         rec = cm.find_by_id(mid, records)
         if not rec or not rec.active:
             raise ValueError(f"memory ownership changed: {mid}")
-        old = _head_bytes(args.root, rec.path)
-        if old == rec.path.read_bytes():
-            continue
-        wanted = receipts.get(rec.rel)
-        if old is not None or not wanted or cw.digest(rec.path) != wanted:
-            raise ValueError(f"unverified memory edits: {rec.rel}. Review and commit separately.")
-        args.owned[rec.path] = wanted
-        if rec.fields.get("supersedes"):
-            prev = cm.find_by_id(rec.fields["supersedes"], records)
-            if not prev:
-                raise ValueError("cannot identify the superseded memory")
-            original = _head_bytes(args.root, prev.path)
-            retired = cm._retire(original.decode(), mid).encode() if original is not None else None
-            if retired != prev.path.read_bytes() or receipts.get(prev.rel) != cw.digest(prev.path):
-                raise ValueError(f"unverified predecessor edits: {prev.rel}. Review the pair separately.")
-            args.owned[prev.path] = hashlib.sha256(retired).hexdigest()
+        claim(rec)
 
 
 def prepare_commit(args):
@@ -346,7 +367,7 @@ def step_commit(args):
     if cw.head(args.root) != args.start_head:
         return False, "HEAD changed during closing. Review the files before committing."
     msg = args.commit_msg or f"chore: CAT session closing {datetime.now().strftime('%Y-%m-%d %H:%M')}"
-    info = cw.commit_files(args.root, args.owned, msg)
+    info = cw.commit_files(args.root, args.owned, msg, expected_head=args.start_head)
     if args.root == PRODUCT:
         info += " (product repository only, parent pointer unchanged)"
     return True, info

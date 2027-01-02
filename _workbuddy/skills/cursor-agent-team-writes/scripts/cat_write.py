@@ -659,6 +659,44 @@ def _full_md5(text: str) -> str:
     return hashlib.md5(text.encode("utf-8")).hexdigest()
 
 
+def _memory_bases(label, creates, replaces, originals):
+    """Certify only known transitions, from locked bytes, never caller digests."""
+    import cat_memory as cm
+
+    def record(item, text):
+        return cm.Memory(item[1], item[0], *cm.parse_frontmatter(text))
+
+    bases = {}
+    new = None
+    if len(creates) == 1 and label in ("new", "promote", "supersede"):
+        new = record(creates[0], creates[0][2])
+        if not new.active:
+            return {}
+        bases[new.rel] = "missing"
+        if label != "supersede":
+            return bases if not replaces and not new.fields.get("supersedes") else {}
+    elif label != "promote-fill" or creates:
+        return {}
+    if len(replaces) != 1:
+        return {}
+    rel, target, content, _ = replaces[0]
+    raw = originals[target]
+    text = raw.decode("utf-8")
+    old = record(replaces[0], text)
+    if not old.active:
+        return {}
+    if new is not None:  # successor creation and retirement in one transaction
+        if new.fields.get("supersedes") != old.id or content != cm._retire(text, new.id):
+            return {}
+    else:
+        filled = record(replaces[0], content)
+        if (not old.body.lstrip().startswith(cm.TODO_MARK) or not filled.body.strip()
+                or filled.fields != old.fields or content != cm.compose(old.fields, filled.body)):
+            return {}
+    bases[rel] = hashlib.sha256(raw).hexdigest()
+    return bases
+
+
 def op_memory(payload: dict, wait: float) -> dict:
     """Land a memory transaction: `creates` (must not exist) and `replaces`
     (the file must still hold the text whose md5 the caller read) in ONE
@@ -722,6 +760,9 @@ def op_memory(payload: dict, wait: float) -> dict:
             journal_append({"op": "memory", "label": label, "outcome": "rejected",
                             "errors": late[:5], "wait_s": round(waited, 3)})
             return {"ok": False, "errors": late}
+        # Capture the actual preimages before adding derived index files.
+        originals = {target: target.read_bytes() for _, target, *_ in replaces}
+        bases = _memory_bases(label, creates, replaces, originals)
         # The index is derived HERE, under the lock and before anything lands,
         # from what is on disk plus the memory files of this transaction, and
         # lands in the same take. A memory write and its index therefore stand
@@ -757,6 +798,8 @@ def op_memory(payload: dict, wait: float) -> dict:
                 landed_creates.append(target)
                 atomic_replace(target, content)
             for _rel, target, content, _digest in replaces:
+                if target in originals and target.read_bytes() != originals[target]:
+                    raise OSError(f"{_rel} changed before replacement")
                 landed_replaces.append((target, target.read_text(encoding="utf-8")))
                 atomic_replace(target, content)
         except OSError as e:
@@ -787,11 +830,15 @@ def op_memory(payload: dict, wait: float) -> dict:
         # Only named, byte-identical writes can later be claimed at closing.
         receipts = {rel: hashlib.sha256(content.encode()).hexdigest()
                     for rel, _, content, *_rest in creates + replaces if rel.startswith("memory/")}
-        journal_append({"op": "memory", "label": label, "outcome": "ok",
-                        "receipts": receipts,
+        verified = all(target.read_bytes() == content.encode()
+                       for rel, target, content, *_ in creates + replaces if rel in receipts)
+        journal_append({"op": "memory", "label": label, "outcome": "ok" if verified else "unverified",
+                        "receipts": receipts, "bases": bases if verified else {},
                         "creates": [c[0] for c in creates],
                         "replaces": [r[0] for r in replaces],
                         "wait_s": round(waited, 3)})
+        if not verified:
+            return {"ok": False, "errors": ["memory changed after writing. Inspect files before retrying."]}
     return {"ok": True, "label": label,
             "index": {rel: content.count("\n") for rel, content in index.items()},
             "message": f"{len(creates)} created, {len(replaces)} replaced (index included)"}
