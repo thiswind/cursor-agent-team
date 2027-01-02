@@ -419,6 +419,8 @@ class TestCatDoctor(TmpBase):
         upstream = self.dir / "upstream"
         upstream.mkdir()
         (upstream / "VERSION").write_text("0.0.0\n", encoding="utf-8")
+        (upstream / "ai_workspace").mkdir()
+        (upstream / "ai_workspace/discussion_topics.md").write_text("# topics\n", encoding="utf-8")
         self._git(upstream, "init", "-q")
         self._git(upstream, "add", ".")
         self._git(upstream, "commit", "-q", "-m", "upstream")
@@ -498,8 +500,8 @@ class TestCatDoctor(TmpBase):
         import cat_doctor
         (self.dir / "cursor-agent-team").mkdir()
         ign = cat_doctor.check_ignore(self.dir)
-        self.assertEqual(ign["status"], "ok")
-        self.assertIn("status", ign)
+        self.assertEqual(ign["status"], "critical")
+        self.assertIn("no ai_workspace", ign["detail"])
 
 
 class TestWorkflowConcurrencyLimit(TmpBase):
@@ -1007,6 +1009,7 @@ class TestOtherPlatformLayersNote(TmpBase):
         cat = host / "cursor-agent-team"
         (cat / "_scripts").mkdir(parents=True)
         shutil.copy(SCRIPTS / "_install_utils.py", cat / "_scripts" / "_install_utils.py")
+        shutil.copy(SCRIPTS / "cat_doctor.py", cat / "_scripts" / "cat_doctor.py")
         for name in ("install.py", "install_workbuddy.py"):
             shutil.copy(SCRIPTS.parent / name, cat / name)
         (cat / "VERSION").write_text("2.6.0\n", encoding="utf-8")

@@ -440,8 +440,8 @@ Topic: Example
 
 ## Discoveries
 
-1. This is an example note under `notes/`.
-2. Use it as a template for discussion notes.
+1. Deep notes live under `ai_workspace/notes/` on main and `ai_workspace/branches/<Pn>/notes/` in a branch.
+2. Append through `cat_write.py notes --append`. Keep working notes in scratchpad/notes/ and leave old notes in place.
 
 ## Thoughts
 
@@ -629,7 +629,7 @@ def get_default_config():
 
 | 东西 | 目录 | 说明 |
 |------|------|------|
-| 一次任务的笔记 | `notes/` | 跨会话的深度笔记放 ai_workspace/ 根下的 `notes/`，见主说明的「笔记放两处」 |
+| 一次任务的笔记 | `notes/` | 跨会话深度笔记经 `cat_write.py notes --append` 追加到 `ai_workspace/notes/`，分叉自动写自己的 `notes/`。旧笔记不搬删 |
 | 临时脚本 | `scripts/` | |
 | 分析结果 | `analysis/` | |
 | 文稿草稿 | `drafts/` | writer 面具和 discuss 面具用的 |

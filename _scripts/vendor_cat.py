@@ -1,6 +1,7 @@
 """Export a pinned product commit into a Git host. Never stage host files."""
 import argparse
 import io
+import json
 import os
 from pathlib import Path
 import re
@@ -38,6 +39,18 @@ def snapshot(rev):
             files[item.name] = (archive.extractfile(item).read(), item.mode & 0o755)
     if not {"VERSION", "install.py", "ai_workspace_config.json"} <= files.keys():
         raise ValueError("expected a product repository root")
+    # Never import another project's history, even from a locally amended tag.
+    seeds = json.loads(files["ai_workspace_config.json"][0]).get("files", {})
+    for name in list(files):
+        if name.startswith("ai_workspace/"):
+            rel = name.removeprefix("ai_workspace/")
+            if rel in ("inspiration_capital/scripts/__init__.py", "inspiration_capital/scripts/create_card.py",
+                       "inspiration_capital/scripts/draw_cards.py"):
+                continue
+            if rel not in seeds:
+                del files[name]
+            else:
+                files[name] = (seeds[rel].encode("utf-8"), 0o644)
     return files
 
 
@@ -52,6 +65,10 @@ def export(host, rev, previous=None):
             or os.path.lexists(dest / ".git")
             or git(host, "ls-files", "-s", "--", NAME).startswith(b"160000 ")):
         raise ValueError("use a separate product clone and a plain directory host")
+    if (host / ".gitmodules").is_file():
+        from cat_doctor import check_layout
+        if check_layout(host)["issues"]:
+            raise ValueError("resolve the CAT submodule registration before importing a plain directory")
     if pin.exists():
         recorded = pin.read_text().strip()
         if previous is not None and previous != recorded:

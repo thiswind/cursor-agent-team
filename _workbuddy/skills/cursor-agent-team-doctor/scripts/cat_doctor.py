@@ -184,11 +184,11 @@ OLD_NESTED_GITIGNORE_MD5 = frozenset((
 
 
 def check_ignore(host_root: Path, cat_dir_name="cursor-agent-team"):
-    """State-layer tracking check (v0.24.0 whitelist default)."""
+    """Inspect the owning index and effective exclusions for new state."""
     ws = host_root / cat_dir_name / "ai_workspace"
-    if not ws.is_dir():
-        return {"tracked_files": None, "policy": "none", "status": "ok",
-                "detail": "no ai_workspace/"}
+    if not ws.is_dir() or ws.is_symlink() or ws.parent.is_symlink():
+        return {"tracked_files": None, "policy": "none", "status": "critical",
+                "detail": "no ai_workspace/ — cannot save state. Restore or install the workspace."}
     cat = ws.parent
     owner = cat if (cat / ".git").exists() else host_root
     actual = run_git(cat, "rev-parse", "--show-toplevel")
@@ -197,22 +197,25 @@ def check_ignore(host_root: Path, cat_dir_name="cursor-agent-team"):
         issues.append("cannot identify owning Git repository")
     elif not run_git(cat, "symbolic-ref", "--quiet", "HEAD"):
         issues.append("detached HEAD: switch to a private local branch")
+
     def paths(*args):
         raw = run_git(cat, "ls-files", "-z", *args, "--", "ai_workspace")
         if raw is None:
             issues.append("Git index unavailable")
         return {p for p in (raw or "").split("\0") if p}
-    tracked = paths()
-    n = len(tracked)
+
     def durable(names):
         return {p for p in names if not p.startswith(("ai_workspace/inspiration_capital/cards/",
                                                      "ai_workspace/sessions/"))
                 and not set(p.split("/")) & {"temp", "__pycache__", ".pytest_cache"}
                 and not p.endswith((".log", ".bak", ".pyc", ".DS_Store"))}
+
+    n = len(durable(paths()))
     pending = durable(paths("--others", "--exclude-standard"))
     ignored = durable(paths("--others", "--ignored", "--exclude-standard"))
     probes = ["ai_workspace/" + name for name in
-              ("notes/closing-log.md", "memory/decisions/20000101-000000-probe.md",
+              ("notes/closing-log.md", "notes/2000-01-01-snapshot-01.md",
+               "memory/decisions/20000101-000000-probe.md",
                "plans/PLAN-CAT-001.md", "discussion_topics.md", "scratchpad/notes/session.md")]
     try:
         probe = subprocess.run(["git", "check-ignore", "-z", "--stdin"], cwd=cat,
@@ -294,7 +297,7 @@ def check_layout(host_root: Path, cat_dir_name="cursor-agent-team"):
     host_git = host_root / ".git"
     if not (host_git.is_dir() or host_git.is_file()):
         return {"issues": [], "detail": "host is not a git repo"}
-    ls = run_git(host_root, "ls-files", "-s") or ""
+    ls = run_git(host_root, "ls-files", "-s", "--", cat_dir_name) or ""
     cat_links = [l for l in ls.splitlines()
                  if l.startswith("160000 ") and l.partition("\t")[2] == cat_dir_name]
     gitmodules_cat = False

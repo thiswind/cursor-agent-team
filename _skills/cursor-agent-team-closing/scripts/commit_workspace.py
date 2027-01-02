@@ -67,6 +67,23 @@ def repository(start):
     return Path(os.fsdecode(git(start, "rev-parse", "--show-toplevel").removesuffix(b"\n"))).resolve()
 
 
+def state_owner(product):
+    """A host index must agree with the physical owner before a state commit."""
+    root = repository(product)
+    host = product.parent
+    if root not in (product, host):
+        raise CommitError("unexpected Git owner. Use --no-commit for disk only.")
+    if (host / ".git").exists():
+        sys.path.insert(0, str(product / "_scripts"))
+        from cat_doctor import detect_form, check_layout
+        form, detail = detect_form(host, product.name)
+        issues = check_layout(host, product.name)["issues"]
+        expected = "submodule" if root == product else "plain-dir"
+        if form != expected or issues:
+            raise CommitError(f"ambiguous state repository: {detail}, {issues}")
+    return root
+
+
 def digest(path):
     return hashlib.sha256(path.read_bytes()).hexdigest() if path.exists() else "missing"
 
@@ -248,7 +265,7 @@ def main():
     try:
         start = Path(os.environ.get("CAT_HOST_ROOT", CAT_ROOT)).resolve()
         # A legacy override can name the parent of a real submodule.
-        root = repository(CAT_ROOT if CAT_ROOT.is_relative_to(start) else start)
+        root = state_owner(CAT_ROOT) if CAT_ROOT.is_relative_to(start) else repository(start)
     except (OSError, CommitError) as exc:
         print(f"ERROR: not a git repository (disk only): {exc}")
         return 2

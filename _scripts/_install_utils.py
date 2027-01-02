@@ -461,6 +461,7 @@ def print_memory_note(project_root, submodule_dir, cat_dir_name="cursor-agent-te
     colored_print(f"State layer [{state['status']}]: {state['detail']}",
                   "red" if state["status"] == "critical" else "yellow")
     print("  Review individual files before committing. Installation never stages anything.")
+    print("  Deep notes: ai_workspace/notes/ or branches/<Pn>/notes/. Keep old notes in place.")
     return state.get("untracked_memory", 0)
 
 

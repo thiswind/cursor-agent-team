@@ -5,8 +5,8 @@ Topic: Example
 
 ## Discoveries
 
-1. This is an example note under `notes/`.
-2. Use it as a template for discussion notes.
+1. Deep notes live under `ai_workspace/notes/` on main and `ai_workspace/branches/<Pn>/notes/` in a branch.
+2. Append through `cat_write.py notes --append`. Keep working notes in scratchpad/notes/ and leave old notes in place.
 
 ## Thoughts
 

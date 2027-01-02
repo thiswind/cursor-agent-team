@@ -283,7 +283,7 @@ def main():
 
     # Summary
     print("=" * 42)
-    u.colored_print("Installation completed successfully!", "green")
+    u.colored_print("Platform layer installed. Review state tracking above before closing.", "green")
     print("=" * 42)
     print()
     print("Installed items:")

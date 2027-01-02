@@ -290,6 +290,8 @@ def test_plain_export_is_pinned_and_keeps_host_state(tmp_path):
                               cwd=host, capture_output=True)
     assert export().returncode == 0
     cat = host / CAT
+    assert not (cat / NOTE).exists()
+    (cat / NOTE).parent.mkdir(parents=True, exist_ok=True)
     (cat / NOTE).write_text("private")
     (source / "VERSION").write_text("new")
     git(source, "commit", "-qam", "new")
@@ -341,3 +343,28 @@ def test_context_decisions_exclude_retired_and_stale_records(cat):
     r = run(cat, "cat_context")
     assert r.returncode == 0 and "current choice" in r.stdout and "过期" in r.stdout
     assert "retired" not in r.stdout and "old choice" not in r.stdout and "overwrite files" not in r.stdout
+
+
+def test_doctor_does_not_treat_readmes_as_proof_new_notes_can_travel(cat):
+    (cat.parent / ".gitignore").write_text("cursor-agent-team/ai_workspace/notes/\n")
+    result = run(cat, "cat_doctor", "--json")
+    state = json.loads(result.stdout)["ignore"]
+    assert state["tracked_files"] > 0 and state["status"] == "critical"
+    assert "ai_workspace/notes/closing-log.md" in state["blocked"]
+
+
+def test_cleanup_protects_branch_and_legacy_notes(cat):
+    for zone in ("notes", "scratchpad/notes", "branches/P2/notes", "branches/P2/scratchpad/notes"):
+        path = cat / WS / zone / "keep.md"
+        path.parent.mkdir(exist_ok=True, parents=True)
+        path.write_text("old note")
+        result = run(cat, "cleanup_ai_workspace", "--file", f"{zone}/keep.md", "--dry-run")
+        assert f"{zone}/keep.md" in json.loads(result.stdout)["protected"]
+        assert path.read_text() == "old note"
+
+
+def test_unregistered_nested_repo_blocks_auto_close(cat):
+    init(cat)
+    r = run(cat, "closing_protocol", "--memory-skipped", "demo", "--note", "local")
+    assert r.returncode and "ambiguous state repository" in r.stdout
+    assert not (cat / NOTE).exists()

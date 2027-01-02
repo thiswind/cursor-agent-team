@@ -352,9 +352,7 @@ def prepare_commit(args):
     args.note_base = cw.digest(args.note_path)
     if args.no_commit:
         return
-    args.root = cw.repository(PRODUCT)
-    if args.root not in (PRODUCT, PRODUCT.parent):
-        raise ValueError("unexpected Git owner. Use --no-commit for disk only.")
+    args.root = cw.state_owner(PRODUCT)
     args.start_head = cw.head(args.root)
     cw.require_ready(args.root)
     _require_clean(args.root, args.note_path)
