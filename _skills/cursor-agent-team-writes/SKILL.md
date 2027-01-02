@@ -19,7 +19,7 @@ One gateway, four operations, zero direct writes. The gateway serializes concurr
 - Read a new draft with topic-read and keep its base before editing. topic-round checks --base under lock and validates R1-R6. On conflict read a new draft and reapply only your changes. Never refresh just the base, even with --force
 - Lock wait is journaled; check lock-wait-report if sessions feel slow
 - Parallel sessions: file-boundary split + gateway serialization = safe
-- For a branch, read with topic-read FILE --branch Pn and write with branch-topic FILE --branch Pn --base BASE. Messages use board-post or board-reply
+- For a branch, read with topic-read FILE --branch Pn and write with branch-topic FILE --branch Pn --base BASE. Notes default to your own branch. Request shared plan changes on the board via board-post or board-reply
 - Since 3.0.0 the gateway also lands the agent memory (memory/ files and the generated index) through its memory operation; call it through cat_memory.py, never by hand
 
 ## References

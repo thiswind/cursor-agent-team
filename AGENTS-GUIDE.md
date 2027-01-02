@@ -67,7 +67,7 @@
 | 工作区守护 | `cleanup_ai_workspace.py` | 工作区内的安全删除 | `python3 cursor-agent-team/_scripts/cleanup_ai_workspace.py` 四选一（`--file f`、`--dir d`、`--pattern x` 或 `--older-than 7`）加 `--dry-run` | 删除（受保护清单强制执行）；**`--dry-run` 也照记 `temp/cleanup.log`** |
 | 工作区守护 | `cleanup_topic_tree_temp.py` | 校验临时文件的白名单清理 | `python3 cursor-agent-team/_scripts/cleanup_topic_tree_temp.py`（无旗标）／加 `--dry-run` | 只删白名单内的临时文件 |
 | 工作区守护 | `cat_write.py` | 唯一写入口（notes、话题树一轮、计划状态、分叉话题文件、留言板） | `python3 cursor-agent-team/_scripts/cat_write.py notes --append "<内容>" <文件>`（先消息后文件）；`topic-read FILE [--branch P2]`；`topic-round FILE --base BASE`；`branch-topic FILE --branch P2 --base BASE`；`board-post --to main --subject S --body-file F`；`board-reply ID --body-file F`（发件人是检出所在分叉） | 全局 flock 串行，先校验后写，原子替换，`temp/` 下留日志 |
-| 工作区守护 | `cat_parallel.py` | 并行会话，一个会话一棵工作树 | `python3 cursor-agent-team/_scripts/cat_parallel.py start --name <n>`；`status`；`merge`；`sync`；`board post\|reply\|unread`；`adopt`；`close` | `start` 提交登记表并在 `.cat/worktrees/` 下加工作树；`merge` 校验通过才快进基线；`close` 只在分叉里什么都不剩时删工作树 |
+| 工作区守护 | `cat_parallel.py` | 并行会话，一个会话一棵工作树 | `python3 cursor-agent-team/_scripts/cat_parallel.py start --name <n>`；`status`；`merge`；`sync`；`board post\|reply\|unread`；`adopt`；`handoff [Pn ...]`；`close` | `start` 提交登记表并在 `.cat/worktrees/` 下加工作树；`merge` 校验通过才快进基线；`close` 只在分叉里什么都不剩时删工作树 |
 | 启动与面具 | `preflight_check.py` | 会话启动状态（十行以内） | `python3 cursor-agent-team/_scripts/preflight_check.py`（无旗标） | 只读 |
 | 启动与面具 | `persona_output.py` | 输出阶段的面具腔加工 | `python3 cursor-agent-team/_scripts/persona_output.py`（提示词格式）／加 `--check`／加 `--json` | 只读；PyYAML 可选，缺了自动降级 |
 | 启动与面具 | `role_identity/*.py` | 各角色的声明行 | `python3 cursor-agent-team/_scripts/role_identity/crew.py` | 只写标准输出 |
@@ -97,11 +97,11 @@
 
 `ai_workspace/` 是智能体记忆的一种形态，默认入库。notes、整个 `scratchpad/`、`plans/`、会话记录、`branches/**` 和 `board/` 都跟踪。排除在外的只有运行期产物和用户的灵感卡。运行期产物是 `temp/`、`scratchpad/temp/`、`*.bak`、`*.log` 和缓存。规则写在产品自带的嵌套 `.gitignore` 里，每个区一行注释，宿主想改哪区就改它。嵌套 `.gitignore` 是权威。宿主根目录的 `.gitignore` 反选不了它排除的区，也覆盖不了它。
 
-入库不等于已提交。CAT 自己会提交的只有两类，每次都带明确的路径。第一类是收尾一步。它提交这一轮新写的文件，条件是给了 `--note`、`--tree-file`、`--snapshot-title`、`--memory` 或 `--memory-skipped` 之一，而且确有新文件才提交。第二类是 `cat_parallel.py`。开分叉时提交登记表和分叉话题文件，失败了回滚再提交一次，把编号放回去。关分叉时提交登记表。搬动分叉写在共用位置的记忆时，分两种情形。已提交的文件连搬动一起提交。新写未提交的文件只挪进 `branches/<Pn>/`，提交仍归会话，工具会提示。`status`、`merge`、`sync`、`adopt` 都会顺带做这个搬动。搬动区是 `notes/`、`scratchpad/` 和三个会话目录，`memory/` 不在搬动区。其余记忆由会话跟着自己的活提交，用 `python3 cursor-agent-team/_scripts/commit_workspace.py` 带明确的文件路径。目录拒收，文件经独立索引核对后再提交。v2.7.0 之前的宿主升级后，盘上原有的笔记和草稿变成可入库。体检和每个安装器都会报数，提交哪些由会话决定。
+入库不等于已提交。CAT 自己会提交的只有两类，每次都带明确的路径。第一类是收尾一步。它提交这一轮新写的文件，条件是记忆闸门已答，且本轮确有可核对的变化。分叉末轮用 `--summary` 创建的小结也在提交范围内。第二类是 `cat_parallel.py`。开分叉时提交登记表和分叉话题文件，失败了回滚再提交一次，把编号放回去。关分叉时提交登记表。搬动分叉写在共用位置的记忆时，分两种情形。已提交的文件连搬动一起提交。新写未提交的文件只挪进 `branches/<Pn>/`，提交仍归会话，工具会提示。`status`、普通 `merge`、`sync`、`adopt` 都会尝试搬动。搬动区是 `notes/`、`scratchpad/` 和三个会话目录，`memory/` 不在搬动区。其余记忆由会话跟着自己的活提交，用 `python3 cursor-agent-team/_scripts/commit_workspace.py` 带明确的文件路径。目录拒收，文件经独立索引核对后再提交。v2.7.0 之前的宿主升级后，盘上原有的笔记和草稿变成可入库。体检和每个安装器都会报数，提交哪些由会话决定。
 
 ### 3.3 写入一律走网关
 
-共享状态的写入一律走写入口 `python3 cursor-agent-team/_scripts/cat_write.py`。notes 追加、话题树一轮、计划状态、分叉话题文件、留言板发帖回帖、记忆写入，全在它名下。它一个全局 flock 串行，先校验后写，原子替换，`temp/` 下留日志。所以不要用 Write/Edit 工具直接改这些状态文件。
+共享状态的写入一律走写入口 `python3 cursor-agent-team/_scripts/cat_write.py`。notes 追加、话题树一轮、计划状态、分叉话题文件、留言板发帖回帖、记忆写入，全在它名下。它在每个检出内用 flock 串行，先校验后写，原子替换，`temp/` 下留日志。所以不要用 Write/Edit 工具直接改这些状态文件。
 
 交接快照是唯一的例外。写入口只会追加，不会改写一条笔记的原文。协议默认提交新建的骨架。会话可填完后再单独提交，也可用 `--no-commit` 留在盘上，填完后逐一确认本轮文件再提交。
 
@@ -166,7 +166,7 @@ python3 cursor-agent-team/_scripts/closing_protocol.py \
 
 提交前先核对仓根、HEAD、文件内容和暂存区。收尾目标有旧稿、暂存或混合改动时先分开保存。自动提交需要 Git 支持 `git hook run --ignore-missing`。提交钩子改变候选树、真实索引正被占用或目标出现新暂存时，工具会在更新引用前停止。提交失败可能已落盘，先看实际文件、提交和暂存区，再处理未完成的步骤。`--no-commit` 仅落盘。手动提交时，点名文件表示已确认整份内容归本轮所有。可先用 `commit_workspace.py --dry-run` 检查独立索引。其他路径的暂存会保留。
 
-七步依次是：话题树追加、响应自验、收尾笔记、记忆闸门、交接快照、提交、轮次审计。话题树追加经写入口和它的校验器。深笔记只在有新栈或新坑时写。交接快照是一条带日期的笔记，项目根的 `HANDOFF.md` 自 2026-08-31 全宿主迁移后已退役。提交是同步点。轮次审计只警告。快照怎么填，见 3.3 的快照例外。协议靠 `--note` 文本加门行认出重跑。同一次会话的第二次收尾，要换一句 `--note`。在分叉工作树里，收尾多问一句有没有基线还没有的提交。有就先 merge，`close` 会拒绝并说明。
+七步依次是：话题树追加、响应自验、收尾笔记、记忆闸门、交接快照、提交、轮次审计。话题树追加经写入口和它的校验器。深笔记只在有新栈或新坑时写。交接快照是一条带日期的笔记，项目根的 `HANDOFF.md` 自 2026-08-31 全宿主迁移后已退役。提交是同步点。轮次审计只警告。快照怎么填，见 3.3 的快照例外。协议靠 `--note` 文本加门行认出重跑。同一次会话的第二次收尾，要换一句 `--note`。分叉中的自动收尾只保存本轮状态。合回、关闭和主会话接力另见第 6 节。
 
 ## 5. 自检与部署指引
 
@@ -205,25 +205,44 @@ python3 cursor-agent-team/_scripts/cat_smoke.py     # 核心路径在这个版�
 
 ## 6. 并行会话
 
-并行是可选模式。一个会话独用时，什么都不变。并行分两类。一类共享同一个主检出，动手之前先看 `git log`，共享文件只追加，长任务在 `notes/` 里领自己的文件，提交就是同步点。另一类各有工作树，就是本节讲的这种。
+普通目录宿主可给每个独立会话开一棵 Git 工作树。主会话独写主话题树和共享计划。单会话照常工作。并行需要 Git 2.20 或更高，自动提交还要满足 4.2 的要求。CAT 作为子模块时无法使用这套流程。
+
+### 6.1 分工和写入范围
+
+主会话用 `python3 cursor-agent-team/_scripts/cat_parallel.py start --name 登录` 开分叉。按输出的实际编号和路径交接，编号从 P2 起，主线算 P1。后续命令先切到目标工作树，清除指向别处的 `CAT_HOST_ROOT`、`CAT_PRODUCT_ROOT`，用本检出里的脚本。开工前读登记表 `ai_workspace/branches/INDEX.md`、本分叉的 `topic.md`、笔记和已有小结，运行 `sync` 和 `board unread`。需要回看已读留言时加 `--all`。
+
+| 路径 | 分叉能做什么 |
+|---|---|
+| 宿主业务文件 | 按分工增删改名。先约定每个模块的负责人。多人依赖的接口、配置、依赖清单和锁文件指定一人统筹。已跟踪的生成物从源文件重建，与源文件一起评审。缓存和本地构建产物留在检出内 |
+| `cursor-agent-team/ai_workspace/branches/<Pn>/` | 只写自己的话题、笔记、草稿和小结。话题编号用 P2、P2.1 等。运行期文件不提交 |
+| `ai_workspace/board/` 和 `ai_workspace/memory/`（相对 CAT 目录） | 留言只追加，署自己的编号，回帖引用已有留言。记忆经 `cat_memory.py` 创建、填充或取代，见 7.7 |
+| 其余 CAT 文件及安装层 | 不随分叉合回。包括程序、主树、共享计划、登记表、其他分叉、根规则 `AGENTS.md`、`CLAUDE.md`、`.cursorrules`、`.traerules` 及 `.cursor/`、`.claude/`、`.trae/`、`.workbuddy/`、`.cat/`。登记表由 start 和 close 维护。主线变更发留言请求 |
+
+分叉工作树里的共用笔记、草稿和会话记录保留主线原件。误写到这些位置的新文件可用 `adopt` 搬回本分叉，`status`、`sync` 和普通 `merge` 也会尝试搬动。已提交且没有后续改动的新增文件会另交一次移动提交，未提交的仍需自己提交。目标同名时先人工处理。
+
+### 6.2 分叉独立收尾
+
+下面以 P2 的最后一轮为例。草稿用新路径，编辑后保留历史和编号。基线失效时重读再追加。用收尾命令写树就不要先用 `branch-topic` 落同一轮。
 
 ```bash
-python3 cursor-agent-team/_scripts/cat_parallel.py start --name <名字>   # 主检出里跑
-# 在新工作树 .cat/worktrees/<Pn>-<名字>/ 里：
-python3 cursor-agent-team/_scripts/cat_parallel.py sync                  # 一步之前
-python3 cursor-agent-team/_scripts/cat_parallel.py merge                 # 一步做完
-python3 cursor-agent-team/_scripts/cat_parallel.py close                 # 收尾时
+S=cursor-agent-team/_scripts
+DRAFT="cursor-agent-team/ai_workspace/branches/P2/scratchpad/temp/round-$$.md"
+python3 "$S/cat_write.py" topic-read "$DRAFT" --branch P2
+# 保存返回的 base 为 BASE，在草稿里追加本轮
+python3 "$S/closing_protocol.py" --tree-file "$DRAFT" --tree-base "$BASE" \
+    --note "登录接口已完成，见本分叉的验证记录" --memory-skipped "本轮没有长期决定" \
+    --summary "登录接口通过模块检查。待主会话复核共享配置，下一席接手联调。"
 ```
 
-每个分叉拿一个编号，自己的目录是 `ai_workspace/branches/<Pn>/`，编号从 P2 起号，主线是 P1。目录里是同格式的 `topic.md`，每条 ID 以 P2、P2.1 这样的前缀起头，先用 `cat_write.py topic-read FILE --branch P2` 读取，再用 `cat_write.py branch-topic FILE --branch P2 --base BASE` 写。目录里还有自己的 `notes/` 和 `scratchpad/`，以及给后来会话看的 `summary.md`。登记表是 `branches/INDEX.md`。留言板 `ai_workspace/board/` 一条留言一个文件，回帖是一条引用另一条的文件。
+本轮的树写到 `branches/P2/topic.md`，收尾笔记、记忆门行和快照在 `branches/P2/notes/`。手工用 `notes --append` 也会选中自己的目录。需要记忆时改用 `--memory ID`。末轮的 `--summary` 只新建带正文的 `summary.md`。已有小结先核对，另行提交。业务代码、留言和其他文件逐项复核后按路径提交。收尾不会扫入无关暂存。
 
-分叉只写自己的目录和留言板。主话题树只有主线写，分叉要改主线就在留言板上说。登记表 `branches/INDEX.md` 由 `cat_parallel.py` 的 start 和 close 写，不手改。记忆、草稿、账本写进 `ai_workspace/branches/<Pn>/`。工作树里共用的 `notes/` 和 `scratchpad/` 是主线的文件，只读不改。顺手写进共用路径的新文件，下一次 merge、sync 或 status 会被搬进分叉目录并告知。已提交的那类，连搬动一起由脚本提交。想立刻搬可以用 `adopt`。分叉改了主线原有的文件，merge 拒收，把它存成自己的新文件。
+### 6.3 集成与接力
 
-脚本用你所在检出里的那份。脚本写进它待着的检出，你在哪个目录跑无关。一步做完就 `git commit`，然后 merge。merge 校验分叉的提交，查话题文件、留言的格式和发信人、有没有碰 `branches/<分叉号>/`、`board/`、`memory/` 之外的东西，都通过才把基分支快进到它。merge 在有未提交改动、校验不过或有冲突时拒绝，基分支不动，冲突留在分叉工作树里由会话自己解决。下一步之前先 sync。几个会话可以同时 `start`，编号按仓加锁，不会撞号。status 列出每个分叉领先、落后、未提交、未读各是多少。merge、sync、status 会直接打印未读留言。冷启动照常走，分叉会话另跑一遍 `board unread` 看新留言。
-
-留言不即时。写方 merge、读方 sync 之后才到。子模块形态不支持并行，`start` 直接拒绝。没有自动合并，也不碰别的会话的工作树。close 只在分叉里什么都不剩时才删工作树。里面没有未提交、未跟踪或被忽略的文件，没有未合并的提交，`summary.md` 已经写了。close 会先列出找到的东西再停下。`--force` 是唯一的越过方式，它会打印自己将要丢弃什么，丢弃的只是文件，未合并的提交留在分支上。
-
-分叉开着时，不要在主检出里跑 `git clean -ffdx`。分叉工作树就住在主检出里面的 `.cat/worktrees/` 下。带两个 f 的 `git clean -ffdx` 会把它们连同里面的东西一起删掉，带一个 f 的 `git clean -fdx` 会跳过它们。要跑 `-ffdx`，先等分叉都关闭。普通 git 命令在分叉工作树里照常可用，`git add -A`、`git add <路径>`、`git commit -a`、`git stash` 都在其中。并行模式要 git 2.20 或更高。
+1. 分叉执行 `python3 "$S/cat_parallel.py" sync`。冲突留在分叉，就地解决、按路径暂存并提交，或用 `git merge --abort` 放弃这次同步。留言在发方合回、收方同步后到达，收件人字段不隔离阅读权限。
+2. 对同步后的结果重建生成物、跑宿主检查并评审，尤其检查不同文件间的接口兼容性。记录获批的完整提交号。按约定次序执行 `python3 "$S/cat_parallel.py" merge --reviewed "$SHA"`。基线有新提交尚未同步，或分叉提交号不符，重新同步、验证和评审。只有宿主允许自动整合时才用普通 `merge`，它可能先把基线合入分叉。
+3. start、merge 和 close 共用仓库锁。merge 要求两端干净，按候选提交相对基线的净差检查路径和状态，改名两端都查。通过才按该提交号快进。冲突或校验失败时主检出不动。工具不逐个审查中间提交，也不判定业务授权和评审是否充分。集成期间避免另外的 Git 写操作。
+4. 小结和全部提交合回后，在分叉执行 `python3 "$S/cat_parallel.py" close`。未提交文件、额外的忽略文件或未合回的提交都会阻止正常关闭。先看清单。`--keep` 保留工作树和分支，`--force` 会丢弃列出的文件。分叉存续期间禁止在主检出执行 `git clean -ffdx`。
+5. 主会话运行 `python3 cursor-agent-team/_scripts/cat_parallel.py handoff P2 P3`，省略编号则列出全部登记项，含已关闭分叉。命令只读主线已提交的版本。核对小结、提交和验证结果，在最新主树草稿追加采纳的结论、分叉号、小结路径、提交号、遗留和接手人，再按 4.2 收尾。主树不会自动拼入分叉历史。接手时从主树指针回看分叉话题、笔记和小结。
 
 这是 `SUBAGENT-DISPATCH.md` 之外的另一种并行用法。那边是编排者派子智能体共享同一个检出，这边是独立会话各有工作树，两种方式共存。
 
@@ -244,7 +263,7 @@ python3 cursor-agent-team/_scripts/cat_parallel.py close                 # 收�
 | 事实（`fact`） | `memory/facts/` | 这个项目里的现状 |
 | 教训（`lesson`） | `memory/lessons/` | 已经付过学费的坑，和管用的替代做法 |
 
-文件名是 `<YYYYMMDD-HHMMSS>-<短标题>.md`，编号是 `M-<YYYYMMDD-HHMMSS>`。头部机器可读，`id`、`type`、`title`、`date`、`status`、`sources` 必填，`topic`、`stale_after`、`supersedes`、`superseded_by`、`reviewed` 可选。`stale_after` 只给提到版本、文件或现状的记忆填。正文第一行就是这条记忆。编号就是时间戳，没有发号器，两个会话不会撞号。
+文件名是 `<YYYYMMDD-HHMMSS>-<短标题>.md`，编号是 `M-<YYYYMMDD-HHMMSS>`。头部机器可读，`id`、`type`、`title`、`date`、`status`、`sources` 必填，`topic`、`stale_after`、`supersedes`、`superseded_by`、`reviewed` 可选。`stale_after` 只给提到版本、文件或现状的记忆填。正文第一行就是这条记忆。编号按秒生成，不同工作树同秒写入可能撞号。
 
 ### 7.2 六条原则
 
@@ -288,7 +307,7 @@ python3 cursor-agent-team/_scripts/cat_parallel.py close                 # 收�
 
 ### 7.7 并行会话的记忆
 
-分叉工作树是普通 git 工作树。分叉会话把记忆写在普通路径 `ai_workspace/memory/`。那是共用地面，一条记忆一个文件，谁写的都原样收下，靠 merge 带走。索引是这个检出自己的缓存。`cat_parallel.py` 在 merge 之后、sync 之后、报冲突时重建它。两个分叉取代同一条记忆时，两边都改同一条记忆的状态行。后 sync 的那家被 git 停下。人工调和，留一条后继，另一条去掉 supersedes 行退役。audit 点名残留。分叉里的收尾笔记与门行写在哪个目录，见 7.3 条 3。
+分叉工作树是普通 git 工作树。分叉会话把记忆写在普通路径 `ai_workspace/memory/`。每条记忆一个文件。涉及记忆的合并先核对候选树中记录的目录、头部、编号和取代关系。撞号时，在分叉里给尚未合入的记录换用新时间重新创建，并校正引用后再提交。旧记录不可删移。索引是这个检出自己的缓存。`cat_parallel.py` 在 merge 之后、sync 之后、报冲突时重建它。两个分叉取代同一条记忆时，两边都改同一条记忆的状态行。后 sync 的那家被 git 停下。人工调和，留一条后继，另一条去掉 supersedes 行退役。audit 点名残留。分叉里的收尾笔记与门行写在哪个目录，见 7.3 条 3。
 
 ### 7.8 有意不建的东西
 

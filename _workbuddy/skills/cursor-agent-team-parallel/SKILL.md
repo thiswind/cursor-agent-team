@@ -1,6 +1,6 @@
 ---
 name: cursor-agent-team-parallel
-description: "Optional mode: split work across parallel sessions, each in its own git worktree on its own branch topic file, coordinated through a shared board that travels by merge — cat_parallel.py start / status / merge / sync / board / close. A single session keeps working in the main checkout and nothing changes for it. Invoke when: split work across parallel sessions; open a branch / a worktree for another session; work inside .cat/worktrees/ (a branch worktree); merge a branch into the base, or sync the base into a branch; post or read a message on the board; close a branch. WorkBuddy host: routed by description (no alwaysApply rules); invoke with /cursor-agent-team-parallel. Cognitive artifacts go to CAT ai_workspace/ topic tree, never WorkBuddy .workbuddy/memory/."
+description: "Optional mode: split work across parallel sessions, each in its own git worktree on its own branch topic file, coordinated through a shared board that travels by merge — cat_parallel.py start / status / merge / sync / board / handoff / close. A single session keeps working in the main checkout and nothing changes for it. Invoke when: split work across parallel sessions; open a branch / a worktree for another session; work inside .cat/worktrees/ (a branch worktree); merge a branch into the base, or sync the base into a branch; post or read a message on the board; close a branch. WorkBuddy host: routed by description (no alwaysApply rules); invoke with /cursor-agent-team-parallel. Cognitive artifacts go to CAT ai_workspace/ topic tree, never WorkBuddy .workbuddy/memory/."
 agent_created: true
 ---
 # CAT Operation Skill — Parallel Sessions (one worktree per session)
@@ -11,24 +11,26 @@ Parallel is an optional mode. The main session opens one branch per parallel ses
 
 | Command | What it does |
 |---|---|
-| `python cursor-agent-team/_scripts/cat_parallel.py` | start / status / merge / sync / board post, reply, unread / close |
+| `python cursor-agent-team/_scripts/cat_parallel.py` | start / status / sync / merge [--reviewed SHA] / board post, reply, unread / handoff [Pn ...] / close |
 
 ## Rules (hard)
 
 - The gateway is `cursor-agent-team/_scripts/cat_write.py` (on a host that installs the `cursor-agent-team-writes` skill, its copy): topic-read FILE --branch Pn, branch-topic FILE --branch Pn --base BASE, board-post, board-reply; a reply needs its body: --body-file F, or `-` for stdin
-- ai_workspace/memory/ is shared ground a branch may write: one memory per file with cat_memory.py (new, supersede), never adopted into branches/<Pn>/ and never refused by merge. cat_parallel.py rebuilds the memory index after merge (both checkouts), after sync, and when it reports a conflict on a memory; reconcile a conflicted memory by keeping one successor and retiring the other without its supersedes line
-- A branch writes only its own directory (branches/<Pn>/) and the board. The main topic tree and the registry are written by the main session; a branch asks for a main-line change on the board
-- Inside a branch worktree, write notes, drafts and ledgers under ai_workspace/branches/<Pn>/ (the same relative path the skill names, with branches/<Pn>/ in front). The shared ai_workspace/notes/ and scratchpad/ there hold the main line's files: read them, never change them. A new file written to a shared path is moved into the branch directory by the next merge, sync or status; a committed or changed one is refused with the git mv that fixes it
-- Write a branch topic file only through cat_write.py branch-topic; every topic ID carries the branch prefix
-- Finish a step: git commit, then merge. Start the next one: sync. merge validates first and leaves the base where it was on uncommitted changes, a failed validation or a conflict
-- close removes a worktree only when nothing is left in it: no uncommitted file, no unmerged commit, and a summary.md written
+- Use one worktree per independent session. Enter it and use its scripts with CAT overrides unset. Sync before work. Read branches/INDEX.md, your topic.md, notes/ and summary.md, then board unread
+- Edit assigned host code. Agree on owners for shared interfaces, dependencies, lockfiles and tracked generated files. Regenerate from source and review those files together. Keep local build output out of Git
+- Under cursor-agent-team/ write only your branches/<Pn>/ files, new board messages from your ID and structured memory records. Main owns the main topic tree and shared plans. Ask main on the board. The registry, CAT code, root rules and installation layers are protected
+- Use cat_memory.py for memory/. Merge rejects malformed records, duplicate IDs, broken succession and deletions. For competing successors keep one and retire the other without its supersedes line. Replies must refer to existing messages. Never edit, move or delete board history
+- Keep notes and scratchpad under branches/<Pn>/. New misplaced files can be adopted by status, sync, adopt or ordinary merge. Clean committed additions get a separate move commit. Existing main files are read-only
+- Use the branch prefix on every topic ID. After topic-read FILE --branch Pn, choose branch-topic or closing_protocol.py --tree-file FILE --tree-base BASE --note TEXT with --memory ID or --memory-skipped REASON. Re-read and reapply on conflict. Closing saves only this round. Use --summary TEXT on the final round to create summary.md or explicitly commit a reviewed summary with conclusions, evidence, open work and next steps
+- Commit business files and messages separately by path. Sync again. Resolve conflicts in the branch, rebuild, test and review the integrated commit. Run merge --reviewed SHA with that full hash. Repeat sync and review if either side changes. Plain merge may first integrate new base changes locally. Only use that mode when host policy permits it. Both checkouts must be clean. CAT serializes validation and fast-forward
+- Close only after the summary and all commits reach main. Main runs handoff [Pn ...], checks the evidence and records accepted conclusions, branch IDs, paths and next steps on a fresh main draft. The next session reads the registry, summaries, topic files and notes
 - Not supported: the git submodule form (start refuses it). Never run git clean -fdx or -fdx-like cleanup in the main checkout while branches are open: their worktrees live under .cat/worktrees/ inside it
 - SUBAGENT-DISPATCH.md's orchestrator-plus-sub-agents mode is unchanged: a sub-agent shares its orchestrator's worktree, a parallel session has its own
 
 ## References
 
 - AGENTS-GUIDE.md sec.6 (parallel sessions)
-- docs/DEPLOYMENT.md sec.8 (parallel sessions: what start does to a repository)
+- docs/DEPLOYMENT.md — 并行会话
 
 ---
 <!-- Generated from commands.yaml by _scripts/build_commands.py — do not edit by hand. Edit commands.yaml and regenerate. -->

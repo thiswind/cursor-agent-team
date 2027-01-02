@@ -131,6 +131,8 @@ Before execution, read files listed in plan's "Related Files" section, plus rela
 
 **When**: Always after plan execution (successful, failed, or partial).
 
+In a CAT branch, use the parallel skill to record your branch topic and notes. Send plan progress to main on the board. The following shared updates belong to main.
+
 **Process**:
 1. If the target plan is known, update plan status and `plans/INDEX.md` through:
    ```bash

@@ -53,7 +53,7 @@ This is the owner's side of the delegation posture: the owner decides *which jud
 4. `cursor-agent-team/ai_workspace/discussion_topics.md` — timeline
 5. `git log --oneline -10` — trust the disk, not memory
 6. `cursor-agent-team/ai_workspace/branches/INDEX.md` and the unread board messages (`python cursor-agent-team/_scripts/cat_parallel.py board unread`) — which parallel sessions exist and what they said. In the main checkout with no branch open, the registry is absent and the board is empty: that is the ordinary single-session state, read on.
-7. If your working directory is under `.cat/worktrees/`, you are a parallel session: the registry names your branch number, and the `cursor-agent-team-parallel` skill holds the rules.
+7. If your working directory is under `.cat/worktrees/`, you are a parallel session: the registry names your branch number, and the `cursor-agent-team-parallel` skill holds the rules. Sync and read your topic.md, notes/ and summary.md under branches/<Pn>/. On main, use cat_parallel.py handoff for merged summaries.
 8. agent memory (3.0.0): `python cursor-agent-team/_scripts/cat_memory.py index`, then read `cursor-agent-team/ai_workspace/temp/memory-index/INDEX.md`; when a topic is current, read its `INDEX-<topic>.md` in the same directory. A memory that names a file, a version or a state is verified against the present before it is relied on
 
 ## 3. Masks: how the work is organised (habits qualify it)
@@ -75,7 +75,7 @@ Masks and habits are orthogonal: a mask says which seat you sit in, the habits s
 3. Serious work products are written to files first, then summarized in chat (path pointers, not dumps).
 4. Phase markers (`phase_marker.py`) and response self-verification (`verify_response.py`) are machine-checked contracts.
 
-Parallel sessions (optional, v2.7.0) add one line: a session in a branch worktree writes its own branch directory (`ai_workspace/branches/<Pn>/`) and the board (`ai_workspace/board/`), never the main topic tree — it asks for a main-line change on the board. A session in the main checkout keeps every rule above as it is.
+In a plain-directory host, each independent session gets one worktree. Change assigned host code and your own `ai_workspace/branches/<Pn>/` files. Append board messages and use cat_memory.py for shared memories. Leave CAT code, installation layers, rules, the registry, shared plans and the main topic tree alone. Use the parallel skill for review and integration. Main reads committed summaries with `cat_parallel.py handoff` and records accepted conclusions on a fresh main draft.
 
 ## 5. Sub-agent control mode (hard for downstream — your optional lever)
 When you (the frontier agent) dispatch sub-agents, you may put a mask on them and **enforce the CAT pipeline**. Stance toward the owner is delegated tactics (you decide how); stance toward downstream is control (you fix form and evidence).

@@ -115,7 +115,7 @@ def step_tree(args):
         hint = ("no --tree-file given — if you have pending topic-tree "
                 f"changes, pass them; stale file exists: {uncommitted.exists()}")
         return True, hint
-    bid = _branch_id()
+    bid = args.bid
     op = ["branch-topic", "--branch", bid] if bid else ["topic-round"]
     r = subprocess.run(
         [PY, str(SCRIPTS / "cat_write.py"), "--wait", "30"] + op +
@@ -129,20 +129,9 @@ def step_tree(args):
 
 
 def _branch_id() -> str:
-    """Inside a parallel branch worktree (v2.7.0) the product sits in a worktree
-    on branch cat/<Pn>-<name>; the closing record is then the branch's own and
-    lives under branches/<Pn>/notes/, or merge would refuse it as a change to a
-    main-line file. -> the branch number, or "" in the main checkout."""
-    try:
-        sys.path.insert(0, str(SCRIPTS))
-        import cat_parallel as cp
-        rule = cp.TOPIC_BRANCH_RE
-    except Exception:
-        rule = re.compile(r"^cat/(P[1-9][0-9]*)-(.+)$")
-    r = subprocess.run(["git", "rev-parse", "--abbrev-ref", "HEAD"],
-                       capture_output=True, text=True, cwd=str(PRODUCT))
-    m = rule.match(r.stdout.strip()) if r.returncode == 0 else None
-    return m.group(1) if m else ""
+    import cat_write
+    bid = cat_write._current_branch_id()
+    return "" if bid == "main" else bid
 
 
 def _note_dir() -> Path:
@@ -229,8 +218,11 @@ def step_memory(args):
 
 
 def step_snapshot(args):
+    if args.summary is not None:
+        import cat_write
+        args.owned[args.summary_path] = cat_write.create_summary(args.bid, args.summary)
     if not args.snapshot_title:
-        return True, "skipped (no --snapshot-title)"
+        return True, "wrote summary.md" if args.summary else "skipped (no --snapshot-title)"
     notes = _note_dir()                 # the branch's own notes inside a branch worktree
     notes.mkdir(parents=True, exist_ok=True)
     today = datetime.now().strftime("%Y-%m-%d")
@@ -344,7 +336,14 @@ def prepare_commit(args):
     args.owned = {}
     if not args.note_file or Path(args.note_file).name != args.note_file or args.note_file.startswith("."):
         raise ValueError("--note-file must be a bare file name")
-    bid = _branch_id()
+    args.bid = bid = _branch_id()
+    if args.summary is not None:
+        from _parallel_validation import has_summary
+        if not bid or not has_summary(args.summary):
+            raise ValueError("--summary requires a branch and a non-heading body")
+        args.summary_path = WORKSPACE / "branches" / bid / "summary.md"
+        if args.summary_path.exists() or args.summary_path.resolve() != args.summary_path:
+            raise ValueError("summary.md already exists or is linked. Review and commit it separately.")
     args.tree_path = (WORKSPACE / "branches" / bid / "topic.md" if bid
                       else WORKSPACE / "discussion_topics.md")
     args.note_path = _note_dir() / args.note_file
@@ -357,6 +356,8 @@ def prepare_commit(args):
     _require_clean(args.root, args.note_path)
     if args.tree_file:
         _require_clean(args.root, args.tree_path)
+    if args.summary is not None:
+        _require_clean(args.root, args.summary_path)
     _memory_claims(args)
 
 
@@ -440,6 +441,7 @@ def main() -> int:
                    help="memory id(s) recorded this round (cat_memory.py new / supersede / promote)")
     p.add_argument("--memory-skipped", dest="memory_skipped", metavar="REASON",
                    help="nothing worth remembering this round; REASON goes into the closing note")
+    p.add_argument("--summary", help="create this branch's final summary.md with the given body")
     p.add_argument("--snapshot-title", help="title for a handoff snapshot note")
     p.add_argument("--commit-msg", help="commit message for step 6")
     p.add_argument("--no-commit", action="store_true", help="skip step 6")
@@ -484,6 +486,9 @@ def main() -> int:
             print(json.dumps({"closing": "stopped", "steps": report},
                              ensure_ascii=False))
             return 1
+    if args.bid:
+        print(f"[closing] {args.bid}: commit any remaining owned files and summary.md, "
+              "sync, verify, review and merge --reviewed SHA before close.")
     print(json.dumps({"closing": "complete", "steps": report,
                       "storage": "disk-only" if args.no_commit else str(args.root)},
                      ensure_ascii=False))

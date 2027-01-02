@@ -6,8 +6,8 @@ the docs or the git log: the owner's rulings, decisions and what they
 rejected, lessons that would be re-learned the hard way, and project facts.
 One memory is one Markdown file under one of four class directories, with a
 machine-readable header. The file name is `<YYYYMMDD-HHMMSS>-<slug>.md` and
-the id is `M-<YYYYMMDD-HHMMSS>`, so two sessions never allocate the same id
-and there is no allocator to lock. Nothing is ever deleted: an outdated
+the id is `M-<YYYYMMDD-HHMMSS>`, so sessions writing in the same second can
+collide. Integration checks the candidate for duplicate IDs. Nothing is ever deleted: an outdated
 memory is superseded by a new one and stays in the tree.
 
 The index is a CACHE. It is generated from the headers into the ignored

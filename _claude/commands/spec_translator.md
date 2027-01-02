@@ -79,6 +79,7 @@ Use the script stdout as the marker.
 2. Avoid file conflicts with version suffixes like `-v2` when needed
 3. Update `cursor-agent-team/ai_workspace/discussion_topics.md` through the write gateway (the validator runs inside it):
    ```bash
+   # Main only. In a branch use topic-read FILE --branch Pn and branch-topic FILE --branch Pn --base BASE.
    # Choose a new DRAFT path. Save the returned base as BASE, then edit the draft.
    python3 cursor-agent-team/_scripts/cat_write.py topic-read "$DRAFT"
    python3 cursor-agent-team/_scripts/cat_write.py topic-round "$DRAFT" --base "$BASE"

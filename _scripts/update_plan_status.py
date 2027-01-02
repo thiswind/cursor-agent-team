@@ -262,7 +262,12 @@ def update_plan_status(plan_id: str, status: str, workspace: Path, session=None,
                        note=None, dry_run=False) -> dict:
     if dry_run:
         return _update_plan_status(plan_id, status, workspace, session, note, True)
-    from cat_write import gateway
+    from cat_write import gateway, _current_branch_id
+    try:
+        if _current_branch_id(workspace) != "main":
+            raise ValueError("shared plans are main session only: ask on the board")
+    except ValueError as exc:
+        return {"success": False, "errors": [str(exc)]}
     with gateway(30, workspace=workspace):
         return _update_plan_status(plan_id, status, workspace, session, note)
 

@@ -183,7 +183,7 @@ def op_notes_append(args) -> dict:
     rel = args.file
     if rel.startswith("notes/"):
         rel = rel[len("notes/"):]
-    if not rel or "/" in rel or rel.startswith("."):
+    if not rel or "/" in rel or "\\" in rel or rel.startswith("."):
         return {"ok": False, "errors": [
             "notes FILE must be a bare filename under ai_workspace/notes/ "
             f"(got: {args.file!r})"]}
@@ -191,7 +191,14 @@ def op_notes_append(args) -> dict:
         return {"ok": False, "errors": ["--append MSG must be non-empty"]}
 
     branch = getattr(args, "branch", None)
+    owner = _current_branch_id()
+    if owner != "main":
+        if branch and branch != owner:
+            return {"ok": False, "errors": [f"write notes only for {owner}"]}
+        branch = owner
     if branch:
+        if owner == "main":
+            return {"ok": False, "errors": ["write branch notes in the branch worktree"]}
         if not re.fullmatch(r"P[1-9][0-9]*", branch):
             return {"ok": False, "errors": [f"--branch must be a branch number such as P2 (got {branch!r})"]}
         # a parallel session's closing record is the branch's own and travels by merge
@@ -199,6 +206,8 @@ def op_notes_append(args) -> dict:
     else:
         folder, shown = WORKSPACE / "notes", f"notes/{rel}"
     target = folder / rel
+    if target.resolve() != target:
+        return {"ok": False, "errors": ["refusing a linked note path"]}
     target.parent.mkdir(parents=True, exist_ok=True)
 
     stamp = datetime.now().strftime("%Y-%m-%d %H:%M")
@@ -235,13 +244,16 @@ def _branch_topic_path(branch: str) -> Path:
     if not BRANCH_RE.match(branch or ""):
         raise ValueError(f"branch must be a branch number such as P2 (got {branch!r})")
     bdir = WORKSPACE / "branches" / branch
-    if not bdir.is_dir():
+    if not bdir.is_dir() or bdir.resolve() != bdir or (bdir / "topic.md").is_symlink():
         raise ValueError(f"branch {branch} is not registered: no {bdir} — "
                          "open the branch first: cat_parallel.py start --name ...")
     return bdir / "topic.md"
 
 
 def _topic_path(branch):
+    owner = _current_branch_id()
+    if owner != "main" and branch != owner:
+        raise ValueError(f"use topic-read FILE --branch {owner} and branch-topic FILE --branch {owner} --base BASE")
     return _branch_topic_path(branch) if branch is not None else WORKSPACE / "discussion_topics.md"
 
 
@@ -271,6 +283,9 @@ def land_topic(content, *, base, branch=None, strict=False, force=False, wait=DE
     except ValueError as e:
         return {"success": False, "errors": [str(e)]}
     with gateway(wait) as waited:
+        if branch and _current_branch_id() == "main" and target.exists():
+            return {"success": False, "errors": ["update a branch topic in its own worktree"]}
+
         def record(result, landed=None):
             journal_append({
                 "op": "branch-topic" if branch else "topic-round", "branch": branch,
@@ -353,7 +368,7 @@ def validate_board_message(text: str, filename: str) -> list:
     errors = []
     msg = parse_board_message(text)
     h = msg["header"]
-    m = BOARD_FILE_RE.match(filename)
+    m = BOARD_FILE_RE.fullmatch(filename)
     if not m:
         return [f"board file name must be <YYYYMMDD-HHMMSS>-<from>-<nnn>[-<slug>].md (got {filename})"]
     expected_id = f"{m.group(1)}-{m.group(2)}-{m.group(3)}"
@@ -369,12 +384,14 @@ def validate_board_message(text: str, filename: str) -> list:
     if h["to"] not in ("all", "main") and not BRANCH_RE.match(h["to"]):
         errors.append(f"board message {filename}: to must be a branch number (P2) or all/main (got {h['to']!r})")
     try:
-        datetime.strptime(h["time"], "%Y-%m-%dT%H:%M:%S")
+        when = datetime.strptime(h["time"], "%Y-%m-%dT%H:%M:%S")
+        if when.strftime("%Y%m%d-%H%M%S") != m.group(1):
+            errors.append(f"board message {filename}: time does not match filename")
     except ValueError:
         errors.append(f"board message {filename}: time must be YYYY-MM-DDTHH:MM:SS (got {h['time']!r})")
     if not h["subject"]:
         errors.append(f"board message {filename}: subject is empty")
-    if not msg["body"]:
+    if not msg["body"].strip():
         errors.append(f"board message {filename}: body is empty")
     return errors
 
@@ -410,17 +427,41 @@ def find_board_message(message_id: str, ws: Path = None):
     return None
 
 
-def _current_branch_id() -> str:
-    """Who is writing: `main`, or the branch number when this checkout is a
-    branch worktree on cat/<Pn>-<name>."""
-    try:
-        r = subprocess.run(["git", "rev-parse", "--abbrev-ref", "HEAD"],
-                           cwd=str(WORKSPACE.parent), capture_output=True,
-                           text=True, timeout=10)
-        m = re.match(r"^cat/(P[1-9][0-9]*)-", r.stdout.strip())
-        return m.group(1) if m else "main"
-    except Exception:
+def _current_branch_id(workspace=None) -> str:
+    """A CAT worktree must never silently fall back to main on a Git error."""
+    host = (workspace or WORKSPACE).parent.parent
+    managed = host.parent.name == "worktrees" and host.parent.parent.name == ".cat"
+    here = Path.cwd()
+    for ancestor in (here, *here.parents):
+        if ancestor.parent.name == "worktrees" and ancestor.parent.parent.name == ".cat":
+            if ancestor != host:
+                raise ValueError("wrong checkout: use this worktree's own scripts and unset CAT overrides")
+            break
+    if not managed and not (host / ".git").is_file():
         return "main"
+    result = subprocess.run(["git", "symbolic-ref", "--quiet", "--short", "HEAD"],
+                            cwd=host, capture_output=True, text=True)
+    name = result.stdout.strip()
+    if managed and (result.returncode or name != "cat/" + host.name):
+        raise ValueError("wrong branch or detached HEAD in a CAT worktree")
+    match = re.fullmatch(r"cat/(P[1-9][0-9]*)-.+", name)
+    if managed and not match:
+        raise ValueError("unrecognised CAT worktree")
+    return match.group(1) if match else "main"
+
+
+def create_summary(branch, body):
+    """Publish a final handoff once. Existing summaries need explicit review."""
+    if branch == "main" or branch != _current_branch_id():
+        raise ValueError("a summary belongs to the current CAT branch")
+    path = _branch_topic_path(branch).with_name("summary.md")
+    data = f"# {branch}\n\n{body.strip()}\n".encode()
+    with gateway(DEFAULT_WAIT):
+        with path.open("xb") as stream:
+            stream.write(data)
+        journal_append({"op": "branch-summary", "branch": branch,
+                        "target": str(path.relative_to(WORKSPACE))})
+    return hashlib.sha256(data).hexdigest()
 
 
 def _read_body(args) -> str:
@@ -439,7 +480,7 @@ def _read_body(args) -> str:
 def _render_board_message(mid, sender, to, when, subject, refs, body) -> str:
     lines = [f"id: {mid}", f"from: {sender}", f"to: {to}", f"time: {when}",
              f"subject: {subject}", "refs: " + (", ".join(refs) if refs else ""), ""]
-    return "\n".join(lines) + body + "\n"
+    return "\n".join(lines) + "\n" + body + "\n"
 
 
 def _write_board_message(args, sender, to, subject, refs, body=None) -> dict:
@@ -462,6 +503,8 @@ def _write_board_message(args, sender, to, subject, refs, body=None) -> dict:
     subject = subject.replace("\\", "")
 
     board = WORKSPACE / "board"
+    if board.resolve() != board:
+        return {"ok": False, "errors": ["refusing a linked board path"]}
     with gateway(args.wait) as waited:
         board.mkdir(parents=True, exist_ok=True)
         now = datetime.now()
@@ -909,6 +952,8 @@ def main() -> int:
     args = p.parse_args()
 
     try:
+        if args.op in ("index-rebuild", "plan-status") and _current_branch_id() != "main":
+            raise ValueError("shared plans are main session only: ask on the board")
         if args.op == "notes":
             result = op_notes_append(args)
         elif args.op == "topic-read":
@@ -934,6 +979,9 @@ def main() -> int:
                 result = {"ok": False, "errors": [f"memory: stdin is not JSON: {e}"]}
         else:  # pragma: no cover
             result = {"ok": False, "errors": [f"unknown op {args.op}"]}
+    except ValueError as e:
+        print(json.dumps({"ok": False, "errors": [str(e)]}, ensure_ascii=False))
+        return 1
     except GatewayLockTimeout as e:
         print(json.dumps({"ok": False, "errors": [str(e)]}, ensure_ascii=False))
         return 3

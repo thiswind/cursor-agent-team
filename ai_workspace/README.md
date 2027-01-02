@@ -35,7 +35,7 @@
 
 ## 笔记放两处
 
-跨会话的深度笔记放 `notes/`，一次任务的笔记放 `scratchpad/notes/`。写笔记的入口只有 `cursor-agent-team/_scripts/cat_write.py notes --append`，它写的是 `notes/`；带上 `--branch <分叉号>` 时写 `branches/<分叉号>/notes/`，收尾一步在分叉里会自己带上这个选项。主线里，收尾一步写的收尾记录和交接快照也在 `notes/`。`scratchpad/notes/` 没有专门的入口，只有 `cursor-agent-team/_scripts/new_scaffold.py new-session` 能在那里起一份 `session_*.md`。一次任务的笔记直接在这里写文件。两处都入库。
+跨会话的深度笔记放 `notes/`，一次任务的笔记放 `scratchpad/notes/`。写笔记的入口只有 `cursor-agent-team/_scripts/cat_write.py notes --append`，它在主线写 `notes/`，在分叉自动写 `branches/<分叉号>/notes/`，显式给出的 `--branch <分叉号>` 必须与本分叉一致。主线里，收尾一步写的收尾记录和交接快照也在 `notes/`。`scratchpad/notes/` 没有专门的入口，只有 `cursor-agent-team/_scripts/new_scaffold.py new-session` 能在那里起一份 `session_*.md`。一次任务的笔记直接在这里写文件。两处都入库。
 
 ## 禁止事项
 

@@ -87,7 +87,8 @@ Use the script stdout as the marker.
 - The gate binds to release grade, not task size. A crew turn that edits two lines of a README reads SKIP here like at every other gate.
 
 **Step 3.1: Record Results**
-- If the target plan is known, update plan/index bookkeeping with:
+- In a CAT branch, report plan progress to main on the board. Use your own branch topic and notes.
+- On main, if the target plan is known, update plan/index bookkeeping with:
   ```bash
   python3 cursor-agent-team/_scripts/update_plan_status.py PLAN-[TopicID]-[Seq] --status completed --session cursor-agent-team/ai_workspace/crew/sessions/session_YYYYMMDD_HHMMSS --note "Implementation completed and verified"
   ```
@@ -95,6 +96,7 @@ Use the script stdout as the marker.
 - If the target plan cannot be inferred, do not guess; report: `Plan status not updated: target plan could not be inferred.`
 - If this execution changes the topic state, update `discussion_topics.md` through the write gateway (the validator runs inside it):
   ```bash
+  # Main only. In a branch use topic-read FILE --branch Pn and branch-topic FILE --branch Pn --base BASE.
   # Choose a new DRAFT path. Save the returned base as BASE, then edit the draft.
   python3 cursor-agent-team/_scripts/cat_write.py topic-read "$DRAFT"
   python3 cursor-agent-team/_scripts/cat_write.py topic-round "$DRAFT" --base "$BASE"

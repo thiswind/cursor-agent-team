@@ -88,7 +88,7 @@ def _root_readme():
 
 ## 笔记放两处
 
-跨会话的深度笔记放 `notes/`，一次任务的笔记放 `scratchpad/notes/`。写笔记的入口只有 `cursor-agent-team/_scripts/cat_write.py notes --append`，它写的是 `notes/`；带上 `--branch <分叉号>` 时写 `branches/<分叉号>/notes/`，收尾一步在分叉里会自己带上这个选项。主线里，收尾一步写的收尾记录和交接快照也在 `notes/`。`scratchpad/notes/` 没有专门的入口，只有 `cursor-agent-team/_scripts/new_scaffold.py new-session` 能在那里起一份 `session_*.md`。一次任务的笔记直接在这里写文件。两处都入库。
+跨会话的深度笔记放 `notes/`，一次任务的笔记放 `scratchpad/notes/`。写笔记的入口只有 `cursor-agent-team/_scripts/cat_write.py notes --append`，它在主线写 `notes/`，在分叉自动写 `branches/<分叉号>/notes/`，显式给出的 `--branch <分叉号>` 必须与本分叉一致。主线里，收尾一步写的收尾记录和交接快照也在 `notes/`。`scratchpad/notes/` 没有专门的入口，只有 `cursor-agent-team/_scripts/new_scaffold.py new-session` 能在那里起一份 `session_*.md`。一次任务的笔记直接在这里写文件。两处都入库。
 
 ## 禁止事项
 
@@ -207,7 +207,7 @@ def _memory_readme():
 
 ## 文件格式
 
-文件名是 `<YYYYMMDD-HHMMSS>-<短标题>.md`，编号是 `M-<YYYYMMDD-HHMMSS>`。编号就是时间戳，两个会话不会撞号，也不需要发号器。文件放在四个类别目录之一：`memory/rulings/`、`memory/decisions/`、`memory/facts/`、`memory/lessons/`，由类别决定。
+文件名是 `<YYYYMMDD-HHMMSS>-<短标题>.md`，编号是 `M-<YYYYMMDD-HHMMSS>`。编号精确到秒。不同工作树同秒写入可能撞号，合回前要在分叉解决。文件放在四个类别目录之一：`memory/rulings/`、`memory/decisions/`、`memory/facts/`、`memory/lessons/`，由类别决定。
 
 文件头是机器可读的头部：
 
@@ -559,7 +559,7 @@ def get_default_config():
 
 这个目录里只有宿主自己的 `include.txt`。本文件的路径都相对 `ai_workspace/`。
 
-并行会话是可选的工作方式。主会话用 `python3 cursor-agent-team/_scripts/cat_parallel.py start --name <名字>` 给每个并行会话开一个工作树，每个分叉自己的东西放在 `branches/<分叉号>/`，留言板在 `board/`。怎么运作见 `cursor-agent-team/docs/DEPLOYMENT.md` 的「并行会话」一节。
+并行会话是可选的工作方式。主会话用 `python3 cursor-agent-team/_scripts/cat_parallel.py start --name <名字>` 给每个并行会话开一个工作树，每个分叉按分工改宿主业务代码，话题和笔记放在 `branches/<分叉号>/`，留言板在 `board/`，结构化记忆放在 `memory/`。同步并评审后按序快进。怎么运作见 `cursor-agent-team/docs/DEPLOYMENT.md` 的「并行会话」一节。
 
 `include.txt` 列的是 git 忽略、但新工作树需要的文件，比如本地的 `.env`。一行一个路径，相对宿主根目录；从 `#` 起到行尾是注释；可以是目录。`start` 开分叉时把列出的每一项拷进新工作树，主检出里没有的会提示一句、跳过去。它默认是空的。宿主根目录下的安装层（`.claude/`、`.trae/` 等）不用列：宿主没有跟踪它们时，`start` 会自己拷。
 
@@ -572,12 +572,12 @@ def get_default_config():
 | 分叉目录里 | 是什么 | 谁来写 |
 |------|------|------|
 | `topic.md` | 这个分叉的话题树，格式和校验器同主话题树，编号带分叉前缀，如 `P2`、`P2.1` | `cursor-agent-team/_scripts/cat_write.py topic-read FILE --branch Pn` 取新稿，`branch-topic FILE --branch Pn --base BASE` |
-| `notes/`、`scratchpad/` | 分叉自己的笔记、草稿和账本，入库，靠合并流动 | 会话，照平常的路径写；经 `notes --append` 写的笔记带上 `--branch <分叉号>` |
-| `summary.md` | 留给后面会话的几句结论，`close` 会要它 | 会话 |
+| `notes/`、`scratchpad/` | 分叉自己的笔记、草稿和账本，入库，靠合并流动 | 分叉会话。`notes --append` 和收尾记录自动写入本分叉 |
+| `summary.md` | 结论、验证、遗留和下一步，提交并合回再 `close` | 分叉末轮用 `closing_protocol.py --summary` 新建，主会话用 `cat_parallel.py handoff` 汇总 |
 
 分叉的工作树在宿主根目录下的 `.cat/worktrees/<分叉号>-<名字>/`，在分支 `cat/<分叉号>-<名字>` 上。`branches/INDEX.md` 是登记表，由 `cursor-agent-team/_scripts/cat_parallel.py` 的 `start` 和 `close` 写，不要手改。
 
-记忆写进分叉目录。工作树里共用的 `notes/` 和 `scratchpad/` 放的是主线的文件：可以读；主线原有的文件不要改，要改就另存成新文件。写在共用位置的新文件，下一次运行 `merge`、`sync`、`status` 或 `adopt` 时会被挪进分叉目录。主话题树只由主会话写，分叉要改主线，到留言板给 main 发请求。
+宿主业务代码按分工修改。笔记和草稿写进分叉目录，结构化记忆经 `cat_memory.py` 写进共用的 `memory/`。工作树里共用的 `notes/` 和 `scratchpad/` 放的是主线的文件：可以读；主线原有的文件不要改，要改就另存成新文件。写在共用位置的新文件，可用 `adopt` 搬进分叉目录，普通 `merge`、`sync`、`status` 也会尝试搬动。主话题树只由主会话写，分叉要改主线，到留言板给 main 发请求。
 
 命令和机制见 `cursor-agent-team/docs/DEPLOYMENT.md` 的「并行会话」一节。
 
@@ -598,7 +598,7 @@ def get_default_config():
 
 三条命令都写成 `python3 cursor-agent-team/_scripts/cat_parallel.py board <子命令>` 的形式。`--to` 写一个分叉号、`main` 或 `all`。
 
-`merge` 会拒收格式不对的留言：六个字段缺了一个，`id` 或 `from` 和文件名对不上，`to` 不是分叉号也不是 `main` 或 `all`，`time` 的格式不对，主题或正文是空的。它还要求发信方是本分叉，`refs` 指的留言存在。
+`merge` 会拒收格式不对的留言：六个字段缺了一个，`id` 或 `from` 和文件名对不上，`to` 不是分叉号也不是 `main` 或 `all`，`time` 的格式不对，主题或正文是空的。只收本分叉新增的留言，旧留言不得改删或挪走。编号不能重复，`refs` 指向已有留言。
 
 留言不是即时的：要等发信的分叉 `merge`、收信的分叉 `sync`，对方才看得到。`merge`、`sync`、`status` 跑完都会打印新留言，打印的同时也把游标推过去，它们打印过的就算已读；冷启动时主技能的阅读顺序会让会话跑一次 `board unread`。
 

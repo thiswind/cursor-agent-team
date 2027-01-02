@@ -110,6 +110,7 @@ commands:
           3. If ambiguous, ask the user to choose between 2-3 possible topics
           4. Update the topic tree only through the write gateway (the validator runs inside it):
              ```bash
+             # Main only. In a branch use topic-read FILE --branch Pn and branch-topic FILE --branch Pn --base BASE.
              # Choose a new DRAFT path. Save the returned base as BASE, then edit the draft.
              python3 cursor-agent-team/_scripts/cat_write.py topic-read "$DRAFT"
              python3 cursor-agent-team/_scripts/cat_write.py topic-round "$DRAFT" --base "$BASE"
@@ -273,7 +274,8 @@ commands:
           - The gate binds to release grade, not task size. A crew turn that edits two lines of a README reads SKIP here like at every other gate.
 
           **Step 3.1: Record Results**
-          - If the target plan is known, update plan/index bookkeeping with:
+          - In a CAT branch, report plan progress to main on the board. Use your own branch topic and notes.
+          - On main, if the target plan is known, update plan/index bookkeeping with:
             ```bash
             python3 cursor-agent-team/_scripts/update_plan_status.py PLAN-[TopicID]-[Seq] --status completed --session cursor-agent-team/ai_workspace/crew/sessions/session_YYYYMMDD_HHMMSS --note "Implementation completed and verified"
             ```
@@ -281,6 +283,7 @@ commands:
           - If the target plan cannot be inferred, do not guess; report: `Plan status not updated: target plan could not be inferred.`
           - If this execution changes the topic state, update `discussion_topics.md` through the write gateway (the validator runs inside it):
             ```bash
+            # Main only. In a branch use topic-read FILE --branch Pn and branch-topic FILE --branch Pn --base BASE.
             # Choose a new DRAFT path. Save the returned base as BASE, then edit the draft.
             python3 cursor-agent-team/_scripts/cat_write.py topic-read "$DRAFT"
             python3 cursor-agent-team/_scripts/cat_write.py topic-round "$DRAFT" --base "$BASE"
@@ -577,6 +580,7 @@ commands:
           2. Avoid file conflicts with version suffixes like `-v2` when needed
           3. Update `cursor-agent-team/ai_workspace/discussion_topics.md` through the write gateway (the validator runs inside it):
              ```bash
+             # Main only. In a branch use topic-read FILE --branch Pn and branch-topic FILE --branch Pn --base BASE.
              # Choose a new DRAFT path. Save the returned base as BASE, then edit the draft.
              python3 cursor-agent-team/_scripts/cat_write.py topic-read "$DRAFT"
              python3 cursor-agent-team/_scripts/cat_write.py topic-round "$DRAFT" --base "$BASE"
@@ -737,7 +741,7 @@ commands:
         title: "Wrap-up"
         body: |
           0. **Release Gate before Final is called done** — `VERIFY-GATE`. `SKIP(理由)` for casual notes and internal drafts. `PASS` when the prose ships outward or a reader will judge it (submission, publication, outward-formal text): write `ai_workspace/scratchpad/verify/<id>-<YYYYMMDD>_release.md` with first line `VERIFY-GATE: PASS`, a lens set (first read cold · adversarial reader · intent-vs-draft 对照 · cross-version numbers and claims · AI-slop residue), a round ledger where every fix restarts the count, one empty round after the last fix, residual risks, and a three-state verdict 可放行 / 附条件放行 / 不放行; check with `python3 cursor-agent-team/_scripts/verify_mechanism.py verify <report>`. Compose convergence (`CONVERGED: R<n>`) is about the edits; the release gate is about the reader — both, not either.
-          1. Record results with `update_plan_status.py` (same rules as Crew: completed / paused / in_progress; report if the target plan cannot be inferred).
+          1. In a CAT branch, send plan progress to main and use the parallel skill for local records. On main, record results with `update_plan_status.py` (same rules as Crew: completed / paused / in_progress; report if the target plan cannot be inferred).
           2. Gleaning check as Crew requires.
           3. Remind user: human final review before submission.
     example: |
@@ -899,9 +903,9 @@ commands:
       - n: 3
         title: "Wrap-up"
         body: |
-          1. Record results with `update_plan_status.py` (completed / paused / in_progress)
+          1. In a CAT branch, send plan progress to main and use the parallel skill for local records. On main, record results with `update_plan_status.py` (completed / paused / in_progress)
           2. Promote accepted artifacts out of scratchpad staging
-          3. Read a new draft via `cat_write.py topic-read FILE`, append the round and run `cat_write.py topic-round FILE --base BASE` with the returned base. On conflict start from a fresh read.
+          3. On main, read a new draft via `cat_write.py topic-read FILE`, append the round and run `cat_write.py topic-round FILE --base BASE` with the returned base. On conflict start from a fresh read.
           4. Gleaning check
           5. Report: per-subtask summary table + traceability (task ID → PLAN → logs)
     example: |
@@ -991,7 +995,7 @@ operation_skills:
       - "Read a new draft with topic-read and keep its base before editing. topic-round checks --base under lock and validates R1-R6. On conflict read a new draft and reapply only your changes. Never refresh just the base, even with --force"
       - "Lock wait is journaled; check lock-wait-report if sessions feel slow"
       - "Parallel sessions: file-boundary split + gateway serialization = safe"
-      - "For a branch, read with topic-read FILE --branch Pn and write with branch-topic FILE --branch Pn --base BASE. Messages use board-post or board-reply"
+      - "For a branch, read with topic-read FILE --branch Pn and write with branch-topic FILE --branch Pn --base BASE. Notes default to your own branch. Request shared plan changes on the board via board-post or board-reply"
       - "Since 3.0.0 the gateway also lands the agent memory (memory/ files and the generated index) through its memory operation; call it through cat_memory.py, never by hand"
     references:
       - "RFC-CONCURRENCY-001 (workshop plans/) — design & rulings"
@@ -1022,7 +1026,11 @@ operation_skills:
       other than the memory gate is skipped when its argument is absent, so
       partial closings stay honest. For a tree use `cat_write.py topic-read FILE`
       and pass `--tree-file FILE --tree-base BASE` after editing the new draft.
-      Read with `--branch Pn` inside a parallel branch. On conflict reread and
+      Read with `--branch Pn` inside a parallel branch. Closing targets your
+      branch topic and notes. Add `--summary TEXT` once on the final round.
+      Commit other owned paths separately, sync, verify, review and merge
+      before close. Main uses `cat_parallel.py handoff` to collect summaries.
+      On conflict reread and
       reapply this round only. Do not publish the draft twice.
 
 
@@ -1047,7 +1055,7 @@ operation_skills:
       parent pointer stays unchanged. Use `--no-commit` for disk only.
     scripts:
       - file: closing_protocol.py
-        what: "orchestrator: --tree-file FILE --tree-base BASE / --verify-file / --note / --memory ID... | --memory-skipped REASON / --snapshot-title / --commit-msg"
+        what: "orchestrator: --tree-file FILE --tree-base BASE / --verify-file / --note / --memory ID... | --memory-skipped REASON / --snapshot-title / --summary TEXT / --commit-msg"
       - file: commit_workspace.py
         what: "commit explicitly owned whole files via a private index and verify the commit tree"
     rules:
@@ -1146,7 +1154,7 @@ operation_skills:
       Optional mode: split work across parallel sessions, each in its own
       git worktree on its own branch topic file, coordinated through a
       shared board that travels by merge — cat_parallel.py start / status /
-      merge / sync / board / close. A single session keeps working in the
+      merge / sync / board / handoff / close. A single session keeps working in the
       main checkout and nothing changes for it.
     triggers:
       - "split work across parallel sessions"
@@ -1167,20 +1175,22 @@ operation_skills:
       `merge` and the reader's `sync` — it is not instant.
     scripts:
       - file: cat_parallel.py
-        what: "start / status / merge / sync / board post, reply, unread / close"
+        what: "start / status / sync / merge [--reviewed SHA] / board post, reply, unread / handoff [Pn ...] / close"
     rules:
       - "The gateway is `cursor-agent-team/_scripts/cat_write.py` (on a host that installs the `cursor-agent-team-writes` skill, its copy): topic-read FILE --branch Pn, branch-topic FILE --branch Pn --base BASE, board-post, board-reply; a reply needs its body: --body-file F, or `-` for stdin"
-      - "ai_workspace/memory/ is shared ground a branch may write: one memory per file with cat_memory.py (new, supersede), never adopted into branches/<Pn>/ and never refused by merge. cat_parallel.py rebuilds the memory index after merge (both checkouts), after sync, and when it reports a conflict on a memory; reconcile a conflicted memory by keeping one successor and retiring the other without its supersedes line"
-      - "A branch writes only its own directory (branches/<Pn>/) and the board. The main topic tree and the registry are written by the main session; a branch asks for a main-line change on the board"
-      - "Inside a branch worktree, write notes, drafts and ledgers under ai_workspace/branches/<Pn>/ (the same relative path the skill names, with branches/<Pn>/ in front). The shared ai_workspace/notes/ and scratchpad/ there hold the main line's files: read them, never change them. A new file written to a shared path is moved into the branch directory by the next merge, sync or status; a committed or changed one is refused with the git mv that fixes it"
-      - "Write a branch topic file only through cat_write.py branch-topic; every topic ID carries the branch prefix"
-      - "Finish a step: git commit, then merge. Start the next one: sync. merge validates first and leaves the base where it was on uncommitted changes, a failed validation or a conflict"
-      - "close removes a worktree only when nothing is left in it: no uncommitted file, no unmerged commit, and a summary.md written"
+      - "Use one worktree per independent session. Enter it and use its scripts with CAT overrides unset. Sync before work. Read branches/INDEX.md, your topic.md, notes/ and summary.md, then board unread"
+      - "Edit assigned host code. Agree on owners for shared interfaces, dependencies, lockfiles and tracked generated files. Regenerate from source and review those files together. Keep local build output out of Git"
+      - "Under cursor-agent-team/ write only your branches/<Pn>/ files, new board messages from your ID and structured memory records. Main owns the main topic tree and shared plans. Ask main on the board. The registry, CAT code, root rules and installation layers are protected"
+      - "Use cat_memory.py for memory/. Merge rejects malformed records, duplicate IDs, broken succession and deletions. For competing successors keep one and retire the other without its supersedes line. Replies must refer to existing messages. Never edit, move or delete board history"
+      - "Keep notes and scratchpad under branches/<Pn>/. New misplaced files can be adopted by status, sync, adopt or ordinary merge. Clean committed additions get a separate move commit. Existing main files are read-only"
+      - "Use the branch prefix on every topic ID. After topic-read FILE --branch Pn, choose branch-topic or closing_protocol.py --tree-file FILE --tree-base BASE --note TEXT with --memory ID or --memory-skipped REASON. Re-read and reapply on conflict. Closing saves only this round. Use --summary TEXT on the final round to create summary.md or explicitly commit a reviewed summary with conclusions, evidence, open work and next steps"
+      - "Commit business files and messages separately by path. Sync again. Resolve conflicts in the branch, rebuild, test and review the integrated commit. Run merge --reviewed SHA with that full hash. Repeat sync and review if either side changes. Plain merge may first integrate new base changes locally. Only use that mode when host policy permits it. Both checkouts must be clean. CAT serializes validation and fast-forward"
+      - "Close only after the summary and all commits reach main. Main runs handoff [Pn ...], checks the evidence and records accepted conclusions, branch IDs, paths and next steps on a fresh main draft. The next session reads the registry, summaries, topic files and notes"
       - "Not supported: the git submodule form (start refuses it). Never run git clean -fdx or -fdx-like cleanup in the main checkout while branches are open: their worktrees live under .cat/worktrees/ inside it"
       - "SUBAGENT-DISPATCH.md's orchestrator-plus-sub-agents mode is unchanged: a sub-agent shares its orchestrator's worktree, a parallel session has its own"
     references:
       - "AGENTS-GUIDE.md sec.6 (parallel sessions)"
-      - "docs/DEPLOYMENT.md sec.8 (parallel sessions: what start does to a repository)"
+      - "docs/DEPLOYMENT.md — 并行会话"
     history:
       - "v1.0.0 (CAT v2.7.0, 2026-12-31): one worktree per session, branch topic files (validator rule R7), the shared board, tracked branch memory"
   - name: memory
@@ -1208,8 +1218,7 @@ operation_skills:
       One memory is one file under `cursor-agent-team/ai_workspace/memory/`:
       `rulings/`, `decisions/`, `facts/`, `lessons/`. The file name is
       `<YYYYMMDD-HHMMSS>-<short-title>.md`, the id `M-<YYYYMMDD-HHMMSS>`: the
-      timestamp is the id, so two sessions never collide and nothing has to
-      allocate. The header carries `id type title date status sources`, and
+      timestamp is the id. Concurrent sessions can collide within a second. The header carries `id type title date status sources`, and
       optionally `topic stale_after supersedes superseded_by reviewed`. The
       first line of the body is the memory itself. The index is a cache,
       generated into the ignored `temp/memory-index/`: `INDEX.md` lists every
@@ -1255,7 +1264,10 @@ operation_skills:
       ## Parallel sessions
 
       Sessions in different worktrees write straight into `memory/`; one file
-      per memory keeps that clean. Two worktrees that supersede the same
+      per memory. Merge checks records and succession before fast-forward.
+      Two sessions can choose the same second. Resolve duplicate IDs in the
+      branch by recreating the unpublished record with a fresh ID and updating
+      references. Two worktrees that supersede the same
       memory both change that memory's status line: git stops the merge, a
       person reconciles it, and `audit` names what is left unpaired.
       `cat_parallel.py` rebuilds the index after merge and sync, and when it

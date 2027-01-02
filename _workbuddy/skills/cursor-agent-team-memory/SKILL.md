@@ -8,8 +8,7 @@ agent_created: true
 One memory is one file under `cursor-agent-team/ai_workspace/memory/`:
 `rulings/`, `decisions/`, `facts/`, `lessons/`. The file name is
 `<YYYYMMDD-HHMMSS>-<short-title>.md`, the id `M-<YYYYMMDD-HHMMSS>`: the
-timestamp is the id, so two sessions never collide and nothing has to
-allocate. The header carries `id type title date status sources`, and
+timestamp is the id. Concurrent sessions can collide within a second. The header carries `id type title date status sources`, and
 optionally `topic stale_after supersedes superseded_by reviewed`. The
 first line of the body is the memory itself. The index is a cache,
 generated into the ignored `temp/memory-index/`: `INDEX.md` lists every
@@ -55,7 +54,10 @@ file, a version or a state is verified before it is relied on.
 ## Parallel sessions
 
 Sessions in different worktrees write straight into `memory/`; one file
-per memory keeps that clean. Two worktrees that supersede the same
+per memory. Merge checks records and succession before fast-forward.
+Two sessions can choose the same second. Resolve duplicate IDs in the
+branch by recreating the unpublished record with a fresh ID and updating
+references. Two worktrees that supersede the same
 memory both change that memory's status line: git stops the merge, a
 person reconciles it, and `audit` names what is left unpaired.
 `cat_parallel.py` rebuilds the index after merge and sync, and when it

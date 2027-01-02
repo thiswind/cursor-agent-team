@@ -33,7 +33,7 @@
 
 ## 文件格式
 
-文件名是 `<YYYYMMDD-HHMMSS>-<短标题>.md`，编号是 `M-<YYYYMMDD-HHMMSS>`。编号就是时间戳，两个会话不会撞号，也不需要发号器。文件放在四个类别目录之一：`memory/rulings/`、`memory/decisions/`、`memory/facts/`、`memory/lessons/`，由类别决定。
+文件名是 `<YYYYMMDD-HHMMSS>-<短标题>.md`，编号是 `M-<YYYYMMDD-HHMMSS>`。编号精确到秒。不同工作树同秒写入可能撞号，合回前要在分叉解决。文件放在四个类别目录之一：`memory/rulings/`、`memory/decisions/`、`memory/facts/`、`memory/lessons/`，由类别决定。
 
 文件头是机器可读的头部：
 

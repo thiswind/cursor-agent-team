@@ -38,6 +38,8 @@ alwaysApply: false
 
 ## Wrap-up (NEVER skipped)
 
+In a CAT branch, use the parallel skill to record your branch topic and notes. Send plan progress to main on the board. The following shared updates belong to main.
+
 1. Record results with `update_plan_status.py` (completed / paused / in_progress)
 2. Read a new draft via `cat_write.py topic-read FILE`, append the round and run `cat_write.py topic-round FILE --base BASE` with the returned base. On conflict start from a fresh read.
 3. Gleaning check

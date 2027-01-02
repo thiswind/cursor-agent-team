@@ -574,7 +574,7 @@ def _update_locked(new_content, tree_path, *, base, branch=None, strict=False, f
             "NEW_DRAFT again, reapply only your changes and retry with its --base. "
             "Do not reuse the old draft."]}
     checks = validate_content(old, new_content, strict=strict, branch=branch)
-    if not checks["valid"] and not force:
+    if not checks["valid"] and (branch or not force):
         return dict(checks, success=False)
     result = {"success": True, "dry_run": False, "warnings": checks["warnings"],
               "message": "Topic tree updated successfully"}

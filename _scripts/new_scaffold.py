@@ -73,7 +73,8 @@ def new_session(args) -> int:
         print("Error: NAME must match session_YYYYMMDD_slug "
               "(lowercase, underscores)", file=sys.stderr)
         return 1
-    path = WORKSPACE / "scratchpad" / "notes" / f"{args.name}.md"
+    root = WORKSPACE if args.branch == "main" else WORKSPACE / "branches" / args.branch
+    path = root / "scratchpad" / "notes" / f"{args.name}.md"
     if not refuse_if_exists(path):
         return 1
     today = datetime.now().strftime("%Y-%m-%d")
@@ -115,6 +116,14 @@ def main() -> int:
     sp.add_argument("name", metavar="NAME")
 
     args = p.parse_args()
+    from cat_write import _current_branch_id
+    try:
+        args.branch = _current_branch_id(WORKSPACE)
+        if args.cmd == "new-plan" and args.branch != "main":
+            raise ValueError("shared plans are main session only: ask on the board")
+    except ValueError as exc:
+        print(f"Error: {exc}", file=sys.stderr)
+        return 1
     return new_plan(args) if args.cmd == "new-plan" else new_session(args)
 
 

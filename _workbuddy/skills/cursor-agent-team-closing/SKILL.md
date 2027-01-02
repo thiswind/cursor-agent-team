@@ -5,7 +5,7 @@ agent_created: true
 ---
 # CAT Operation Skill — Session Closing (seven steps, one command)
 
-Seven steps become one command (the first five were prompt paragraphs; the round audit was added 2026-11-30, the memory gate in 3.0.0). Each step other than the memory gate is skipped when its argument is absent, so partial closings stay honest. For a tree use `cat_write.py topic-read FILE` and pass `--tree-file FILE --tree-base BASE` after editing the new draft. Read with `--branch Pn` inside a parallel branch. On conflict reread and reapply this round only. Do not publish the draft twice.
+Seven steps become one command (the first five were prompt paragraphs; the round audit was added 2026-11-30, the memory gate in 3.0.0). Each step other than the memory gate is skipped when its argument is absent, so partial closings stay honest. For a tree use `cat_write.py topic-read FILE` and pass `--tree-file FILE --tree-base BASE` after editing the new draft. Read with `--branch Pn` inside a parallel branch. Closing targets your branch topic and notes. Add `--summary TEXT` once on the final round. Commit other owned paths separately, sync, verify, review and merge before close. Main uses `cat_parallel.py handoff` to collect summaries. On conflict reread and reapply this round only. Do not publish the draft twice.
 
 **The memory gate (step 4, 3.0.0).** Closing asks whether anything this round is worth remembering — rulings first, then decisions, lessons, facts. Answer it one of two ways, and either answer is written into the closing note:
 - something is: write it (`cat_memory.py new` or `supersede`), then
@@ -19,7 +19,7 @@ With neither, the protocol does not start: the gate is decided before any step w
 
 | Command | What it does |
 |---|---|
-| `python cursor-agent-team/_scripts/closing_protocol.py` | orchestrator: --tree-file FILE --tree-base BASE / --verify-file / --note / --memory ID... | --memory-skipped REASON / --snapshot-title / --commit-msg |
+| `python cursor-agent-team/_scripts/closing_protocol.py` | orchestrator: --tree-file FILE --tree-base BASE / --verify-file / --note / --memory ID... | --memory-skipped REASON / --snapshot-title / --summary TEXT / --commit-msg |
 | `python cursor-agent-team/_scripts/commit_workspace.py` | commit explicitly owned whole files via a private index and verify the commit tree |
 
 ## Rules (hard)
