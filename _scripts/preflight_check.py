@@ -56,6 +56,7 @@ def run_preflight_check() -> str:
     output_lines = [
         f"PREFLIGHT {current_time}",
         f"STATUS: topics[{topics_status}] cards[{cards_count}] notes[{notes_count}]",
+        "HANDOFF: python3 cursor-agent-team/_scripts/cat_context.py (verify sources)",
         "SCRIPTS: cleanup_ai_workspace.py | create_card.py | draw_cards.py",
         "END_CHECKLIST: persona_output.py → gleaning",
         # Generic reminder: each command defines its own phase count (discuss=4, prompt_engineer=5, etc.)

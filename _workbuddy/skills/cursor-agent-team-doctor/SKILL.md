@@ -1,17 +1,17 @@
 ---
 name: cursor-agent-team-doctor
-description: "Machine-run the five cold-start checks — deployment form, version, ignore policy, layout consistency, install layer — via cat_doctor.py; --fleet audits multiple host repos read-only. After an upgrade, run cat_smoke.py too: a fixed set of tasks that exercise the write gateway, the closing protocol and the return verifier on a throwaway workspace (the script prints its own count; documents do not carry a number). Invoke when: cold start in a CAT host repo; check CAT health; after install/upgrade verification; fleet audit across host repos; did the upgrade break the core paths; is the installed layer (skills/rules/commands) behind the product tree. WorkBuddy host: routed by description (no alwaysApply rules); invoke with /cursor-agent-team-doctor. Cognitive artifacts go to CAT ai_workspace/ topic tree, never WorkBuddy .workbuddy/memory/."
+description: "Machine-run the six cold-start checks — deployment form, version, effective Git tracking, layout consistency, install layer and round-close rule via cat_doctor.py. --fleet audits multiple host repos read-only. After an upgrade, run cat_smoke.py too: a fixed set of tasks that exercise the write gateway, the closing protocol and the return verifier on a throwaway workspace (the script prints its own count; documents do not carry a number). Invoke when: cold start in a CAT host repo; check CAT health; after install/upgrade verification; fleet audit across host repos; did the upgrade break the core paths; is the installed layer (skills/rules/commands) behind the product tree. WorkBuddy host: routed by description (no alwaysApply rules); invoke with /cursor-agent-team-doctor. Cognitive artifacts go to CAT ai_workspace/ topic tree, never WorkBuddy .workbuddy/memory/."
 agent_created: true
 ---
 # CAT Operation Skill — CAT Health Check (cold start & upgrades)
 
-The self-check of AGENTS-GUIDE sec.5.2 as one command. On the v0.24.0 whitelist policy the ignore check reports whether the state layer is actually tracked — catching both legacy ignore-all remnants and fresh installs where nothing was added yet. The five checks answer "is CAT installed correctly here?". They do not answer "do the core paths still work on this version?" — that is the smoke set's question, and the two are run at the same moment.
+The self-check of AGENTS-GUIDE sec.5.2 as one command. The ignore check reports whether the state layer is actually tracked — catching both legacy ignore-all remnants and fresh installs where nothing was added yet. The six checks answer "is CAT installed correctly here?". They do not answer "do the core paths still work on this version?" — that is the smoke set's question, and the two are run at the same moment.
 
 ## The scripts (single source of truth)
 
 | Command | What it does |
 |---|---|
-| `python cursor-agent-team/_scripts/cat_doctor.py` | form/version/ignore/layout/install checks; --fleet HOST ROOTS...; --json |
+| `python cursor-agent-team/_scripts/cat_doctor.py` | form/version/ignore/layout/install/roundclose checks; --fleet HOST ROOTS...; --json |
 | `python cursor-agent-team/_scripts/cat_smoke.py` | A fixed set of tasks on a throwaway workspace (real host layout, a copy of _scripts/, plus installed-layer copies of the scripts under test): closing protocol both paths, write gateway positive and negative, the write gateway and the return verifier called from the INSTALLED copy, topic-tree validator, dispatch-return verifier, phase markers, real ai_workspace/ untouched; no model calls, a few seconds; exit 1 on any failure. The script prints the count; documents do not carry a number |
 
 ## Rules (hard)

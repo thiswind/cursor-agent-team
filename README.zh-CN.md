@@ -138,6 +138,8 @@ CAT 把这条线写进了规则：
 
 彼此独立的会话也可以并行：每个会话一个 git 工作树、一份自己的分叉话题文件，靠随合并流动的共享留言板协调（`cat_parallel.py start`）。这是可选项：只用一个会话时照旧在主检出里工作，什么都没变。规则见 `AGENTS-GUIDE.md` §6。后续会话没法从代码、文档和 git 历史里读出来的东西，记在 `ai_workspace/memory/`，一条记忆一个文件（`_scripts/cat_memory.py`）；规则见 `AGENTS-GUIDE.md` §7。
 
+新会话可运行 `python3 cursor-agent-team/_scripts/cat_context.py`，按[项目接力](docs/PROJECT-CONTEXT.md)中的办法回查进度、风险和下一步。摘要随读随建，不用另填表。
+
 在 Trae CN、Cursor 和 Claude Code 三个宿主上，每个面具也是一条斜杠命令，想直接用哪个就敲哪个：`/crew`、`/discuss`、`/writer`、`/prompt_engineer`、`/spec_translator`、`/workflow`。在 WorkBuddy 上，同样的面具是 skill，直接以 `/cursor-agent-team-<面具名>` 调用。
 
 ---

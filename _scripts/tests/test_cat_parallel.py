@@ -1274,3 +1274,16 @@ def test_history_loss_and_unpaired_successor_block_integration(tmp_path, templat
     assert rc == 1 and "missing historical rounds" in out and "unpaired supersedes" in out, out
     assert git(host, "rev-parse", "HEAD") == before
     assert git(host, "status", "--porcelain") == ""
+
+
+def test_context_branch_reads_only_own_notes(tmp_path, template):
+    host = make_host(tmp_path, template)
+    branch, _ = open_branch(host, "scope")
+    (ws(branch) / "notes/closing-log.md").write_text("下一步：主线私有\n")
+    folder = ws(branch) / "branches/P2/notes"
+    folder.mkdir(exist_ok=True)
+    (folder / "closing-log.md").write_text("下一步：本分叉接力\n")
+    rc, out = run(branch / CAT / "_scripts/cat_context.py", cwd=branch)
+    assert rc == 0 and "本分叉接力" in out and "主线私有" not in out
+    rc, out = run(host / CAT / "_scripts/cat_context.py", cwd=branch)
+    assert rc and "主线私有" not in out

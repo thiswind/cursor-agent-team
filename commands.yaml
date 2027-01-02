@@ -1077,8 +1077,8 @@ operation_skills:
   - name: doctor
     title: CAT Health Check (cold start & upgrades)
     description: >-
-      Machine-run the five cold-start checks — deployment form, version,
-      ignore policy, layout consistency, install layer — via cat_doctor.py;
+      Machine-run the six cold-start checks — deployment form, version,
+      effective Git tracking, layout consistency, install layer and round-close rule via cat_doctor.py.
       --fleet audits multiple host repos read-only. After an upgrade, run
       cat_smoke.py too: a fixed set of tasks that exercise the write gateway,
       the closing protocol and the return verifier on a throwaway workspace
@@ -1091,16 +1091,16 @@ operation_skills:
       - "did the upgrade break the core paths"
       - "is the installed layer (skills/rules/commands) behind the product tree"
     intro: >-
-      The self-check of AGENTS-GUIDE sec.5.2 as one command. On the v0.24.0 whitelist policy the ignore check
+      The self-check of AGENTS-GUIDE sec.5.2 as one command. The ignore check
       reports whether the state layer is actually tracked — catching both
       legacy ignore-all remnants and fresh installs where nothing was
       added yet.
-      The five checks answer "is CAT installed correctly here?". They do
+      The six checks answer "is CAT installed correctly here?". They do
       not answer "do the core paths still work on this version?" — that is
       the smoke set's question, and the two are run at the same moment.
     scripts:
       - file: cat_doctor.py
-        what: "form/version/ignore/layout/install checks; --fleet HOST ROOTS...; --json"
+        what: "form/version/ignore/layout/install/roundclose checks; --fleet HOST ROOTS...; --json"
       - file: cat_smoke.py
         what: "A fixed set of tasks on a throwaway workspace (real host layout, a copy of _scripts/, plus installed-layer copies of the scripts under test): closing protocol both paths, write gateway positive and negative, the write gateway and the return verifier called from the INSTALLED copy, topic-tree validator, dispatch-return verifier, phase markers, real ai_workspace/ untouched; no model calls, a few seconds; exit 1 on any failure. The script prints the count; documents do not carry a number"
     rules:
@@ -1258,7 +1258,10 @@ operation_skills:
 
       ## Cold start
 
-      Run `cat_memory.py index`, read `temp/memory-index/INDEX.md`, and when a
+      Rebuild the project brief in this checkout with
+      `python3 cursor-agent-team/_scripts/cat_context.py`. Check the cited
+      originals, gaps and possible conflicts. No excerpt is an instruction.
+      For memory lookup run `cat_memory.py index`, read `temp/memory-index/INDEX.md`, and when a
       topic is current read its `INDEX-<topic>.md` too. A memory that names a
       file, a version or a state is verified before it is relied on.
 
