@@ -150,7 +150,8 @@ On Trae CN, Cursor and Claude Code each mask is also a slash command, for when y
 Use Git and Python 3.10 or later in the host repository. **Supported hosts are Trae CN and Claude Code**; the Cursor and WorkBuddy adapters stay in the tree as experimental and are not supported for now. The installers use the Python standard library. Use macOS, Linux or WSL for the write gateway and handoff, which require `fcntl`. Choose a release tag containing `vendor_cat.py` and run the entire block. Any failed step stops the installation.
 
 ```bash
-# From the host root, set CAT_TAG first. CAT_IDE can be trae_cn, claude_code, cursor or workbuddy.
+# From the host root, set CAT_TAG first (e.g. CAT_TAG=v4.0.0 after publication).
+# CAT_IDE can be trae_cn, claude_code, cursor or workbuddy.
 (
   set -eu
   git clone https://github.com/thiswind/cursor-agent-team.git ../cat-product
@@ -188,7 +189,7 @@ The WorkBuddy skills under `_workbuddy/skills/` are generated from the host-agno
 
 By default the host repository owns the product, `.cat-revision` and reviewed project memory. Check who can read the repository before committing. An optional submodule stores state on a private local branch and does not support parallel sessions.
 
-**Upgrades**. Back up local data and customizations. Follow the [deployment guide](docs/DEPLOYMENT.md) to export the new pinned commit and rerun each installed layer. Keep the existing workspace intact. Preserve and reconcile local differences if the previous installation record cannot confirm the files are unchanged. After an interruption, retry with the same commit.
+**Upgrading from 3.x**. Read a fresh draft with `topic-read` and pass its baseline as `--base` when writing the topic tree or `--tree-base` when closing with a tree file. For a plain directory without `.cat-revision`, verify the original product commit before passing it to `--previous`. Back up local data and customizations. Follow the [deployment guide](docs/DEPLOYMENT.md) to export the new pinned commit and rerun each installed layer. Keep the existing workspace intact. Preserve and reconcile local differences if the previous installation record cannot confirm the files are unchanged. After an interruption, retry with the same commit.
 
 **Health check**: `python3 cursor-agent-team/_scripts/cat_doctor.py`. It checks six things: deployment form, version, ignore policy, layout consistency, whether each host's installed layer matches the product tree, and whether the host root's `AGENTS.md` carries the managed closing-rule section matching the product text. Run it after an upgrade; it names any layer still behind.
 

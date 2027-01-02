@@ -7,16 +7,27 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
-### 安装与接力
+## [4.0.0] - 2027-01-02
 
-- 默认按发行提交导入普通目录，保留子模块。安装只补缺失种子。体检列出所属仓和有效忽略规则，收尾不再强行添加被忽略的新文件。旧版直接跟随远端的升级命令请改用[固定提交步骤](docs/DEPLOYMENT.md)。
-- [#17](https://github.com/thiswind/cursor-agent-team/issues/17) 的深度笔记与收尾统一在主线或本分叉的 `notes/`。旧笔记保留，默认清理保护覆盖各层笔记。
-- 冷启动用 `cat_context.py` 读取带出处的[项目现状](docs/PROJECT-CONTEXT.md)。[#9 和跨宿主使用记录](docs/FIELD-EVIDENCE.md)区分实际观察和待验证项。支持范围不变。
+> **升级前先改写树命令。** 3.1 的公开命令允许直接交整份稿件，4.0 要求同时提供读取时的基线。旧命令会被拒绝，因此按语义化版本升主版本。先保存本地状态，暂停并发写入，按[部署指南](docs/DEPLOYMENT.md)更新产品树，再对每个使用中的平台重跑安装器。旧版技能、规则和自动化脚本也要一起换。
 
-### 并行会话（#37）
+### 不兼容的写入与收尾变更
 
-- 普通目录宿主允许分叉提交业务代码。收紧合回范围，保护 CAT 程序、安装层、根规则、共享状态和其他分叉。改名查两端，留言只追加，结构化记忆合入前核对编号和取代关系。旧分叉先拆出越界改动。
-- 分叉独立写话题和笔记，末轮可用 `--summary` 新建小结。同步验证后可用 `merge --reviewed SHA` 锁定已审提交，合回后由主会话用 `handoff` 读取小结。重新安装所用宿主层以更新收尾规则。流程见 `AGENTS-GUIDE.md` 第 6 节。
+- 在宿主根用 `python3 cursor-agent-team/_scripts/cat_write.py topic-read FILE` 创建新稿，保留返回的 `base`。追加本轮后用 `topic-round FILE --base BASE`。分叉读时加 `--branch P2`，写用 `branch-topic FILE --branch P2 --base BASE`。旧入口 `validate_topic_tree.py update` 也须带 `--base`。基线过期就重读并重放本轮改动，`--force` 不能跳过这一步。
+- 交给 `closing_protocol.py` 写树时，`--tree-file FILE` 须配 `--tree-base BASE`，同一轮不要再单独写树。不写树的收尾仍须回答记忆闸门。收尾核对本轮写入记录，在所属仓用独立索引提交，保留无关暂存。遇到目标已暂存、混入旧稿或新增文件被忽略时停止。仅落盘用 `--no-commit`。
+- 写入和接力需要支持 `fcntl` 的 Python 3.10+ 环境（macOS、Linux 或 WSL）。自动提交需要 Git 支持 `git hook run --ignore-missing`。
+
+### 功能与修复
+
+1. **状态保存**。在锁内核对话题历史与基线，保留归档链接。计划状态和索引共用元数据读写规则。收尾核对记忆的创建、补全和取代链，旧记录缺凭据时须单独复核。
+2. **并行会话**。普通目录的分叉可提交分工内的业务代码，独立写话题、笔记和末轮小结。合回前检查受保护路径、留言和记忆。同步评审后可用 `merge --reviewed SHA` 锁定已审提交，主会话用 `handoff` 查阅已合入小结。旧分叉先拆出越界改动。
+3. **部署与笔记**。默认按发行提交导入普通目录。没有 `.cat-revision` 的旧目录须核实原提交后用 `--previous` 接管。子模块继续可选，状态在子仓私有分支保存。安装前核对副本和旧摘要，保留宿主定制。体检报告实际跟踪与忽略情况。[深度笔记](https://github.com/thiswind/cursor-agent-team/issues/17)统一写在主线或本分叉的 `notes/`，旧笔记留在原处。发行快照移除遗留工作底稿，默认配置不再携带本机路径。
+4. **冷启动接力**。`cat_context.py` 从当前检出重建[项目现状](docs/PROJECT-CONTEXT.md)，按分叉筛选，列出原文出处、冲突与缺口。历史摘录只供查证。
+5. **日常使用记录**。可在正常收尾笔记里写明宿主、模型、实际观察和未验证项。[证据清单](docs/FIELD-EVIDENCE.md)分别列出调度、升级和跨会话接力的现有记录与空白。
+
+### 验证范围
+
+功能提交 `68e877f0` 的标准离线 `cat_smoke` 一次通过 18/18。该结果只覆盖脚本列出的核心路径。本批未跑全套测试、漂移检查、机队升级演练或真实模型调用，未验证新版跨宿主、跨模型接力和 [工作流调度](https://github.com/thiswind/cursor-agent-team/issues/9) 的全部场景。正式支持仍限 Trae CN 与 Claude Code，Cursor 和 WorkBuddy 仍为实验性适配。
 
 ## [3.1.0] - 2027-01-01
 

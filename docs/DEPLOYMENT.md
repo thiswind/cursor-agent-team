@@ -15,7 +15,7 @@ CAT 装进宿主仓有两种形态。体检能认出这两种，其他情况见�
 
 ## 获取并钉在发行版
 
-默认把发行提交的文件导入宿主仓的普通目录。在宿主仓根目录运行下面几行。先把 `CAT_TAG` 设为选定的、带 `vendor_cat.py` 的发行标签，确认标签对应的完整提交号。产品克隆放在宿主外，后续升级继续使用。只从干净的产品仓取版本。使用 POSIX 环境（macOS、Linux 或 Windows 上的 WSL），写入网关和接力脚本依赖 Python 的 `fcntl`。设置 `CAT_IDE` 选择平台，默认 `trae_cn`。整段一起运行，任一步失败都停止，不单独续跑安装器。
+默认把发行提交的文件导入宿主仓的普通目录。在宿主仓根目录运行下面几行。先选定带 `vendor_cat.py` 的发行标签，例如在 v4.0.0 发布后设置 `CAT_TAG=v4.0.0`，确认标签对应的完整提交号。产品克隆放在宿主外，后续升级继续使用。只从干净的产品仓取版本。使用 POSIX 环境（macOS、Linux 或 Windows 上的 WSL），写入网关和接力脚本依赖 Python 的 `fcntl`。设置 `CAT_IDE` 选择平台，默认 `trae_cn`。整段一起运行，任一步失败都停止，不单独续跑安装器。
 
 ```bash
 (
@@ -97,12 +97,17 @@ Cursor 和 Claude Code 没有宿主根 `AGENTS.md` 的写入器，同一份文�
 
 ## 升级
 
+**从 3.x 升到 4.0**。先清点旧脚本和未合回的分叉。话题写入必须先用 `topic-read` 取得新稿和基线，再给写入命令传 `--base`，或给收尾的 `--tree-file` 配 `--tree-base`。旧稿不能直接重交。自动提交需要支持 `git hook run --ignore-missing` 的 Git。先备份已有工作区、配置、忽略规则、安装层定制和子模块私有提交，保留旧笔记原位。不要跨版本混用写入器和安装层。
+
 升级分两步，顺序不能反。先更新产品树，再对宿主用的每一层各跑一次安装器。安装器只做第二步：它从产品树里读文件，复制到宿主上自己平台的那一层，再写安装记录。它不会更新产品树自身的版本，只在里面做两件事：补上 `ai_workspace/` 里缺的文件，以及处理嵌套的 `.gitignore`，后者见「状态层入库」一节末段。只跑一个安装器时，宿主上其他平台的技能、规则和命令还停在旧版本，有人报告过 `.cursor/` 那一层停在旧版的情况。
 
 1. 子模块形态：在 `cursor-agent-team/` 里先 `git fetch --tags`，用 `git log --oneline HEAD..<目标 tag>` 列出当前提交到目标 tag 之间的提交，再用 `git show <目标 tag>:CHANGELOG.md` 读目标发行版的变更记录，看它改了什么。普通目录形态：比对当前的 `VERSION` 文件和目标发行版的 `VERSION` 文件，读目标发行版的 `CHANGELOG.md`（上游仓库里看），看它改了什么。
 2. 动手之前跑一次体检：`python3 cursor-agent-team/_scripts/cat_doctor.py`，确认形态完好。
-3. 暂停并发写入。普通目录设置目标标签后，在宿主根执行下方整段。首次接管已知旧目录且缺少来源记录时，先核实原版，在导入命令末尾加 `--previous 旧版完整提交号`。两个对象都须可读。已有工作区、配置和嵌套忽略文件只补缺。升级逐文件替换，来源记录最后更新。中断后先检查差异，再用同一目标提交重试。子模块先在私有分支保存并备份状态，再核对目标标签、提交及检出结果，宿主固定新指针。另开私有分支合入旧状态，逐项解决种子冲突，勿将私有提交推给上游。
-4. 普通目录命令已安装一个平台。只有整段成功后才继续安装其他平台。子模块完成上一步后按「安装器与落点」逐层安装。任一安装失败都先解决问题。
+3. 暂停并发写入，按形态更新产品树。**子模块**先在私有分支保存并备份状态，再检出目标标签对应的提交并核对 HEAD。宿主固定发行指针。另开私有分支合入旧状态，逐项解决种子冲突，勿把私有提交推给上游。子模块跳过下方普通目录命令，不支持并行会话。
+
+   **普通目录**在宿主根执行下方整段。沿用宿主外的干净产品克隆 `../cat-product`。若还没有，先按上文的 `git clone` 命令单独克隆，成功后再继续。设置 `CAT_TAG` 和所用平台 `CAT_IDE`。已有工作区、配置和嵌套忽略文件只补缺。升级逐文件替换，来源记录最后更新。中断后检查差异，用相同目标提交重试。
+
+   **无来源记录的旧机队**逐台核实旧版。依据宿主部署记录、旧快照和实际产品文件确认来源，不能只凭 `VERSION` 猜。若确认某台从官方 v3.1.0 原样导入，可在下方子 shell 内取消 `OLD_SHA` 示例行的注释。其他机器换成各自核实的旧产品完整提交号。两版对象都须在外部产品克隆中可读。来源不明、旧对象缺失或发现定制冲突就停下人工核对，不要伪造 `.cat-revision` 或整目录覆盖。
 
    ```bash
    (
@@ -112,11 +117,18 @@ Cursor 和 Claude Code 没有宿主根 `AGENTS.md` 的写入器，同一份文�
      git -C ../cat-product checkout --detach "$CAT_SHA"
      HEAD_SHA=$(git -C ../cat-product rev-parse --verify HEAD)
      [ "$HEAD_SHA" = "$CAT_SHA" ]
-     python3 ../cat-product/_scripts/vendor_cat.py "$CAT_SHA"
+     if [ -d cursor-agent-team ] && [ ! -e cursor-agent-team/.cat-revision ]; then
+       OLD_SHA=
+       # OLD_SHA=568d6777d60336ee96d1e224f93fd44d091c13b4
+       python3 ../cat-product/_scripts/vendor_cat.py "$CAT_SHA" --previous "${OLD_SHA:?请先核实旧产品提交}"
+     else
+       python3 ../cat-product/_scripts/vendor_cat.py "$CAT_SHA"
+     fi
      python3 cursor-agent-team/install.py --ide "${CAT_IDE:-trae_cn}"
    )
    ```
 
+4. 普通目录命令已安装一个平台。只有整段成功后才继续安装其他平台。子模块完成上一步后按「安装器与落点」逐层安装。任一安装失败都先解决问题。逐项复核产品、来源记录或子模块指针、安装层及其记录，分别提交应共享的内容。
 5. 读安装器的状态层说明，决定哪些尚未入库的记忆要提交，用 `_scripts/commit_workspace.py` 带明确的文件路径提交它们。嵌套的 `.gitignore` 带本地改动时，按项目共享策略复核有效忽略规则。子模块形态下，这些提交做在 `cursor-agent-team/` 自己的仓库里：在私有本地分支上按子仓相对路径提交。
 6. 再跑一次体检，再跑一遍 `python3 cursor-agent-team/_scripts/cat_smoke.py`。
 7. 用 `python3 cursor-agent-team/_scripts/cat_write.py topic-read FILE` 取得新稿，保留返回的 `base`。追加一轮升级记录后用 `python3 cursor-agent-team/_scripts/cat_write.py topic-round FILE --base BASE` 落盘，冲突就重读新稿再追加。提交树及新归档。子模块形态下同样提交在 `cursor-agent-team/` 里。
