@@ -406,7 +406,7 @@ def memory_prefixes(ctx: Ctx) -> list:
 
 def adopt_memory(ctx: Ctx) -> list:
     """Move this branch's NEW memory out of the shared zones into
-    branches/<Pn>/: every untracked, not ignored file under notes/,
+    branches/<Pn>/: files absent from HEAD and the index, not ignored, under notes/,
     scratchpad/ and the session directories. The shared paths in a branch
     worktree hold the main line's tracked files (readable, and refused by
     merge if changed); a file the session created there is its own and is
@@ -424,7 +424,12 @@ def adopt_memory(ctx: Ctx) -> list:
             continue
         rel_ws = rel[len(f"{ctx.cat.name}/ai_workspace/"):]
         dst = ctx.ws / "branches" / ctx.bid / rel_ws
-        if dst.exists() or dst.resolve() != dst:
+        # An index deletion can leave the original on disk as "untracked".
+        # Neither end of a move may reuse a tracked or staged path.
+        paths = (rel, dst.relative_to(ctx.host).as_posix())
+        if (dst.exists() or dst.resolve() != dst
+                or git_fields(ctx.host, "ls-tree", "-r", "--name-only", "-z", "HEAD", "--", *paths)
+                or git_fields(ctx.host, "ls-files", "-z", "--", *paths)):
             kept.append(rel_ws)
             continue
         dst.parent.mkdir(parents=True, exist_ok=True)
@@ -438,7 +443,7 @@ def adopt_memory(ctx: Ctx) -> list:
         say("  记得 git commit 把它们提交；直接写到 branches/%s/ 下就不会有这一步" % ctx.bid,
             "commit them; writing under branches/%s/ in the first place skips this step" % ctx.bid)
     if kept:
-        say("分叉目录里已有同名文件，这些没有挪动：", "not moved, a file of that name exists in the branch directory:")
+        say("原路径或目标已有记录或同名文件，未挪动：", "not moved: tracked, staged or occupied path:")
         for k in kept:
             print(f"  {k}")
     return moved + _uncommit_shared_additions(ctx)
@@ -912,8 +917,11 @@ def report_conflict(ctx: Ctx, what_zh: str) -> None:
     if any(f"/ai_workspace/memory/" in f for f in files):
         # a conflicted memory cannot be read: the index must stop listing it as current
         rebuild_memory_index(ctx.cat, ctx.bid)
-        say("  记忆上有冲突：留一个取代者，另一条标为已取代并删掉它的 supersedes 行，再跑 cat_memory.py audit",
-            "a memory is conflicted: keep one successor, retire the other without its supersedes line, then run cat_memory.py audit")
+        say("  记忆有冲突。双重取代时保留基线链。采纳分叉结论时，用 cat_memory.py supersede 另建记录取代基线当前后继。"
+            "只给未合入的提案删掉 supersedes，标为 superseded，superseded_by 指向最终胜者。重建索引后跑 audit。",
+            "a memory is conflicted: preserve the base chain. If the branch wins, supersede the current base successor "
+            "with a new record. Remove supersedes only from the unpublished proposal and retire it in favour of the "
+            "winner. Run cat_memory.py index and audit.")
 
 
 def report_validation(ctx, base, tip) -> bool:
@@ -1092,17 +1100,25 @@ def cmd_handoff(args):
     ctx = context()
     if not ctx.main:
         die("请在主检出汇总", "run handoff in the main checkout")
-    tip = git_ok(ctx.host, "rev-parse", "HEAD").stdout.strip()
+    if not ctx.base or ctx.base == "HEAD":
+        die("主检出须切回登记的基分支", "check out the registered base branch")
+    tip = git_ok(ctx.host, "rev-parse", "--verify", f"refs/heads/{ctx.base}").stdout.strip()
     registry = git(ctx.host, "show", f"{tip}:{CAT_DIR}/{REGISTRY}")
     rows = [m.groups() for line in registry.stdout.splitlines() if (m := REG_ROW.match(line))]
     selected = set(args.branches)
     missing = selected - {r[0] for r in rows}
     if missing:
         die(f"未登记的分叉：{sorted(missing)}", "unknown branch")
+    # A preview branch can contain real registry rows and unmerged summaries.
+    # Check the whole selection before printing even the first summary.
+    requested = [r for r in rows if not selected or r[0] in selected]
+    matching = [r for r in requested if r[3].strip() == ctx.base]
+    if requested and (not matching or (selected and len(matching) != len(requested))):
+        die("主检出不在所选分叉登记的基分支", "check out the registered base branch")
+    if current_branch(ctx.host) != ctx.base:
+        die("准备汇总时检出已变，请重试", "checkout changed during handoff")
     print(f"主线接力 {ctx.base} @ {tip}")
-    for bid, name, _, _, status, *_ in rows:
-        if selected and bid not in selected:
-            continue
+    for bid, name, _, _, status, *_ in matching:
         folder = f"{CAT_DIR}/ai_workspace/branches/{bid}"
         summary = git(ctx.host, "show", f"{tip}:{folder}/summary.md")
         print(f"\n{bid} {name.strip()} ({status.strip()}) — {folder}/summary.md")

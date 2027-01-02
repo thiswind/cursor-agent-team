@@ -128,12 +128,19 @@ def _memory(root, base, tip, prefix, changed):
         if path in previous:
             old = _text(previous, path)
             before, old_body, bad = cm.parse_frontmatter(old)
-            # Only the two existing gateway transitions touch an old record.
-            retired = (not bad and before.get("status") == "active" and rec.status == "superseded"
-                       and text == cm._retire(old, fields.get("superseded_by")))
-            filled = (before == fields and rec.active and old_body.lstrip().startswith(cm.TODO_MARK)
-                      and text == cm.compose(before, body))
-            if not (retired or filled):
+            # A tree diff can span both promote-fill and supersede. Replay
+            # those exact gateway writes using only the original metadata.
+            original = cm.Memory(Path(path), rel, before, old_body, bad)
+            candidates = []
+            if original.active:
+                if old_body.lstrip().startswith(cm.TODO_MARK):
+                    filled = cm.compose(before, body)
+                    if cm.parse_frontmatter(filled)[0] == before:
+                        candidates.append(filled)
+                if rec.status == "superseded":
+                    candidates = [cm._retire(source, fields.get("superseded_by"))
+                                  for source in [old, *candidates]]
+            if text not in candidates:
                 errors.append(f"{path}: use cat_memory.py supersede or fill a promoted memory")
 
     for mid, rec in records.items():

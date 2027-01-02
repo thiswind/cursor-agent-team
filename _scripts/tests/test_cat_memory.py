@@ -1003,12 +1003,13 @@ def _parallel():
     return mod
 
 
-@pytest.fixture(scope="module")
-def PARALLEL_HOST(HOST_BASE, tmp_path_factory):
+@pytest.fixture
+def PARALLEL_HOST(HOST):
     """A host as test_cat_parallel builds it, with one main-line memory to supersede."""
     tp = _parallel()
-    tmp = tmp_path_factory.mktemp("cat-memory-parallel")
-    host = Path(shutil.copytree(HOST_BASE, tmp / "host"))       # already a committed repository
+    host = HOST  # Each reconciliation starts from its own published chain.
+    git(host, "config", "user.name", "cat-memory-test")
+    git(host, "config", "user.email", "memory@cat.local")
     cat = host / "cursor-agent-team"
     for d in (".trae", ".claude"):
         if not (host / d).exists():
@@ -1161,7 +1162,44 @@ def test_closing_in_a_branch_worktree_writes_the_branch_record_and_merges(PARALL
     assert git(host, "status", "--porcelain").stdout.strip() == ""   # everything went with the round
 
 
-def test_drill_inside_cat_parallel_worktrees(PARALLEL_HOST):
+@pytest.mark.parametrize("tamper", [None, "metadata", "published-body"])
+def test_branch_fill_then_supersede(PARALLEL_HOST, tamper):
+    host, tp = PARALLEL_HOST
+    if tamper == "published-body":
+        new(host, "Published", at="20260101-225900", body="Already filled.")
+        _commit_all(host, "publish a complete record")
+    wt, _ = tp.open_branch(host, "fill")
+    base = tp.git(host, "rev-parse", "HEAD")
+    target = OLD if tamper != "published-body" else "M-20260101-225900"
+    if target == OLD:
+        rc, out, err = mem(wt, "promote", "moved.md", "--id", OLD, "--type", "ruling",
+                           "--title", "Deploy by hand", "--body", "First version.")
+        assert rc == 0 and out.splitlines()[0] == OLD, err
+        _commit_all(wt, "fill the published skeleton")
+    rc, out, err = mem(wt, "supersede", target, "--type", "ruling", "--title", "Deploy automatically",
+                       "--source", "review", "--at", "20260101-230000", "--body", "Second version.")
+    assert rc == 0, err
+    p = mem_file(wt, target)
+    if tamper:
+        original, replacement = (("Deploy by hand", "Changed title") if tamper == "metadata"
+                                 else ("Already filled.", "Rewritten."))
+        text = p.read_text(encoding="utf-8")
+        assert original in text
+        p.write_text(text.replace(original, replacement), encoding="utf-8")
+    _commit_all(wt, "retire the record")
+    rc, out = tp.par(wt, "merge")
+    if tamper:
+        assert rc == 1 and "use cat_memory.py supersede" in out, out
+        assert tp.git(host, "rev-parse", "HEAD") == base
+    else:
+        assert rc == 0, out
+        landed = mem_file(host, OLD).read_text(encoding="utf-8")
+        assert "First version." in landed and "superseded_by: M-20260101-230000" in landed
+        assert mem(host, "audit")[0] == 0
+
+
+@pytest.mark.parametrize("winner", ["base", "branch"])
+def test_drill_inside_cat_parallel_worktrees(PARALLEL_HOST, winner):
     """The two-worktree drill, in worktrees opened by cat_parallel.py start:
     two branches each write memories and supersede the same main-line memory."""
     host, tp = PARALLEL_HOST
@@ -1190,21 +1228,38 @@ def test_drill_inside_cat_parallel_worktrees(PARALLEL_HOST):
     assert "M-20260103-000001" in root and "M-20260103-000002" in root and target not in root
     assert "1 memory file could not be read" in root
     assert mem(wb, "audit")[0] == 1
-    # a person reconciles: the base's successor stands
+    # Preserve the published link in both cases. A winning branch proposal
+    # is reissued as a new successor of the base's current record.
+    published, proposed = "M-20260103-000001", "M-20260103-000002"
+    current = published
     p = mem_file(wb, target)
-    p.write_text(git(wb, "show", f"main:{p.relative_to(wb).as_posix()}").stdout, encoding="utf-8")
-    loser = mem_file(wb, "M-20260103-000002")
-    t = loser.read_text(encoding="utf-8").replace(f"supersedes: {target}\n", "").replace(
-        "status: active", f"status: superseded\nsuperseded_by: M-20260103-000001")
-    loser.write_text(t, encoding="utf-8")
+    base_original = mem_file(host, target).read_bytes()
+    p.write_bytes(base_original)
+    if winner == "branch":
+        rc, out, err = mem(wb, "supersede", published, "--type", "fact", "--title", "Deploy way 2",
+                           "--source", proposed, "--at", "20260103-000003", "--body", "Way 2.")
+        assert rc == 0, err
+        current = "M-20260103-000003"
+    proposal = mem_file(wb, proposed)
+    t = proposal.read_text(encoding="utf-8").replace(f"supersedes: {target}\n", "").replace(
+        "status: active", f"status: superseded\nsuperseded_by: {current}")
+    proposal.write_text(t, encoding="utf-8")
+    assert mem(wb, "index")[0] == 0 and mem(wb, "audit")[0] == 0
     git(wb, "add", "-A")
-    git(wb, "commit", "-qm", "reconcile: keep the base's way, retire ours")
+    git(wb, "commit", "-qm", f"reconcile in favour of {winner}")
     rc, out = tp.par(wb, "merge", cwd=wb)
     assert rc == 0, out
     assert mem(host, "audit")[0] == 0
     facts = [l for l in index_text(host).splitlines() if "Deploy way" in l or "Superseded twice" in l]
-    assert facts == [l for l in facts if "M-20260103-000001" in l] and len(facts) == 1
-    assert "M-20260103-000001" in index_text(wb) and "M-20260103-000002" not in index_text(wb)
+    assert len(facts) == 1 and current in facts[0]
+    assert current in index_text(wb) and proposed not in index_text(wb)
+    assert mem_file(host, target).read_bytes() == base_original
+    assert f"superseded_by: {current}" in mem_file(host, proposed).read_text(encoding="utf-8")
+    previous = mem_file(host, published).read_text(encoding="utf-8")
+    assert f"supersedes: {target}" in previous
+    if winner == "branch":
+        assert f"superseded_by: {current}" in previous
+        assert f"supersedes: {published}" in mem_file(host, current).read_text(encoding="utf-8")
 
 
 def test_guide_section_numbers_are_unique_and_references_resolve():

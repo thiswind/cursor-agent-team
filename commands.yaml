@@ -1181,11 +1181,11 @@ operation_skills:
       - "Use one worktree per independent session. Enter it and use its scripts with CAT overrides unset. Sync before work. Read branches/INDEX.md, your topic.md, notes/ and summary.md, then board unread"
       - "Edit assigned host code. Agree on owners for shared interfaces, dependencies, lockfiles and tracked generated files. Regenerate from source and review those files together. Keep local build output out of Git"
       - "Under cursor-agent-team/ write only your branches/<Pn>/ files, new board messages from your ID and structured memory records. Main owns the main topic tree and shared plans. Ask main on the board. The registry, CAT code, root rules and installation layers are protected"
-      - "Use cat_memory.py for memory/. Merge rejects malformed records, duplicate IDs, broken succession and deletions. For competing successors keep one and retire the other without its supersedes line. Replies must refer to existing messages. Never edit, move or delete board history"
-      - "Keep notes and scratchpad under branches/<Pn>/. New misplaced files can be adopted by status, sync, adopt or ordinary merge. Clean committed additions get a separate move commit. Existing main files are read-only"
+      - "Use cat_memory.py for memory/. Merge rejects malformed records, duplicate IDs, broken succession and deletions. Preserve the base chain. If the branch wins, supersede the current base successor with a fresh record. In either case retire the unpublished proposal without its supersedes line, pointing superseded_by at the winner. See AGENTS-GUIDE.md §7.7. Replies must refer to existing messages. Never edit, move or delete board history"
+      - "Keep notes and scratchpad under branches/<Pn>/. For uncommitted files, status, sync, adopt and ordinary merge require both paths absent from HEAD and the index and the destination free. Staged deletions stay in place. Clean committed additions get a separate move commit. Existing main files are read-only"
       - "Use the branch prefix on every topic ID. After topic-read FILE --branch Pn, choose branch-topic or closing_protocol.py --tree-file FILE --tree-base BASE --note TEXT with --memory ID or --memory-skipped REASON. Re-read and reapply on conflict. Closing saves only this round. Use --summary TEXT on the final round to create summary.md or explicitly commit a reviewed summary with conclusions, evidence, open work and next steps"
       - "Commit business files and messages separately by path. Sync again. Resolve conflicts in the branch, rebuild, test and review the integrated commit. Run merge --reviewed SHA with that full hash. Repeat sync and review if either side changes. Plain merge may first integrate new base changes locally. Only use that mode when host policy permits it. Both checkouts must be clean. CAT serializes validation and fast-forward"
-      - "Close only after the summary and all commits reach main. Main runs handoff [Pn ...], checks the evidence and records accepted conclusions, branch IDs, paths and next steps on a fresh main draft. The next session reads the registry, summaries, topic files and notes"
+      - "Close only after the summary and all commits reach main. Run handoff [Pn ...] in the main checkout on the registered base. Omit IDs for all entries on that base. Main checks the evidence and records accepted conclusions, branch IDs, paths and next steps on a fresh main draft. The next session reads the registry, summaries, topic files and notes"
       - "Not supported: the git submodule form (start refuses it). Never run git clean -fdx or -fdx-like cleanup in the main checkout while branches are open: their worktrees live under .cat/worktrees/ inside it"
       - "SUBAGENT-DISPATCH.md's orchestrator-plus-sub-agents mode is unchanged: a sub-agent shares its orchestrator's worktree, a parallel session has its own"
     references:
@@ -1267,9 +1267,13 @@ operation_skills:
       per memory. Merge checks records and succession before fast-forward.
       Two sessions can choose the same second. Resolve duplicate IDs in the
       branch by recreating the unpublished record with a fresh ID and updating
-      references. Two worktrees that supersede the same
-      memory both change that memory's status line: git stops the merge, a
-      person reconciles it, and `audit` names what is left unpaired.
+      references. When two sessions supersede the same record, restore the
+      original from the base commit being synced. Keep the base successor if
+      it wins. If the branch wins, run `cat_memory.py supersede` on the current
+      base successor to publish the branch conclusion under a fresh ID. In
+      both cases remove `supersedes` only from the unpublished proposal, set
+      its status to `superseded` and point `superseded_by` at the winner.
+      Run `cat_memory.py index` and `cat_memory.py audit` before committing.
       `cat_parallel.py` rebuilds the index after merge and sync, and when it
       reports a conflict, so the index stops listing a memory whose header is
       now unreadable. Inside a branch worktree the closing protocol writes its
@@ -1282,8 +1286,8 @@ operation_skills:
       - "Most rounds remember nothing. Ask first: would a later session, on another task, do something differently because of this?"
       - "Rulings come from the owner, in the owner's sense, written in your own words; your own analysis is not a ruling until it is adopted"
       - "Every memory carries at least one source; cat_memory.py refuses one without"
-      - "Supersede, never delete: no memory file is ever removed, and nothing is rewritten in place except by supersede (status and superseded_by) and promote (the body of a skeleton it wrote itself)"
-      - "All writes go through cat_write.py — call them through cat_memory.py; never write or edit a memory file with the Write/Edit tools"
+      - "Supersede, never delete. Use supersede for retirement and promote for the body of an active skeleton. A branch can fill a published skeleton and then supersede it"
+      - "Use cat_memory.py for all writes through cat_write.py. Only manual Git conflict resolution may retire an unpublished competing proposal as described in AGENTS-GUIDE.md §7.7"
       - "The index is a cache under the ignored temp/memory-index/: never track it, never edit it, rebuild it after a merge or sync and when a conflict is reported"
       - "A memory and its index entries land in one gateway transaction: either both are written or neither, and a supersede whose second write fails is taken back"
     references:

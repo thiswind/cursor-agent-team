@@ -320,6 +320,33 @@ def test_shared_memory_paths_are_adopted_into_the_branch_directory(tmp_path, tem
     assert (ws(host) / "scratchpad/needs/main-ledger.md").read_text() == "main ledger\n"
 
 
+def test_adoption_preserves_staged_deletions_at_both_ends(tmp_path, template):
+    host = make_host(tmp_path, template)
+    note = "notes/主线 旧笔记.md"
+    (ws(host) / note).write_text("main\n", encoding="utf-8")
+    commit(host, "main note")
+    wt, _ = open_branch(host, "preserve")
+    src, branch = ws(wt) / note, ws(wt) / "branches/P2"
+    dst = branch / "notes/已暂存删除.md"
+    dst.parent.mkdir(exist_ok=True)
+    dst.write_text("branch\n", encoding="utf-8")
+    commit(wt, "branch note")
+    git(wt, "rm", "--cached", "--", src.relative_to(wt).as_posix())
+    git(wt, "rm", "--", dst.relative_to(wt).as_posix())
+    src.write_text("user edits\n", encoding="utf-8")
+    fresh = ws(wt) / "notes" / dst.name
+    fresh.write_text("new\n", encoding="utf-8")
+    head = git(wt, "rev-parse", "HEAD")
+    staged = git(wt, "diff", "--cached", "--binary")
+    for cmd, expected in (("status", 0), ("adopt", 0), ("sync", 1), ("merge", 1)):
+        rc, out = par(wt, cmd)
+        assert rc == expected, out
+        assert src.read_bytes() == b"user edits\n" and not (branch / note).exists()
+        assert fresh.read_bytes() == b"new\n" and not dst.exists()
+        assert git(wt, "rev-parse", "HEAD") == head
+        assert git(wt, "diff", "--cached", "--binary") == staged
+
+
 def test_changing_a_main_line_memory_file_is_refused_with_the_reason(tmp_path, template):
     host = make_host(tmp_path, template)
     (ws(host) / "notes").mkdir(parents=True, exist_ok=True)
@@ -1138,6 +1165,29 @@ def test_integrated_memory_collision_and_bad_header(tmp_path, template):
     assert rc == 1 and "duplicate memory id" in out and "错误.md" in out, out
     assert git(host, "rev-parse", "HEAD") == before
     assert git(host, "status", "--porcelain") == ""
+
+
+def test_handoff_rejects_preview_of_unmerged_summary(tmp_path, template):
+    host = make_host(tmp_path, template)
+    wt, _ = open_branch(host, "pending")
+    (ws(wt) / "branches/P2/summary.md").write_text("未合入小结\n", encoding="utf-8")
+    commit(wt, "pending summary")
+    tip = git(wt, "rev-parse", "HEAD")
+    git(host, "checkout", "-b", "preview", tip)
+    for ids in ((), ("P2",)):
+        rc, out = par(host, "handoff", *ids)
+        assert rc == 1 and "registered base branch" in out and "未合入小结" not in out, out
+    open_branch(host, "on-preview")
+    rc, out = par(host, "handoff")
+    assert rc == 0 and "P3/summary.md" in out and "未合入小结" not in out, out
+    rc, out = par(host, "handoff", "P3", "P2")
+    assert rc == 1 and "P3/summary.md" not in out and "未合入小结" not in out, out
+    git(host, "checkout", "--detach", tip)
+    rc, out = par(host, "handoff", "P2")
+    assert rc == 1 and "未合入小结" not in out, out
+    git(host, "checkout", "main")
+    rc, out = par(host, "handoff")
+    assert rc == 0 and "尚无合入的小结" in out and "未合入小结" not in out, out
 
 
 def test_branch_closing_and_handoff_use_only_owned_files(tmp_path, template):
