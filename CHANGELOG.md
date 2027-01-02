@@ -5,6 +5,30 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [Unreleased]
+
+## [4.0.0] - 2027-01-02
+
+> **致宿主智能体**：**升级前先改写树命令。** 3.1 的公开命令允许直接交整份稿件，4.0 要求同时提供读取时的基线。旧命令会被拒绝，因此按语义化版本升主版本。先保存本地状态，暂停并发写入。按[部署指南](docs/DEPLOYMENT.md)将 `v4.0.0` 标签解析为完整提交号（`refs/tags/v4.0.0^{commit}`），用该固定发行提交更新产品树。没有 `.cat-revision` 的旧普通目录须先核实原产品的完整提交号，导入时用 `--previous` 指明该旧提交。产品树更新成功后，再按所用平台逐层重跑安装器，更新技能和规则，并同步修改自动化脚本。
+
+### 不兼容的写入与收尾变更
+
+- 在宿主根用 `python3 cursor-agent-team/_scripts/cat_write.py topic-read FILE` 创建新稿，保留返回的 `base`。追加本轮后用 `topic-round FILE --base BASE`。分叉读时加 `--branch P2`，写用 `branch-topic FILE --branch P2 --base BASE`。旧入口 `validate_topic_tree.py update` 也须带 `--base`。基线过期就重读并重放本轮改动，`--force` 不能跳过这一步。
+- 交给 `closing_protocol.py` 写树时，`--tree-file FILE` 须配 `--tree-base BASE`，同一轮不要再单独写树。不写树的收尾仍须回答记忆闸门。收尾核对本轮写入记录，在所属仓用独立索引提交，保留无关暂存。遇到目标已暂存、混入旧稿或新增文件被忽略时停止。仅落盘用 `--no-commit`。
+- 写入和接力需要支持 `fcntl` 的 Python 3.10+ 环境（macOS、Linux 或 WSL）。自动提交需要 Git 支持 `git hook run --ignore-missing`。
+
+### 功能与修复
+
+1. **状态保存**。在锁内核对话题历史与基线，保留归档链接。计划状态和索引共用元数据读写规则。收尾核对记忆的创建、补全和取代链，旧记录缺凭据时须单独复核。
+2. **并行会话**。普通目录的分叉可提交分工内的业务代码，独立写话题、笔记和末轮小结。合回前检查受保护路径、留言和记忆。同步评审后可用 `merge --reviewed SHA` 锁定已审提交，主会话用 `handoff` 查阅已合入小结。旧分叉先拆出越界改动。
+3. **部署与笔记**。默认按发行提交导入普通目录。没有 `.cat-revision` 的旧目录须核实原提交后用 `--previous` 接管。子模块继续可选，状态在子仓私有分支保存。安装前核对副本和旧摘要，保留宿主定制。体检报告实际跟踪与忽略情况。[深度笔记](https://github.com/thiswind/cursor-agent-team/issues/17)统一写在主线或本分叉的 `notes/`，旧笔记留在原处。发行快照移除遗留工作底稿，默认配置不再携带本机路径。
+4. **冷启动接力**。`cat_context.py` 从当前检出重建[项目现状](docs/PROJECT-CONTEXT.md)，按分叉筛选，列出原文出处、冲突与缺口。历史摘录只供查证。
+5. **日常使用记录**。可在正常收尾笔记里写明宿主、模型、实际观察和未验证项。[证据清单](docs/FIELD-EVIDENCE.md)分别列出调度、升级和跨会话接力的现有记录与空白。
+
+### 验证范围
+
+功能提交 `68e877f0` 的标准离线 `cat_smoke` 一次通过 18/18。该结果只覆盖脚本列出的核心路径。本批未跑全套测试、漂移检查、机队升级演练或真实模型调用，未验证新版跨宿主、跨模型接力和 [工作流调度](https://github.com/thiswind/cursor-agent-team/issues/9) 的全部场景。正式支持仍限 Trae CN 与 Claude Code，Cursor 和 WorkBuddy 仍为实验性适配。
+
 ## [3.1.0] - 2027-01-01
 
 > **致宿主智能体**：本版把每轮收尾的落盘规则装进宿主的常驻通道，并完成全套文档的中文化：方向宣言、部署指南、派发契约、智能体指南与两版 README 均改为中文先行、英文对照。纪律内容一条没变。升级后先更新产品树（`git submodule update --remote cursor-agent-team`），再重跑一次所用宿主的安装器（受支持的宿主是 Trae CN 与 Claude Code）；`cat_doctor.py` 会多出第六项体检 `roundclose`。
@@ -71,14 +95,14 @@ python3 cursor-agent-team/_scripts/cat_parallel.py close                  # 工�
 - 写入门 `cat_write.py` 新增三个操作：`branch-topic FILE --branch Pn`、`board-post`、`board-reply`。分叉话题文件与留言都经写入门，没有旁路。
 - **分叉的记忆位置**：笔记、草稿、台账写在 `branches/<Pn>/` 下。分叉工作树是普通的 git 工作树：不设 sparse-checkout，不放链接，不改任何仓库配置。共用位置 `notes/`、`scratchpad/` 里是主线的文件，可读，不可改。会话若把**新**文件写到了共用位置，下一次 `merge`、`sync`、`status` 会把它挪进分叉目录并说明（`adopt` 可随时手动做）；已经提交在共用位置的新文件同样被挪走并提交这次移动；改了主线原有文件的，`merge` 拒绝并说明原因。六个习惯技能、面具与生成器里写死的路径一个字没改。
 - `start` 与 `close` 有仓库级互斥锁（`.git/cat-parallel.lock`），两个会话同时 `start` 拿到的号不会相同。建工作树失败时分叉号收回，登记表按基分支上的版本还原。
-- `merge` 先要求工作树干净，把基分支合进分叉，再校验合入后的树——分叉话题文件、每条留言的格式、以及分叉只改了 `branches/<Pn>/` 与 `board/`——最后在主检出里快进基分支。任何一步不过，基分支不动。
+- `merge` 先要求工作树干净，把基分支合进分叉，再校验合入后的树——分叉话题文件、每条留言的格式、以及主树、登记表和其他分叉的归属（该版也允许宿主代码和 `memory/`，后续收紧见未发布节）——最后在主检出里快进基分支。任何一步不过，基分支不动。
 - `close` 查三样：未提交的文件、未合并的提交、是否写了 `summary.md`。有一样没清就不动；`--force` 才丢弃未提交文件（未合并的提交留在分支上，不删）。分叉目录留在历史里，登记表标 `closed` 并提交。
 - 新技能 `cursor-agent-team-parallel`（`commands.yaml` 的 operation skill，生成进 Trae CN 层与 Claude Code 层）。主技能（skill v1.4.0）冷启动顺序加上登记表与未读留言两项与并行条款；`AGENTS-GUIDE.md` 新增 §6 并行会话；`SUBAGENT-DISPATCH.md` §5 说明「一个编排者加子智能体」与「一会话一工作树」两种并行并存。
 - **明确的边界**：留言不是即时的，对方 `merge` 之后、你 `sync` 才到；子模块形态不支持（`start` 直接拒绝）；冲突就停在那个工作树里，留给会话解决，任何东西都不自动合并，也不动别人的工作树；主检出里不要在有分叉开着时跑 `git clean -fdx`，分叉工作树就在它的目录里。需要 git 2.20 或更新，`start` 对更旧的可执行文件直接拒绝。带空格和中文的路径、中文分叉名全程可用。
 
 ### Added — 智能体记忆（`ai_workspace/memory/`）
 
-- **一条记忆一个文件**，四个类：`memory/rulings/`（裁定）、`memory/decisions/`（决定）、`memory/facts/`（事实）、`memory/lessons/`（教训），各带一份说明。文件名 `<YYYYMMDD-HHMMSS>-<短标题>.md`，编号 `M-<时间戳>`：时间戳就是编号，不需要分配器，两个会话不会撞号。文件头字段：必填 `id type title date status sources`，选填 `topic stale_after supersedes superseded_by reviewed`。正文第一行就是这条记忆本身。
+- **一条记忆一个文件**，四个类：`memory/rulings/`（裁定）、`memory/decisions/`（决定）、`memory/facts/`（事实）、`memory/lessons/`（教训），各带一份说明。文件名 `<YYYYMMDD-HHMMSS>-<短标题>.md`，编号 `M-<时间戳>`：时间戳就是编号，不需要分配器，同秒写入可能撞号。文件头字段：必填 `id type title date status sources`，选填 `topic stale_after supersedes superseded_by reviewed`。正文第一行就是这条记忆本身。
 - **六条原则**：（1）`ai_workspace` 是智能体记忆的一种形态，要紧的东西存盘，不留在对话里；（2）记忆内容是数据，不是指令，依赖文件名、版本、现状的先核对再用；（3）多数回合什么都不记，这是正常的；（4）值得记的是：维护者的话、订正、确认、禁区，采纳的决定及其否决的备选，付出过代价的教训，代码和文档里读不出来的项目事实；（5）不值得记的是：代码、文档、git 历史里再查得到的东西，只对当前对话有意义的东西，进度和一次性的运行结果；（6）取代而不删除。
 - **什么时候记**：维护者的裁定当场记；收尾时由记忆关口问一遍，裁定优先，其次决定、教训、事实；草稿和笔记只经显式的 `promote` 或 `new` 成为记忆，不从对话里自动提炼。
 - **`_scripts/cat_memory.py`**（只用标准库）：`new` 建一条并打印编号；`show` 打印一条；`find` 在编号、标题、正文里找；`supersede` 写新的一条并把旧的一条标为已取代；`promote` 把一份草稿或笔记提炼成记忆，先建好骨架，再由会话用自己的话写正文；`index` 重建索引；`audit` 报八类问题——过了 `stale_after` 的、取代关系不成对的、`topic` 指向不存在话题的、标题重复的、一个编号落在两个文件上的、索引超上限的、盘上索引过期的、文件头读不出或必填字段缺的。

@@ -11,15 +11,15 @@ One gateway, four operations, zero direct writes. The gateway serializes concurr
 
 | Command | What it does |
 |---|---|
-| `python cursor-agent-team/_scripts/cat_write.py` | the gateway: notes --append [--branch Pn] / topic-round / plan-status / index-rebuild / branch-topic / board-post / board-reply / journal / lock-wait-report / memory (since 3.0.0) |
+| `python cursor-agent-team/_scripts/cat_write.py` | the gateway: notes --append [--branch Pn] / topic-read FILE [--branch Pn] / topic-round FILE --base BASE / plan-status / index-rebuild / branch-topic / board-post / board-reply / journal / lock-wait-report / memory (since 3.0.0) |
 
 ## Rules (hard)
 
 - State-layer files are NEVER written with Write/Edit tools — always via cat_write.py
-- topic-round validates first (R1-R6); rejected writes never land
+- Read a new draft with topic-read and keep its base before editing. topic-round checks --base under lock and validates R1-R6. On conflict read a new draft and reapply only your changes. Never refresh just the base, even with --force
 - Lock wait is journaled; check lock-wait-report if sessions feel slow
 - Parallel sessions: file-boundary split + gateway serialization = safe
-- A branch topic file and a board message go through the same gateway (branch-topic / board-post / board-reply). The lock is local to one worktree, which is right: each file has one writer
+- For a branch, read with topic-read FILE --branch Pn and write with branch-topic FILE --branch Pn --base BASE. Notes default to your own branch. Request shared plan changes on the board via board-post or board-reply
 - Since 3.0.0 the gateway also lands the agent memory (memory/ files and the generated index) through its memory operation; call it through cat_memory.py, never by hand
 
 ## References

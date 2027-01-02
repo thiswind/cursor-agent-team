@@ -19,20 +19,21 @@ stopping at the first failure with a recovery hint:
                           the answer writes no second note
   5. snapshot           : refresh the handoff snapshot note (create only if
                           --snapshot-title given)
-  6. commit             : run commit_workspace.py (add -f + assert + commit);
+  6. commit             : use commit_workspace.py (private index, verified tree);
                           the --memory files are committed with the rest
   7. round-audit        : warning only — product commits in the --audit-since
                           window that produced no new topic-tree round
 
 Usage:
-  python closing_protocol.py --tree-file /tmp/tree.md --note "did X" \
+  python closing_protocol.py --tree-file /tmp/tree.md --tree-base "$BASE" --note "did X" \
       --note-file project.md --verify-file response.md --verify-phases 4 \
-      --commit-msg "feat: X"
+      --memory-skipped "no new decisions" --commit-msg "feat: X"
 
 Exit codes: 0 all ok, 1 any step failed (see output for recovery hint).
 """
 
 import argparse
+import hashlib
 import json
 import os
 import re
@@ -87,8 +88,8 @@ def run_step(name, fn):
         print(f"[closing] step {name}: FAILED")
         for i in ([info] if isinstance(info, str) else info):
             print(f"    {i}")
-        print(f"[closing] STOPPED at step {name}. Fix the issue, re-run "
-              f"from this step (earlier steps are already done).")
+        print(f"[closing] STOPPED at step {name}. Earlier writes may remain on disk. "
+              "Inspect HEAD, staging and those files before retrying. Save only confirmed paths.")
     return ok
 
 
@@ -100,42 +101,37 @@ def _gateway_info(r) -> str:
     except (ValueError, AttributeError):
         return (r.stdout.strip() or r.stderr.strip() or f"exit {r.returncode}").splitlines()[-1]
     if isinstance(d, dict):
-        if d.get("ok"):
+        if d.get("ok", d.get("success")):
             return str(d.get("message") or "ok")
         return "; ".join(str(e) for e in d.get("errors", [])) or f"exit {r.returncode}"
     return (r.stdout.strip() or r.stderr.strip() or f"exit {r.returncode}").splitlines()[-1]
 
 
 def step_tree(args):
+    if args.tree_file and not args.tree_base:
+        return False, "missing --tree-base: run cat_write.py topic-read NEW_DRAFT and reapply changes"
     if not args.tree_file:
         uncommitted = (WORKSPACE / "temp" / "discussion_topics.md.new")
         hint = ("no --tree-file given — if you have pending topic-tree "
                 f"changes, pass them; stale file exists: {uncommitted.exists()}")
         return True, hint
+    bid = args.bid
+    op = ["branch-topic", "--branch", bid] if bid else ["topic-round"]
     r = subprocess.run(
-        [PY, str(SCRIPTS / "cat_write.py"), "--wait", "30", "topic-round",
-         args.tree_file] + (["--force"] if args.force else []),
+        [PY, str(SCRIPTS / "cat_write.py"), "--wait", "30"] + op +
+        [args.tree_file, "--base", args.tree_base] + (["--force"] if args.force else []),
         capture_output=True, text=True)
-    ok = r.returncode == 0
-    info = _gateway_info(r)
-    return ok, info
+    if r.returncode == 0:
+        receipt = json.loads(r.stdout)
+        args.owned[args.tree_path] = receipt["after"]
+        args.owned.update({Path(p): h for p, h in receipt.get("archives", {}).items()})
+    return r.returncode == 0, _gateway_info(r)
 
 
 def _branch_id() -> str:
-    """Inside a parallel branch worktree (v2.7.0) the product sits in a worktree
-    on branch cat/<Pn>-<name>; the closing record is then the branch's own and
-    lives under branches/<Pn>/notes/, or merge would refuse it as a change to a
-    main-line file. -> the branch number, or "" in the main checkout."""
-    try:
-        sys.path.insert(0, str(SCRIPTS))
-        import cat_parallel as cp
-        rule = cp.TOPIC_BRANCH_RE
-    except Exception:
-        rule = re.compile(r"^cat/(P[1-9][0-9]*)-(.+)$")
-    r = subprocess.run(["git", "rev-parse", "--abbrev-ref", "HEAD"],
-                       capture_output=True, text=True, cwd=str(PRODUCT.parent))
-    m = rule.match(r.stdout.strip()) if r.returncode == 0 else None
-    return m.group(1) if m else ""
+    import cat_write
+    bid = cat_write._current_branch_id()
+    return "" if bid == "main" else bid
 
 
 def _note_dir() -> Path:
@@ -189,13 +185,18 @@ def step_note(args):
     note_file = args.note_file or "closing-log.md"
     if args.note.strip() in _last_note_lines(note_file, 2):     # itself, or itself + the gate line
         return True, "skipped (this note is already the last line: a rerun writes nothing twice)"
-    # cat_write notes: --append MSG FILE (message first, then the target file)
+    return _append(args, args.note)
+
+
+def _append(args, text):
     r = subprocess.run(
         [PY, str(SCRIPTS / "cat_write.py"), "--wait", "30", "notes",
-         "--append", args.note, note_file] + _note_gateway_args(),
+         "--append", text, args.note_file, "--base", args.note_base] + _note_gateway_args(),
         capture_output=True, text=True)
-    ok = r.returncode == 0
-    return ok, _gateway_info(r)
+    if r.returncode == 0:
+        args.note_base = json.loads(r.stdout)["after"]
+        args.owned[args.note_path] = args.note_base
+    return r.returncode == 0, _gateway_info(r)
 
 
 def step_memory(args):
@@ -208,31 +209,35 @@ def step_memory(args):
     except Exception as e:  # pragma: no cover
         return False, [f"cat_memory.py could not be imported: {e}"]
     _ok, line = cm.gate_line(args.memory, args.memory_skipped, WORKSPACE)
+    if not _ok:
+        return False, line
     note_file = args.note_file or "closing-log.md"
     if _last_note_lines(note_file, 2) and _last_note_lines(note_file, 1)[0] == line:
         return True, "skipped (this gate line is already the last line of the closing note)"
-    r = subprocess.run(
-        [PY, str(SCRIPTS / "cat_write.py"), "--wait", "30", "notes",
-         "--append", line, note_file] + _note_gateway_args(),
-        capture_output=True, text=True)
-    return r.returncode == 0, _gateway_info(r)
+    return _append(args, line)
 
 
 def step_snapshot(args):
+    if args.summary is not None:
+        import cat_write
+        args.owned[args.summary_path] = cat_write.create_summary(args.bid, args.summary)
     if not args.snapshot_title:
-        return True, "skipped (no --snapshot-title)"
+        return True, "wrote summary.md" if args.summary else "skipped (no --snapshot-title)"
     notes = _note_dir()                 # the branch's own notes inside a branch worktree
     notes.mkdir(parents=True, exist_ok=True)
     today = datetime.now().strftime("%Y-%m-%d")
     existing = sorted(notes.glob(f"{today}-snapshot*.md"))
     for old in existing:                     # a rerun reuses the snapshot it already wrote
         try:
-            if old.read_text(encoding="utf-8").splitlines()[0].strip() == f"# {args.snapshot_title}".strip():
-                args.snapshot_path = old
+            if old.read_text(encoding="utf-8").partition("\n")[0].strip() == f"# {args.snapshot_title}".strip():
+                if not args.no_commit:
+                    _require_clean(args.root, old)
                 return True, f"reused {old.relative_to(PRODUCT.parent)} (already written by an earlier run)"
         except (OSError, UnicodeDecodeError):
             continue
-    path = notes / f"{today}-snapshot-{len(existing) + 1:02d}.md"
+    number = max((int(m[1]) for f in existing if
+                  (m := re.search(r"-snapshot-(\d+)\.md$", f.name))), default=0) + 1
+    path = notes / f"{today}-snapshot-{number:02d}.md"
     body = (
         f"# {args.snapshot_title}\n\n"
         f"> Handoff snapshot written by closing_protocol.py — {datetime.now().isoformat(timespec='seconds')}\n\n"
@@ -241,69 +246,140 @@ def step_snapshot(args):
         "## Where things stand\n\n- topic tree: \n- plans: \n\n"
         "## Next session should\n\n- \n"
     )
-    path.write_text(body, encoding="utf-8")
-    args.snapshot_path = path
+    if not args.no_commit:
+        _require_clean(args.root, path)
+        import commit_workspace as cw
+        cw.require_addable(args.root, [str(path.relative_to(args.root))])
+    with path.open("x", encoding="utf-8") as stream:
+        stream.write(body)
+    args.owned[path] = hashlib.sha256(body.encode()).hexdigest()
     return True, f"wrote {path.relative_to(PRODUCT.parent)}"
 
 
-def _uncommitted(path) -> bool:
-    """Is this file (relative to the host root) new or changed?"""
-    r = subprocess.run(["git", "status", "--porcelain", "--", str(path)],
-                       capture_output=True, text=True, cwd=str(PRODUCT.parent))
-    return r.returncode != 0 or bool(r.stdout.strip())
+def _head_bytes(root, path):
+    import commit_workspace as cw
+    if path.resolve() != path:
+        raise ValueError(f"cannot attribute a linked path: {path}")
+    name = str(path.relative_to(root))
+    cw.require_unstaged(root, [name])
+    if not cw.head(root) or not cw.git(root, "ls-tree", "-z", "HEAD", "--", name):
+        return None
+    return cw.git(root, "cat-file", "blob", "HEAD:" + name)
 
 
-def _memory_uncommitted() -> list:
-    """Memory files that are new or changed, as paths relative to the host
-    root (what commit_workspace.py takes). File by file on purpose: the
-    helper asserts per path, and a directory path does not pass that."""
-    if not (WORKSPACE / "memory").is_dir():
-        return []
-    r = subprocess.run(
-        ["git", "status", "--porcelain", "-z", "--untracked-files=all", "--",
-         str(WORKSPACE / "memory")],
-        capture_output=True, text=True, cwd=str(PRODUCT.parent))
-    if r.returncode != 0:
-        return []
-    # git prints them relative to the host root, which is the form the helper takes
-    return [entry[3:] for entry in r.stdout.split("\0") if entry.strip()]
+def _require_clean(root, path):
+    import commit_workspace as cw
+    old = _head_bytes(root, path)
+    if (old != (path.read_bytes() if path.exists() else None)
+            or cw.git(root, "diff", "--name-only", "-z", "--", str(path.relative_to(root)))):
+        raise ValueError(f"pre-existing edits in {path}. Review and save them separately, then retry.")
+
+
+def _memory_claims(args):
+    """Only explicit active IDs with matching gateway bytes. A supersede
+    also owns the exact retirement of its predecessor, never its other edits."""
+    import cat_memory as cm
+    import commit_workspace as cw
+    if not args.memory:
+        return
+    history = {}
+    for journal in sorted((WORKSPACE / "temp/cat_write_journal").glob("journal-*.jsonl")):
+        with journal.open(encoding="utf-8") as stream:
+            for line in stream:
+                entry = json.loads(line)
+                if entry.get("op") == "memory" and entry.get("outcome") in ("ok", "unverified"):
+                    for rel in entry.get("receipts", {}):
+                        history.setdefault(rel, []).append(entry)
+    records = cm.load_all(WORKSPACE)
+
+    def claim(rec, retirement=None):
+        """Walk the latest contiguous gateway changes back to HEAD or creation.
+        Only the very transaction creating a successor may claim a retirement."""
+        old = _head_bytes(args.root, rec.path)
+        base = hashlib.sha256(old).hexdigest() if old is not None else "missing"
+        wanted = current = cw.digest(rec.path)
+        if wanted == "missing":
+            raise ValueError(f"memory disappeared: {rec.rel}")
+        if current == base and retirement is None:
+            return
+        for entry in reversed(history.get(rec.rel, [])):
+            prior = entry.get("bases", {}).get(rec.rel)
+            if entry["outcome"] != "ok" or not prior or entry["receipts"][rec.rel] != current:
+                break
+            if retirement is not None:
+                if entry is not retirement:
+                    break
+                retirement = None
+            elif entry["label"] == "supersede" and prior == "missing":
+                prev = cm.find_by_id(rec.fields.get("supersedes"), records)
+                if (not prev or prev.status != "superseded" or prev.id == rec.id
+                        or prev.fields.get("superseded_by") != rec.id):
+                    raise ValueError(f"cannot identify the superseded memory for {rec.id}")
+                claim(prev, entry)
+            elif entry["label"] not in ("new", "promote", "promote-fill"):
+                break
+            if prior == base:
+                args.owned[rec.path] = wanted
+                return
+            if prior == "missing":
+                break
+            current = prior
+        raise ValueError(f"unverified memory edits: {rec.rel}. Review and commit separately.")
+
+    for mid in args.memory:
+        rec = cm.find_by_id(mid, records)
+        if not rec or not rec.active:
+            raise ValueError(f"memory ownership changed: {mid}")
+        claim(rec)
+
+
+def prepare_commit(args):
+    import commit_workspace as cw
+    args.owned = {}
+    if not args.note_file or Path(args.note_file).name != args.note_file or args.note_file.startswith("."):
+        raise ValueError("--note-file must be a bare file name")
+    args.bid = bid = _branch_id()
+    if args.summary is not None:
+        from _parallel_validation import has_summary
+        if not bid or not has_summary(args.summary):
+            raise ValueError("--summary requires a branch and a non-heading body")
+        args.summary_path = WORKSPACE / "branches" / bid / "summary.md"
+        if args.summary_path.exists() or args.summary_path.resolve() != args.summary_path:
+            raise ValueError("summary.md already exists or is linked. Review and commit it separately.")
+    args.tree_path = (WORKSPACE / "branches" / bid / "topic.md" if bid
+                      else WORKSPACE / "discussion_topics.md")
+    args.note_path = _note_dir() / args.note_file
+    args.note_base = cw.digest(args.note_path)
+    if args.no_commit:
+        return
+    args.root = cw.state_owner(PRODUCT)
+    args.start_head = cw.head(args.root)
+    cw.require_ready(args.root)
+    _require_clean(args.root, args.note_path)
+    if args.tree_file:
+        _require_clean(args.root, args.tree_path)
+    if args.summary is not None:
+        _require_clean(args.root, args.summary_path)
+    _memory_claims(args)
+    targets = [args.note_path, *args.owned]
+    if args.tree_file:
+        targets.append(args.tree_path)
+    if args.summary is not None:
+        targets.append(args.summary_path)
+    cw.require_addable(args.root, [str(p.relative_to(args.root)) for p in targets])
 
 
 def step_commit(args):
     if args.no_commit:
-        return True, "skipped (--no-commit)"
-    # commit_workspace.py takes explicit paths and touches nothing else, so
-    # hand it exactly what this protocol wrote: the topic tree (if a round was
-    # landed) and the note (if one was appended), relative to the host root.
-    # (From the protocol's first release, v0.24.0, it was called with no
-    # paths at all and the step always failed on argparse — hidden behind
-    # the --wait defect, which failed one step earlier.)
-    written = []
-    if args.tree_file:
-        written.append((WORKSPACE / "discussion_topics.md").relative_to(PRODUCT.parent))
-    if args.note or args.memory or args.memory_skipped:      # the note, or the gate line, or both
-        written.append((_note_dir() / (args.note_file or "closing-log.md")).relative_to(PRODUCT.parent))
-    # v2.7.0: notes are agent memory and tracked, so the handoff snapshot
-    # written in step 4 is committed with the round (it stayed untracked before)
-    if getattr(args, "snapshot_path", None):
-        written.append(args.snapshot_path.relative_to(PRODUCT.parent))
-    # memory files are tracked state (3.0.0): a ruling written on the spot
-    # during the round is committed with the round, whether or not --memory names it
-    written += _memory_uncommitted()
-    # a rerun of a closing whose lines were already written leaves nothing new to commit
-    written = [w for w in written if _uncommitted(w)]
-    if not written:
-        return True, ("skipped (nothing written this round: no --tree-file, no --note, "
-                      "no --snapshot-title, no --memory)")
+        return True, "skipped (--no-commit, disk only)"
+    import commit_workspace as cw
+    if cw.head(args.root) != args.start_head:
+        return False, "HEAD changed during closing. Review the files before committing."
     msg = args.commit_msg or f"chore: CAT session closing {datetime.now().strftime('%Y-%m-%d %H:%M')}"
-    r = subprocess.run(
-        [PY, str(SCRIPTS / "commit_workspace.py")] + [str(w) for w in written] + ["-m", msg],
-        capture_output=True, text=True,
-        cwd=str(PRODUCT.parent))
-    ok = r.returncode == 0
-    tail = (r.stdout.strip().splitlines() or [r.stderr.strip()])
-    info = tail[-1] if tail else ""
-    return ok, info
+    info = cw.commit_files(args.root, args.owned, msg, expected_head=args.start_head)
+    if args.root == PRODUCT:
+        info += " (product repository only, parent pointer unchanged)"
+    return True, info
 
 
 # Product paths whose change without a topic-tree round is a state gap.
@@ -319,7 +395,7 @@ def audit_round_vs_commits(since: str = "12 hours ago") -> tuple[bool, list]:
     migration session shipped v0.26–v0.29 with zero rounds (13-day gap).
     Warning-level: the closing session decides, the script only surfaces it."""
     import re
-    host = PRODUCT.parent
+    host = PRODUCT if (PRODUCT / ".git").exists() else PRODUCT.parent
     def git(*a):
         r = subprocess.run(["git", *a], capture_output=True, text=True, cwd=str(host))
         return r.returncode, r.stdout.strip()
@@ -330,9 +406,9 @@ def audit_round_vs_commits(since: str = "12 hours ago") -> tuple[bool, list]:
     shas = log.split()
     product_shas = []
     for sha in shas:
-        _, files = git("show", "--format=", "--name-only", sha)
-        rel = [f.replace(str(PRODUCT.relative_to(host)) + "/", "", 1)
-               for f in files.split() if f.startswith(str(PRODUCT.relative_to(host)))]
+        _, files = git("show", "--format=", "--name-only", "-z", sha)
+        prefix = "" if host == PRODUCT else str(PRODUCT.relative_to(host)) + "/"
+        rel = [f[len(prefix):] for f in files.split("\0") if f and f.startswith(prefix)]
         if any(p.startswith(PRODUCT_PATHS) or
                (p.count("/") == 0 and p.endswith(".md")) for p in rel):
             product_shas.append(sha)
@@ -361,6 +437,7 @@ def step_round_audit(args):
 
 def main() -> int:
     p = argparse.ArgumentParser(description="One-command session wrap-up (seven steps)")
+    p.add_argument("--tree-base", help="base from cat_write.py topic-read (required with --tree-file)")
     p.add_argument("--tree-file", help="new topic-tree content file to land via validator")
     p.add_argument("--force", action="store_true", help="pass --force to the topic-tree update")
     p.add_argument("--verify-file", help="response file to verify (with --stamp)")
@@ -372,6 +449,7 @@ def main() -> int:
                    help="memory id(s) recorded this round (cat_memory.py new / supersede / promote)")
     p.add_argument("--memory-skipped", dest="memory_skipped", metavar="REASON",
                    help="nothing worth remembering this round; REASON goes into the closing note")
+    p.add_argument("--summary", help="create this branch's final summary.md with the given body")
     p.add_argument("--snapshot-title", help="title for a handoff snapshot note")
     p.add_argument("--commit-msg", help="commit message for step 6")
     p.add_argument("--no-commit", action="store_true", help="skip step 6")
@@ -402,6 +480,12 @@ def main() -> int:
                          ensure_ascii=False))
         return 1
 
+    try:
+        prepare_commit(args)
+    except Exception as exc:
+        print(f"[closing] NOT STARTED: unable to establish commit scope: {exc}. No automatic save. --no-commit is disk only.")
+        print(json.dumps({"closing": "not-started", "steps": {"6/7": "blocked"}}))
+        return 1
     report = {}
     for name, fn in steps:
         ok = run_step(name, fn)
@@ -410,7 +494,11 @@ def main() -> int:
             print(json.dumps({"closing": "stopped", "steps": report},
                              ensure_ascii=False))
             return 1
-    print(json.dumps({"closing": "complete", "steps": report},
+    if args.bid:
+        print(f"[closing] {args.bid}: commit any remaining owned files and summary.md, "
+              "sync, verify, review and merge --reviewed SHA before close.")
+    print(json.dumps({"closing": "complete", "steps": report,
+                      "storage": "disk-only" if args.no_commit else str(args.root)},
                      ensure_ascii=False))
     return 0
 

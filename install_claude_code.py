@@ -5,7 +5,7 @@ Usage:
     python3 cursor-agent-team/install_claude_code.py
 
 Prerequisites:
-    git submodule add https://github.com/thiswind/cursor-agent-team.git cursor-agent-team
+    Use a pinned plain directory (default) or submodule. See docs/DEPLOYMENT.md.
 """
 
 import os
@@ -56,18 +56,6 @@ SKILL_DIRS = [
 ]
 
 
-def _load_owned_files(info_path):
-    """Read the previously-installed file list so re-installs can overwrite
-    owned files without touching user-added files (same pattern as
-    install_trae_cn.py)."""
-    import json
-    try:
-        with open(info_path, "r", encoding="utf-8") as f:
-            return set(json.load(f).get("files", []))
-    except (FileNotFoundError, ValueError):
-        return set()
-
-
 def main():
     script_path = os.path.abspath(__file__)
     submodule_dir = u.get_submodule_dir(script_path)
@@ -86,6 +74,9 @@ def main():
     u.colored_print(f"✓ {msg}", "green")
     print()
 
+    layer = u.InstallLayer(project_root, submodule_dir, ".claude", "claude_code",
+                           COMMAND_FILES + RULE_FILES, SKILL_DIRS)
+
     print("Step 2: Creating directory structure...")
     u.ensure_dir(os.path.join(project_root, ".claude", "commands"))
     u.ensure_dir(os.path.join(project_root, ".claude", "rules"))
@@ -99,8 +90,7 @@ def main():
     if ok is True:
         u.colored_print("✓ ai_workspace generated", "green")
     elif ok is False:
-        u.colored_print(f"Warning: ai_workspace generation failed: {err}", "yellow")
-        print("  (Install continues; you may need to run generate_ai_workspace.py manually.)")
+        raise SystemExit(f"ai_workspace generation failed: {err}")
     else:
         u.colored_print("Step 2b: Skipped (no ai_workspace_config.json)", "yellow")
     print()
@@ -116,40 +106,14 @@ def main():
     u.print_memory_note(project_root, submodule_dir)
     print()
 
-    print("Step 3: Copying Claude Code commands and rules...")
-    installed, failed = u.copy_files(COMMAND_FILES + RULE_FILES, submodule_dir, project_root)
-    if failed:
-        u.colored_print(f"Error: {len(failed)} file(s) failed to copy", "red")
-        sys.exit(1)
-    u.colored_print("✓ Commands and rules copied", "green")
-    print()
-
-    print("Step 3b: Copying frontier-agent skills...")
-    info_path = os.path.join(project_root, ".claude", ".cursor-agent-team-installed")
-    owned_files = _load_owned_files(info_path)
-    installed_skills, failed_skills = u.copy_dirs(
-        SKILL_DIRS, submodule_dir, project_root, owned_files=owned_files
-    )
-    if failed_skills:
-        u.colored_print(f"Error: {len(failed_skills)} skill(s) failed to copy", "red")
-        sys.exit(1)
-    installed += installed_skills
-    u.colored_print("✓ Frontier-agent skills copied (.claude/skills/)", "green")
-    print()
-
-    print("Step 4: Recording installation information...")
+    print("Step 3: Installing platform layer...")
     version = u.get_version(submodule_dir)
-    info_path = os.path.join(project_root, ".claude", ".cursor-agent-team-installed")
-    u.write_install_info(info_path, version, "claude_code", installed)
+    installed = layer.install(version)
     u.colored_print("✓ Installation information recorded", "green")
     print()
 
-    print("Step 5: Checking git tracking hints...")
-    u.warn_if_ignored(project_root, SUBMODULE_NAME)
-    print()
-
     print("=" * 42)
-    u.colored_print("Installation completed successfully!", "green")
+    u.colored_print("Platform layer installed. Review state tracking above before closing.", "green")
     print("=" * 42)
     print()
     print("Installed items:")
@@ -171,12 +135,10 @@ def main():
     print("  A frontier agent that auto-discovers skills can run CAT without slash commands.")
     print()
     u.print_git_tracking_note([
-        ".gitmodules",
-        SUBMODULE_NAME,
         ".claude/commands/",
         ".claude/rules/",
         ".claude/skills/",
-    ])
+    ], submodule_dir)
     print()
     print("Persona System:")
     print(f"  To enable persona, edit: {SUBMODULE_NAME}/config/persona_config.yaml")

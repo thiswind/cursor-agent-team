@@ -18,6 +18,8 @@ import sys
 from datetime import datetime
 from pathlib import Path
 
+# Writable destinations only. new_scaffold's initial "draft" is read by
+# metadata() and render_index(), but a status update cannot roll back to it.
 VALID_STATES = {
     "pending", "in_progress", "completed", "paused", "closed", "active"
 }
@@ -27,17 +29,44 @@ WORKSPACE_ROOT = SCRIPT_DIR.parent / "ai_workspace"
 
 TOPIC_UPDATE_HINT = "Review discussion_topics.md and update topic status if this plan completes the topic."
 
-STATUS_PATTERNS = [
-    re.compile(r"^(?P<prefix>\s*-\s*Status:\s*)(?P<value>\S+)(?P<suffix>.*)$", re.MULTILINE),
-    re.compile(r"^(?P<prefix>\s*\*\*Status\*\*:\s*)(?P<value>\S+)(?P<suffix>.*)$", re.MULTILINE),
-    re.compile(r"^(?P<prefix>\s*Status:\s*)(?P<value>\S+)(?P<suffix>.*)$", re.MULTILINE),
-]
+# Shipped plans use blockquoted bold keys. Older plans use plain keys,
+# some with a list marker. Only the front section describes the whole plan.
+FIELD = re.compile(
+    r"^(?P<prefix>[ \t]*(?:>[ \t]*)?(?:-[ \t]*)?(?:\*\*)?"
+    r"(?P<key>Status|Created|Last Updated)(?:\*\*)?:[ \t]*)"
+    r"(?P<value>[^\s]+)(?P<suffix>[^\n]*)$", re.M | re.I)
 
-LAST_UPDATED_PATTERNS = [
-    re.compile(r"^(?P<prefix>\s*-\s*Last Updated:\s*)(?P<value>.+)$", re.MULTILINE),
-    re.compile(r"^(?P<prefix>\s*\*\*Last Updated\*\*:\s*)(?P<value>.+)$", re.MULTILINE),
-    re.compile(r"^(?P<prefix>\s*Last Updated:\s*)(?P<value>.+)$", re.MULTILINE),
-]
+
+def metadata_end(text):
+    boundary = re.search(r"^(?:##+[ \t]|---[ \t]*$)", text, re.M)
+    return boundary.start() if boundary else len(text)
+
+
+def metadata(text):
+    result = {}
+    for field in FIELD.finditer(text[:metadata_end(text)]):
+        # Earlier helpers inserted the real status before the quoted seed.
+        result.setdefault(field["key"].lower(), field["value"])
+    return result
+
+
+def render_index(plans):
+    rows = []
+    for plan in sorted(plans.glob("PLAN-*.md")):
+        if not plan.is_file():
+            continue
+        text = plan.read_text(encoding="utf-8")
+        heading = re.search(r"^#[ \t]+(.+)$", text, re.M)
+        title = (heading[1].strip() if heading else plan.stem).replace("|", "&#124;")
+        fields = metadata(text)
+        status = fields.get("status", "unknown")
+        created = fields.get("created", "")
+        if not re.fullmatch(r"\d{4}-\d{2}-\d{2}", created):
+            created = ""
+        rows.append(f"| [{plan.stem}]({plan.name}) | {title} | {status} | {created} |")
+    return ("# Plans Index (auto-generated — rebuild via cat_write.py index-rebuild)\n\n"
+            "| File | Title | Status | Created |\n"
+            "|---|---|---|---|\n" + "\n".join(rows) + "\n"), len(rows)
 
 
 def normalize_plan_id(plan_id: str) -> str:
@@ -48,61 +77,38 @@ def normalize_plan_id(plan_id: str) -> str:
     return f"PLAN-{plan_id}"
 
 
-def replace_first(patterns, content: str, replacement: str) -> tuple[str, bool]:
-    """Replace the first matching metadata line."""
-    for pattern in patterns:
-        if pattern.search(content):
-            return pattern.sub(replacement, content, count=1), True
-    return content, False
-
-
-def insert_metadata_after_title(content: str, status: str, timestamp: str) -> str:
-    """Insert metadata after the first Markdown heading."""
-    lines = content.splitlines()
-    metadata = [f"- Status: {status}", f"- Last Updated: {timestamp}"]
-
-    if lines and lines[0].startswith("#"):
-        insert_at = 1
-        if len(lines) > 1 and lines[1].strip() == "":
-            insert_at = 2
-        return "\n".join(lines[:insert_at] + metadata + [""] + lines[insert_at:]) + ("\n" if content.endswith("\n") else "")
-
-    return "\n".join(metadata + ["", content])
-
-
 def update_metadata(content: str, status: str, timestamp: str) -> str:
-    """Update or insert Status and Last Updated metadata."""
-    original = content
+    end = metadata_end(content)
+    prefix = content[:end]
+    fields = metadata(content)
+    seen = set()
 
-    content, has_status = replace_first(
-        STATUS_PATTERNS,
-        content,
-        lambda match: f"{match.group('prefix')}{status}{match.group('suffix')}",
-    )
-    content, has_last_updated = replace_first(
-        LAST_UPDATED_PATTERNS,
-        content,
-        lambda match: f"{match.group('prefix')}{timestamp}",
-    )
+    def change(m):
+        key = m["key"].lower()
+        if key == "created":
+            return m[0]
+        if key in seen:
+            return ""  # legacy duplicate in the same metadata block
+        seen.add(key)
+        if key == "status":
+            return m["prefix"] + status + m["suffix"]
+        if fields.get("status") == status:
+            return m[0]
+        return m["prefix"] + timestamp
 
-    if has_status and has_last_updated:
-        return content
-
-    if not has_status and not has_last_updated:
-        return insert_metadata_after_title(original, status, timestamp)
-
-    lines = content.splitlines()
-    insert_at = 1 if lines and lines[0].startswith("#") else 0
-    if len(lines) > insert_at and lines[insert_at].strip() == "":
-        insert_at += 1
-
-    additions = []
-    if not has_status:
-        additions.append(f"- Status: {status}")
-    if not has_last_updated:
-        additions.append(f"- Last Updated: {timestamp}")
-
-    return "\n".join(lines[:insert_at] + additions + lines[insert_at:]) + ("\n" if content.endswith("\n") else "")
+    prefix = FIELD.sub(change, prefix)
+    extra = []
+    if "status" not in seen:
+        extra.append(f"- Status: {status}")
+    if "last updated" not in seen:
+        extra.append(f"- Last Updated: {timestamp}")
+    if extra:
+        pos = prefix.find("\n") + 1 if prefix.startswith("# ") else 0
+        if not pos and prefix.startswith("# "):
+            prefix += "\n"
+            pos = len(prefix)
+        prefix = prefix[:pos] + "\n".join(extra) + "\n" + prefix[pos:]
+    return prefix + content[end:]
 
 
 def append_execution_record(content: str, status: str, timestamp: str, session: str | None, note: str | None) -> str:
@@ -145,24 +151,37 @@ def update_plan_content(content: str, status: str, timestamp: str, session: str 
 
 
 def update_index_content(content: str, plan_id: str, status: str) -> tuple[str, bool]:
-    """Update a Markdown table row in plans/INDEX.md."""
-    lines = content.splitlines()
-    changed = False
+    """Match exact IDs in both legacy and regenerated tables. Return found."""
+    lines = content.splitlines(keepends=True)
+    header = None
+    found = False
     for i, line in enumerate(lines):
-        if plan_id not in line or "|" not in line:
+        if not line.startswith("|"):
+            header = None
             continue
-        cells = line.split("|")
-        # A normal five-column table has leading/trailing empty cells:
-        # ['', plan, topic, summary, status, source, '']
-        if len(cells) >= 6:
-            cells[4] = f" {status} "
+        cells = re.split(r"(?<!\\)\|", line)
+        labels = [cell.strip().lower() for cell in cells]
+        if len(labels) > 2 and labels[1] in ("id", "plan", "file"):
+            header = labels
+            continue
+        if len(cells) < 2:
+            continue
+        label = cells[1].strip()
+        match = re.fullmatch(r"\[([^]]+)\]\([^)]+\)", label)
+        key = (match[1] if match else label).removesuffix(".md")
+        if key != plan_id:
+            continue
+        if found or not header or header.count("status") != 1 or len(cells) != len(header):
+            raise ValueError(f"ambiguous index row for {plan_id}")
+        col = header.index("status")
+        if cells[col].strip() != status:
+            cells[col] = f" {status} "
             lines[i] = "|".join(cells)
-            changed = True
-            break
-    return "\n".join(lines) + ("\n" if content.endswith("\n") else ""), changed
+        found = True
+    return "".join(lines), found
 
 
-def update_plan_status(plan_id: str, status: str, workspace: Path, session: str | None = None,
+def _update_plan_status(plan_id: str, status: str, workspace: Path, session: str | None = None,
                        note: str | None = None, dry_run: bool = False) -> dict:
     """Update plan status and index. Returns JSON-serializable result."""
     normalized_plan_id = normalize_plan_id(plan_id)
@@ -206,22 +225,29 @@ def update_plan_status(plan_id: str, status: str, workspace: Path, session: str 
     if index_path.exists():
         try:
             index_content = index_path.read_text(encoding="utf-8")
-            new_index_content, index_changed = update_index_content(index_content, normalized_plan_id, status)
-            if index_changed:
+            new_index_content, found = update_index_content(index_content, normalized_plan_id, status)
+            if new_index_content != index_content:
                 result["updated"].append(str(index_path))
-            else:
+            elif not found:
                 result["warnings"].append("Plan not found in plans/INDEX.md; index was not updated")
         except Exception as exc:
-            result["warnings"].append(f"Cannot update plans/INDEX.md: {exc}")
+            result["errors"].append(f"Cannot update plans/INDEX.md: {exc}")
+            return result
     else:
         result["warnings"].append("plans/INDEX.md not found; index was not updated")
 
     if not dry_run:
+        from cat_write import atomic_replace
         try:
             if new_plan_content != plan_content:
-                plan_path.write_text(new_plan_content, encoding="utf-8")
+                atomic_replace(plan_path, new_plan_content)
             if index_content is not None and new_index_content is not None and new_index_content != index_content:
-                index_path.write_text(new_index_content, encoding="utf-8")
+                try:
+                    atomic_replace(index_path, new_index_content)
+                except OSError:
+                    if new_plan_content != plan_content:
+                        atomic_replace(plan_path, plan_content)
+                    raise
         except Exception as exc:
             result["success"] = False
             result["errors"].append(f"Write failed: {exc}")
@@ -232,10 +258,25 @@ def update_plan_status(plan_id: str, status: str, workspace: Path, session: str 
     return result
 
 
+def update_plan_status(plan_id: str, status: str, workspace: Path, session=None,
+                       note=None, dry_run=False) -> dict:
+    if dry_run:
+        return _update_plan_status(plan_id, status, workspace, session, note, True)
+    from cat_write import gateway, _current_branch_id
+    try:
+        if _current_branch_id(workspace) != "main":
+            raise ValueError("shared plans are main session only: ask on the board")
+    except ValueError as exc:
+        return {"success": False, "errors": [str(exc)]}
+    with gateway(30, workspace=workspace):
+        return _update_plan_status(plan_id, status, workspace, session, note)
+
+
 def main():
     parser = argparse.ArgumentParser(description="Update cursor-agent-team plan status bookkeeping")
     parser.add_argument("plan_id", help="Plan ID, e.g. PLAN-B-001 or B-001")
-    parser.add_argument("--status", required=True, choices=sorted(VALID_STATES), help="New plan status")
+    parser.add_argument("--status", required=True, choices=sorted(VALID_STATES),
+                        help="New plan status (draft is a scaffold-only initial state)")
     parser.add_argument("--session", help="Optional crew session path to record")
     parser.add_argument("--note", help="Optional execution note")
     parser.add_argument("--dry-run", action="store_true", help="Preview changes without writing files")

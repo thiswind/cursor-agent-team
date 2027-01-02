@@ -9,7 +9,7 @@ Usage:
     workbuddy dispatch to their dedicated installer entrypoints (side-targets).
 
 Prerequisites:
-    git submodule add https://github.com/thiswind/cursor-agent-team.git cursor-agent-team
+    Use a pinned plain directory (default) or submodule. See docs/DEPLOYMENT.md.
 """
 
 import argparse
@@ -78,6 +78,9 @@ def install_cursor():
     print()
 
     # Step 2: Create directories
+    layer = u.InstallLayer(project_root, submodule_dir, ".cursor", "cursor",
+                           COMMAND_FILES + RULE_FILES)
+
     print("Step 2: Creating directory structure...")
     u.ensure_dir(os.path.join(project_root, ".cursor", "commands"))
     u.ensure_dir(os.path.join(project_root, ".cursor", "rules"))
@@ -91,8 +94,7 @@ def install_cursor():
     if ok is True:
         u.colored_print("✓ ai_workspace generated", "green")
     elif ok is False:
-        u.colored_print(f"Warning: ai_workspace generation failed: {err}", "yellow")
-        print("  (Install continues; you may need to run generate_ai_workspace.py manually.)")
+        raise SystemExit(f"ai_workspace generation failed: {err}")
     else:
         u.colored_print("Step 2b: Skipped (no ai_workspace_config.json)", "yellow")
     print()
@@ -108,45 +110,15 @@ def install_cursor():
     u.print_memory_note(project_root, submodule_dir)
     print()
 
-    # Step 2c: Ownership protection — detect host edits to owned files
-    info_path = os.path.join(project_root, ".cursor", ".cursor-agent-team-installed")
-    if os.path.isfile(info_path):
-        owned, edited = u.detect_local_edits(info_path, project_root)
-        if edited:
-            u.colored_print(
-                f"Warning: {len(edited)} installer-owned file(s) have LOCAL "
-                "edits that re-installing would overwrite:", "yellow")
-            for rel in edited:
-                print(f"    {rel}")
-            print("  Back them up now (they will be overwritten in Step 3).")
-            print()
-
-    # Step 3: Copy files
-    print("Step 3: Copying files...")
-    all_files = COMMAND_FILES + RULE_FILES
-    installed, failed = u.copy_files(all_files, submodule_dir, project_root)
-    if failed:
-        u.colored_print(f"Error: {len(failed)} file(s) failed to copy", "red")
-        sys.exit(1)
-    u.colored_print("✓ Files copied", "green")
-    print()
-
-    # Step 4: Installation record
-    print("Step 4: Recording installation information...")
+    print("Step 3: Installing platform layer...")
     version = u.get_version(submodule_dir)
-    info_path = os.path.join(project_root, ".cursor", ".cursor-agent-team-installed")
-    u.write_install_info(info_path, version, "cursor", installed)
+    installed = layer.install(version)
     u.colored_print("✓ Installation information recorded", "green")
-    print()
-
-    # Step 5: Check git tracking hints
-    print("Step 5: Checking git tracking hints...")
-    u.warn_if_ignored(project_root, SUBMODULE_NAME)
     print()
 
     # Summary
     print("=" * 42)
-    u.colored_print("Installation completed successfully!", "green")
+    u.colored_print("Platform layer installed. Review state tracking above before closing.", "green")
     print("=" * 42)
     print()
     print("Installed items:")
@@ -157,11 +129,9 @@ def install_cursor():
     u.print_other_platform_note(project_root, version, ".cursor", SUBMODULE_NAME)
     u.print_command_summary(COMMAND_FILES, "You can now use the following commands in Cursor:")
     u.print_git_tracking_note([
-        ".gitmodules",
-        SUBMODULE_NAME,
         ".cursor/commands/",
         ".cursor/rules/",
-    ])
+    ], submodule_dir)
     print()
     print("Persona System:")
     print(f"  To enable persona, edit: {SUBMODULE_NAME}/config/persona_config.yaml")

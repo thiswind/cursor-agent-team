@@ -5,7 +5,7 @@ agent_created: true
 ---
 # CAT Operation Skill — Session Closing (seven steps, one command)
 
-Seven steps become one command (the first five were prompt paragraphs; the round audit was added 2026-11-30, the memory gate in 3.0.0). Each step other than the memory gate is skipped when its argument is absent, so partial closings stay honest; the commit step runs commit_workspace.py (add -f + per-path assert), the same helper shipped in v0.23.0.
+Seven steps become one command (the first five were prompt paragraphs; the round audit was added 2026-11-30, the memory gate in 3.0.0). Each step other than the memory gate is skipped when its argument is absent, so partial closings stay honest. For a tree use `cat_write.py topic-read FILE` and pass `--tree-file FILE --tree-base BASE` after editing the new draft. Read with `--branch Pn` inside a parallel branch. Closing targets your branch topic and notes. Add `--summary TEXT` once on the final round. Commit other owned paths separately, sync, verify, review and merge before close. Main uses `cat_parallel.py handoff` to collect summaries. On conflict reread and reapply this round only. Do not publish the draft twice.
 
 **The memory gate (step 4, 3.0.0).** Closing asks whether anything this round is worth remembering — rulings first, then decisions, lessons, facts. Answer it one of two ways, and either answer is written into the closing note:
 - something is: write it (`cat_memory.py new` or `supersede`), then
@@ -13,14 +13,14 @@ Seven steps become one command (the first five were prompt paragraphs; the round
 - nothing is: pass `--memory-skipped "REASON"`. Most rounds remember
   nothing; that is normal.
 
-With neither, the protocol does not start: the gate is decided before any step writes anything, so a rerun with the answer writes no second note. The gate has to be answered; the answer does not have to be a memory. Memory files written during the round (a ruling taken down on the spot) are committed with the round whether or not `--memory` names them.
+With neither, the protocol does not start: the gate is decided before any step writes anything, so a rerun with the answer writes no second note. The gate has to be answered; the answer does not have to be a memory. Only named new memories matching gateway receipts travel with the closing, including any verified predecessor retirement. Skipping never sweeps up older files. Resolve pre-existing drafts and staged targets separately. The commit uses a private index in the owning repository. In a submodule use a private local branch. The parent pointer stays unchanged. Git exclusions block new targets. Review them or use `--no-commit` for disk only.
 
 ## The scripts (single source of truth)
 
 | Command | What it does |
 |---|---|
-| `python cursor-agent-team/_scripts/closing_protocol.py` | orchestrator: --tree-file / --verify-file / --note / --memory ID... | --memory-skipped REASON / --snapshot-title / --commit-msg |
-| `python cursor-agent-team/_scripts/commit_workspace.py` | add -f + per-path tracked assert + commit (v0.23.0) |
+| `python cursor-agent-team/_scripts/closing_protocol.py` | orchestrator: --tree-file FILE --tree-base BASE / --verify-file / --note / --memory ID... | --memory-skipped REASON / --snapshot-title / --summary TEXT / --commit-msg |
+| `python cursor-agent-team/_scripts/commit_workspace.py` | commit explicitly owned whole files via a private index and verify the commit tree |
 
 ## Rules (hard)
 

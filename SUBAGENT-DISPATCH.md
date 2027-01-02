@@ -72,3 +72,5 @@
 并行的子智能体写的文件不能重叠，用 `--boundary` 把边界写进提示；话题树只由编排者写。同时最多 3 个子智能体在跑，多出来的排队，等有空位再派。宿主可以用环境变量 `CAT_WORKFLOW_MAX_CONCURRENCY` 调低这个数，调高无效。数字用 `python3 cursor-agent-team/_scripts/dispatch_header.py --print-concurrency-limit` 取，别凭记忆。
 
 这是两种并行里的一种。另一种是每个会话一个工作树，见 `docs/DEPLOYMENT.md` 的「并行会话」一节。从分叉会话里派出的子智能体在那个工作树里干活。
+
+真实任务需要留下调度依据时，编排者可把并发时间、回执和核对过的路径记在当轮收尾笔记里。见[日常使用记录](docs/FIELD-EVIDENCE.md)。无需新增派发或改变回执字段。

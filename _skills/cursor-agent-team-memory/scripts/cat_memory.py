@@ -6,8 +6,8 @@ the docs or the git log: the owner's rulings, decisions and what they
 rejected, lessons that would be re-learned the hard way, and project facts.
 One memory is one Markdown file under one of four class directories, with a
 machine-readable header. The file name is `<YYYYMMDD-HHMMSS>-<slug>.md` and
-the id is `M-<YYYYMMDD-HHMMSS>`, so two sessions never allocate the same id
-and there is no allocator to lock. Nothing is ever deleted: an outdated
+the id is `M-<YYYYMMDD-HHMMSS>`, so sessions writing in the same second can
+collide. Integration checks the candidate for duplicate IDs. Nothing is ever deleted: an outdated
 memory is superseded by a new one and stays in the tree.
 
 The index is a CACHE. It is generated from the headers into the ignored
@@ -204,7 +204,7 @@ def parse_frontmatter(text: str):
     header = "\n".join(lines[:end]) if end is not None else text
     if CONFLICT_RE.search(header):
         return {}, text, ["unresolved git conflict markers in the header — resolve the file by "
-                          "hand (keep one successor, supersede the other), then run audit again"]
+                          "hand (preserve the base chain, see AGENTS-GUIDE.md §7.7), then run audit again"]
     if end is None:
         return {}, text, ["header not closed (no second '---' line)"]
     fields, problems, current = {}, [], None
@@ -932,7 +932,8 @@ def audit(workspace: Path = None) -> dict:
                 f["unpaired_supersede"].append(
                     {"id": m.id, "supersedes": sup,
                      "why": f"{sup} is not superseded by {m.id} (two sessions superseded it: a person "
-                            "reconciles — keep one successor, retire the other without its supersedes line)"})
+                            "reconciles — preserve the base chain, supersede its tip with a new record if the "
+                            "branch wins, retire only the unpublished proposal without its supersedes line)"})
     f["unknown_topics"] = sorted(
         ({"id": m.id, "topic": m.topic, "file": m.rel}
          for m in active if m.topic and m.topic not in known_topics(ws)),

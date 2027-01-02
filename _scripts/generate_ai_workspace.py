@@ -2,8 +2,7 @@
 """
 Generate ai_workspace from config at install time.
 PLAN-AF-001: single config (JSON) at cursor-agent-team root; this script creates
-dirs and writes seed files. Symlinks at notes/ and inspiration_capital/cards are
-removed first if present.
+dirs and writes seed files. Existing files are kept. Refuse linked paths.
 """
 
 import json
@@ -73,13 +72,13 @@ def _root_readme():
 
 | 东西 | 路径 | 命名或写法 |
 |------|------|------|
-| 话题树 | `discussion_topics.md` | 只经 `cursor-agent-team/_scripts/cat_write.py topic-round` 写 |
+| 话题树 | `discussion_topics.md` | 先用 `cursor-agent-team/_scripts/cat_write.py topic-read FILE` 取新稿，再用 `topic-round FILE --base BASE` 写 |
 | 深度笔记 | `notes/` | `note_<主题>_YYYYMMDD.md` |
 | 一次任务的笔记 | `scratchpad/notes/` | `note_<主题>_YYYYMMDD.md` |
 | 计划 | `plans/` | `PLAN-<话题号>-<序号>.md` |
 | 需求 | `agent_requirements/` | `AGENT-REQUIREMENT-<话题号>-<序号>.md` |
 | 会话记录 | `crew/sessions/`、`prompt_engineer/sessions/`、`spec_translator/sessions/` | `session_YYYYMMDD_HHMMSS/` |
-| 分叉话题 | `branches/<分叉号>/topic.md` | `cursor-agent-team/_scripts/cat_write.py branch-topic` 写，编号带分叉前缀 |
+| 分叉话题 | `branches/<分叉号>/topic.md` | `cursor-agent-team/_scripts/cat_write.py topic-read FILE --branch Pn` 取新稿，`branch-topic FILE --branch Pn --base BASE` 写，编号带分叉前缀 |
 | 留言 | `board/<编号>-<简名>.md` | `cursor-agent-team/_scripts/cat_parallel.py board post` 或 `board reply` |
 | 记忆 | `memory/<类别>/` | `<YYYYMMDD-HHMMSS>-<短标题>.md`，由 `cursor-agent-team/_scripts/cat_memory.py` 写 |
 | 灵感卡脚本 | `inspiration_capital/scripts/` | `create_card.py`、`draw_cards.py` |
@@ -88,11 +87,11 @@ def _root_readme():
 
 ## 笔记放两处
 
-跨会话的深度笔记放 `notes/`，一次任务的笔记放 `scratchpad/notes/`。写笔记的入口只有 `cursor-agent-team/_scripts/cat_write.py notes --append`，它写的是 `notes/`；带上 `--branch <分叉号>` 时写 `branches/<分叉号>/notes/`，收尾一步在分叉里会自己带上这个选项。主线里，收尾一步写的收尾记录和交接快照也在 `notes/`。`scratchpad/notes/` 没有专门的入口，只有 `cursor-agent-team/_scripts/new_scaffold.py new-session` 能在那里起一份 `session_*.md`。一次任务的笔记直接在这里写文件。两处都入库。
+跨会话的深度笔记放 `notes/`，一次任务的笔记放 `scratchpad/notes/`。追加深度笔记用 `cursor-agent-team/_scripts/cat_write.py notes --append`，它在主线写 `notes/`，在分叉自动写 `branches/<分叉号>/notes/`，显式给出的 `--branch <分叉号>` 必须与本分叉一致。主线里，收尾一步写的收尾记录和交接快照也在 `notes/`。`scratchpad/notes/` 没有专门的入口，只有 `cursor-agent-team/_scripts/new_scaffold.py new-session` 能在那里起一份 `session_*.md`。一次任务的笔记直接在这里写文件。两处默认都可入库。旧笔记留在原位，引用时注明原路径。
 
 ## 禁止事项
 
-- 话题树只经 `cursor-agent-team/_scripts/cat_write.py topic-round` 写，它先校验再落盘。
+- 话题树先用 `cursor-agent-team/_scripts/cat_write.py topic-read FILE` 取新稿，再用 `topic-round FILE --base BASE` 写。BASE 取自读取时的 base，冲突后重读新稿，只重放本轮改动。
 - 分叉话题和留言只经 `cat_write.py` 写（`branch-topic`、`board-post`、`board-reply`），分叉里用 `cursor-agent-team/_scripts/cat_parallel.py board post`；`merge` 会核对留言的格式和发信人。
 - 不手改 `branches/INDEX.md`，它由 `cat_parallel.py` 的 `start` 和 `close` 维护。
 - 计划不存到 `plans/` 之外：`plan-status` 和 `index-rebuild` 只认这个目录里的文件。
@@ -115,9 +114,9 @@ branches/INDEX.md
 board/README.md
 ```
 
-`memory/` 整个目录也受保护，这是另一条规则。这份清单要和脚本里的保持一致。
+`memory/` 和各层 `notes/` 默认都受保护，包括旧笔记和分叉笔记。这份清单要和脚本里的保持一致。
 
-清理命令是 `python3 cursor-agent-team/_scripts/cleanup_ai_workspace.py --older-than <天数>`。它会走遍 `ai_workspace/` 下的每个文件，删掉修改时间超过指定天数、又不受保护的那些。笔记、草稿、账本和留言都在其内，它们都是入库的记忆。先加 `--dry-run` 看一遍清单，再决定删不删：`python3 cursor-agent-team/_scripts/cleanup_ai_workspace.py --older-than <天数> --dry-run`。
+清理命令是 `python3 cursor-agent-team/_scripts/cleanup_ai_workspace.py --older-than <天数>`。它会走遍 `ai_workspace/` 下的每个文件，删掉修改时间超过指定天数、又不受保护的那些。草稿、账本和留言都在其内，它们都是入库的记忆。先加 `--dry-run` 看一遍清单，再决定删不删：`python3 cursor-agent-team/_scripts/cleanup_ai_workspace.py --older-than <天数> --dry-run`。
 
 ## 目录结构
 
@@ -207,7 +206,7 @@ def _memory_readme():
 
 ## 文件格式
 
-文件名是 `<YYYYMMDD-HHMMSS>-<短标题>.md`，编号是 `M-<YYYYMMDD-HHMMSS>`。编号就是时间戳，两个会话不会撞号，也不需要发号器。文件放在四个类别目录之一：`memory/rulings/`、`memory/decisions/`、`memory/facts/`、`memory/lessons/`，由类别决定。
+文件名是 `<YYYYMMDD-HHMMSS>-<短标题>.md`，编号是 `M-<YYYYMMDD-HHMMSS>`。编号精确到秒。不同工作树同秒写入可能撞号，合回前要在分叉解决。文件放在四个类别目录之一：`memory/rulings/`、`memory/decisions/`、`memory/facts/`、`memory/lessons/`，由类别决定。
 
 文件头是机器可读的头部：
 
@@ -441,8 +440,8 @@ Topic: Example
 
 ## Discoveries
 
-1. This is an example note under `notes/`.
-2. Use it as a template for discussion notes.
+1. Deep notes live under `ai_workspace/notes/` on main and `ai_workspace/branches/<Pn>/notes/` in a branch.
+2. Append through `cat_write.py notes --append`. Keep working notes in scratchpad/notes/ and leave old notes in place.
 
 ## Thoughts
 
@@ -508,7 +507,7 @@ def get_default_config():
 
 `/discuss` 生成的执行计划放这里，一个计划一个文件，`INDEX.md` 是它们的索引。本文件的路径都相对 `ai_workspace/`。
 
-计划的状态用 `plan-status` 改，索引用 `index-rebuild` 重建；这两条命令只在 `plans/` 里找计划。文件的命名见主说明 `README.md` 的速查表。
+用 `update_plan_status.py PLAN-ID --status completed` 更新计划状态和已有索引行。步骤勾选用 `cat_write.py plan-status`。用 `cat_write.py index-rebuild` 从 `PLAN-*.md` 重建文件、标题、状态和创建日期四列。文件的命名见主说明 `README.md` 的速查表。
 
 **Last Updated**: 2027-01-01
 """,
@@ -559,7 +558,7 @@ def get_default_config():
 
 这个目录里只有宿主自己的 `include.txt`。本文件的路径都相对 `ai_workspace/`。
 
-并行会话是可选的工作方式。主会话用 `python3 cursor-agent-team/_scripts/cat_parallel.py start --name <名字>` 给每个并行会话开一个工作树，每个分叉自己的东西放在 `branches/<分叉号>/`，留言板在 `board/`。怎么运作见 `cursor-agent-team/docs/DEPLOYMENT.md` 的「并行会话」一节。
+并行会话是可选的工作方式。主会话用 `python3 cursor-agent-team/_scripts/cat_parallel.py start --name <名字>` 给每个并行会话开一个工作树，每个分叉按分工改宿主业务代码，话题和笔记放在 `branches/<分叉号>/`，留言板在 `board/`，结构化记忆放在 `memory/`。同步并评审后按序快进。怎么运作见 `cursor-agent-team/docs/DEPLOYMENT.md` 的「并行会话」一节。
 
 `include.txt` 列的是 git 忽略、但新工作树需要的文件，比如本地的 `.env`。一行一个路径，相对宿主根目录；从 `#` 起到行尾是注释；可以是目录。`start` 开分叉时把列出的每一项拷进新工作树，主检出里没有的会提示一句、跳过去。它默认是空的。宿主根目录下的安装层（`.claude/`、`.trae/` 等）不用列：宿主没有跟踪它们时，`start` 会自己拷。
 
@@ -571,13 +570,13 @@ def get_default_config():
 
 | 分叉目录里 | 是什么 | 谁来写 |
 |------|------|------|
-| `topic.md` | 这个分叉的话题树，格式和校验器同主话题树，编号带分叉前缀，如 `P2`、`P2.1` | `cursor-agent-team/_scripts/cat_write.py branch-topic` |
-| `notes/`、`scratchpad/` | 分叉自己的笔记、草稿和账本，入库，靠合并流动 | 会话，照平常的路径写；经 `notes --append` 写的笔记带上 `--branch <分叉号>` |
-| `summary.md` | 留给后面会话的几句结论，`close` 会要它 | 会话 |
+| `topic.md` | 这个分叉的话题树，格式和校验器同主话题树，编号带分叉前缀，如 `P2`、`P2.1` | `cursor-agent-team/_scripts/cat_write.py topic-read FILE --branch Pn` 取新稿，`branch-topic FILE --branch Pn --base BASE` |
+| `notes/`、`scratchpad/` | 分叉自己的笔记、草稿和账本，入库，靠合并流动 | 分叉会话。`notes --append` 和收尾记录自动写入本分叉 |
+| `summary.md` | 结论、验证、遗留和下一步，提交并合回再 `close` | 分叉末轮用 `closing_protocol.py --summary` 新建，主会话用 `cat_parallel.py handoff` 汇总 |
 
 分叉的工作树在宿主根目录下的 `.cat/worktrees/<分叉号>-<名字>/`，在分支 `cat/<分叉号>-<名字>` 上。`branches/INDEX.md` 是登记表，由 `cursor-agent-team/_scripts/cat_parallel.py` 的 `start` 和 `close` 写，不要手改。
 
-记忆写进分叉目录。工作树里共用的 `notes/` 和 `scratchpad/` 放的是主线的文件：可以读；主线原有的文件不要改，要改就另存成新文件。写在共用位置的新文件，下一次运行 `merge`、`sync`、`status` 或 `adopt` 时会被挪进分叉目录。主话题树只由主会话写，分叉要改主线，到留言板给 main 发请求。
+宿主业务代码按分工修改。笔记和草稿写进分叉目录，结构化记忆经 `cat_memory.py` 写进共用的 `memory/`。工作树里共用的 `notes/` 和 `scratchpad/` 放的是主线的文件：可以读；主线原有的文件不要改，要改就另存成新文件。写在共用位置的新文件，可用 `adopt` 搬进分叉目录，普通 `merge`、`sync`、`status` 也会尝试搬动。主话题树只由主会话写，分叉要改主线，到留言板给 main 发请求。
 
 命令和机制见 `cursor-agent-team/docs/DEPLOYMENT.md` 的「并行会话」一节。
 
@@ -598,7 +597,7 @@ def get_default_config():
 
 三条命令都写成 `python3 cursor-agent-team/_scripts/cat_parallel.py board <子命令>` 的形式。`--to` 写一个分叉号、`main` 或 `all`。
 
-`merge` 会拒收格式不对的留言：六个字段缺了一个，`id` 或 `from` 和文件名对不上，`to` 不是分叉号也不是 `main` 或 `all`，`time` 的格式不对，主题或正文是空的。它还要求发信方是本分叉，`refs` 指的留言存在。
+`merge` 会拒收格式不对的留言：六个字段缺了一个，`id` 或 `from` 和文件名对不上，`to` 不是分叉号也不是 `main` 或 `all`，`time` 的格式不对，主题或正文是空的。只收本分叉新增的留言，旧留言不得改删或挪走。编号不能重复，`refs` 指向已有留言。
 
 留言不是即时的：要等发信的分叉 `merge`、收信的分叉 `sync`，对方才看得到。`merge`、`sync`、`status` 跑完都会打印新留言，打印的同时也把游标推过去，它们打印过的就算已读；冷启动时主技能的阅读顺序会让会话跑一次 `board unread`。
 
@@ -630,7 +629,7 @@ def get_default_config():
 
 | 东西 | 目录 | 说明 |
 |------|------|------|
-| 一次任务的笔记 | `notes/` | 跨会话的深度笔记放 ai_workspace/ 根下的 `notes/`，见主说明的「笔记放两处」 |
+| 一次任务的笔记 | `notes/` | 跨会话深度笔记经 `cat_write.py notes --append` 追加到 `ai_workspace/notes/`，分叉自动写自己的 `notes/`。旧笔记不搬删 |
 | 临时脚本 | `scripts/` | |
 | 分析结果 | `analysis/` | |
 | 文稿草稿 | `drafts/` | writer 面具和 discuss 面具用的 |
@@ -654,35 +653,6 @@ def load_config(config_path):
         return json.load(f)
 
 
-def remove_symlinks_if_any(ai_workspace_root):
-    """Remove symlinks at notes and inspiration_capital/cards if they are symlinks."""
-    for subpath in ["notes", "inspiration_capital/cards"]:
-        p = Path(ai_workspace_root) / subpath
-        if p.exists() and p.is_symlink():
-            p.unlink()
-
-
-def should_write_file(rel_path: str, out_path: Path, *, force: bool) -> bool:
-    """
-    PLAN-AF-002: Non-destructive defaults.
-
-    - Always write: README files and templates (stable guidance).
-    - Write-if-missing: everything else (indexes, topic tree, examples, etc.).
-    - Force mode overrides and writes everything.
-    """
-    if force:
-        return True
-
-    # Always-write (safe guidance)
-    if rel_path == "README.md" or rel_path.endswith("/README.md"):
-        return True
-    if rel_path.startswith("templates/"):
-        return True
-
-    # Default: do not overwrite existing user/history/index/example files
-    return not out_path.exists()
-
-
 def run(cursor_agent_team_root, config_path=None, *, force: bool = False):
     """
     Generate ai_workspace under cursor_agent_team_root from config.
@@ -699,19 +669,24 @@ def run(cursor_agent_team_root, config_path=None, *, force: bool = False):
     dirs = config.get("directories", [])
     files = config.get("files", {})
 
-    # (a) Remove symlinks first
-    remove_symlinks_if_any(ai_workspace)
-
-    # (b) Create directories (parent-before-child already in DEFAULT_DIRECTORIES)
+    for name in [*dirs, *files]:
+        rel = Path(name)
+        if not rel.parts or rel.is_absolute() or ".." in rel.parts:
+            raise ValueError(f"invalid workspace path: {name}")
+        current = root
+        for part in ("ai_workspace", *rel.parts):
+            current = current / part
+            if current.is_symlink():
+                raise ValueError(f"linked workspace path left untouched: {current}")
     for d in dirs:
         (ai_workspace / d).mkdir(parents=True, exist_ok=True)
-
-    # (c) Write files
     for rel_path, content in files.items():
         out_path = ai_workspace / rel_path
         out_path.parent.mkdir(parents=True, exist_ok=True)
-        if should_write_file(rel_path, out_path, force=force):
-            out_path.write_text(content, encoding="utf-8")
+        if not force and out_path.is_file():
+            continue
+        with out_path.open("w" if force else "x", encoding="utf-8") as out:
+            out.write(content)
 
 
 def main():

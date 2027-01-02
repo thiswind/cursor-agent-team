@@ -28,7 +28,7 @@ def make_host(tmp: Path, nested_ignore: bool = True) -> Path:
 
 class TestCommitWorkspace(unittest.TestCase):
 
-    def test_silent_ignore_trapped_and_fixed(self):
+    def test_ignored_new_file_refused(self):
         import tempfile
         with tempfile.TemporaryDirectory() as td:
             host = make_host(Path(td))
@@ -38,10 +38,11 @@ class TestCommitWorkspace(unittest.TestCase):
             r = subprocess.run(
                 [sys.executable, str(SCRIPT), note_rel, "-m", "closing"],
                 cwd=str(host), capture_output=True, text=True, env=env)
-            self.assertEqual(r.returncode, 0, msg=r.stdout + r.stderr)
+            self.assertEqual(r.returncode, 1, msg=r.stdout + r.stderr)
+            self.assertIn("Git ignores", r.stdout)
             log = subprocess.run(["git", "log", "--name-only", "--oneline", "-1"],
                                  cwd=str(host), capture_output=True, text=True).stdout
-            self.assertIn("note_x.md", log)
+            self.assertNotIn("note_x.md", log)
 
     def test_check_only_detects_untracked(self):
         import tempfile

@@ -19,7 +19,8 @@ Operations (whitelist — unregistered targets are REJECTED):
                    [--branch Pn]  ... to ai_workspace/branches/Pn/notes/FILE instead:
                                   inside a parallel branch worktree the closing
                                   record is the branch's own (v2.7.0 / 3.0.0)
-  topic-round      FILE        replace the topic tree with FILE's content
+  topic-read       NEW_DRAFT   copy a baseline (optionally --branch Pn) and report base
+  topic-round      FILE --base BASE  replace only if that baseline is still current
                               (validates via validate_topic_tree first)
   plan-status      PLAN-ID ST  set/clear plan checkboxes by marker id
   index-rebuild                rebuild plans/INDEX.md from plan files
@@ -35,12 +36,14 @@ Operations (whitelist — unregistered targets are REJECTED):
 
 Usage:
   python cat_write.py notes --append "message" project-x.md
-  python cat_write.py topic-round /tmp/tree_new.md [--force]
+  python cat_write.py topic-read /tmp/tree_new.md  # edit the draft and keep the returned base
+  python cat_write.py topic-round /tmp/tree_new.md --base "$BASE"
   python cat_write.py plan-status PLAN-V024-001 x2 done
   python cat_write.py index-rebuild
   python cat_write.py journal --tail 5
   python cat_write.py lock-wait-report
-  python cat_write.py branch-topic /tmp/branch_round.md --branch P2
+  python cat_write.py topic-read /tmp/branch_round.md --branch P2
+  python cat_write.py branch-topic /tmp/branch_round.md --branch P2 --base "$BASE"
   python cat_write.py board-post --to all --subject "接口定稿" --body-file body.md
   python cat_write.py board-reply 20261231-143005-P2-001 --body-file reply.md
 
@@ -129,14 +132,15 @@ def journal_append(record: dict) -> None:
         f.write(json.dumps(entry, ensure_ascii=False) + "\n")
 
 
-def gateway(wait: float):
+def gateway(wait: float, *, workspace=None):
     """Context manager: acquire the global gateway lock or time out."""
     import contextlib
 
     @contextlib.contextmanager
     def _ctx():
-        WORKSPACE.joinpath("temp").mkdir(parents=True, exist_ok=True)
-        fd = os.open(str(LOCK_PATH), os.O_RDWR | os.O_CREAT, 0o644)
+        lock = LOCK_PATH if workspace is None else workspace / "temp/cat_write.lock"
+        lock.parent.mkdir(parents=True, exist_ok=True)
+        fd = os.open(str(lock), os.O_RDWR | os.O_CREAT, 0o644)
         t0 = time.time()
         acquired = False
         try:
@@ -179,7 +183,7 @@ def op_notes_append(args) -> dict:
     rel = args.file
     if rel.startswith("notes/"):
         rel = rel[len("notes/"):]
-    if not rel or "/" in rel or rel.startswith("."):
+    if not rel or "/" in rel or "\\" in rel or rel.startswith("."):
         return {"ok": False, "errors": [
             "notes FILE must be a bare filename under ai_workspace/notes/ "
             f"(got: {args.file!r})"]}
@@ -187,7 +191,14 @@ def op_notes_append(args) -> dict:
         return {"ok": False, "errors": ["--append MSG must be non-empty"]}
 
     branch = getattr(args, "branch", None)
+    owner = _current_branch_id()
+    if owner != "main":
+        if branch and branch != owner:
+            return {"ok": False, "errors": [f"write notes only for {owner}"]}
+        branch = owner
     if branch:
+        if owner == "main":
+            return {"ok": False, "errors": ["write branch notes in the branch worktree"]}
         if not re.fullmatch(r"P[1-9][0-9]*", branch):
             return {"ok": False, "errors": [f"--branch must be a branch number such as P2 (got {branch!r})"]}
         # a parallel session's closing record is the branch's own and travels by merge
@@ -195,13 +206,19 @@ def op_notes_append(args) -> dict:
     else:
         folder, shown = WORKSPACE / "notes", f"notes/{rel}"
     target = folder / rel
+    if target.resolve() != target:
+        return {"ok": False, "errors": ["refusing a linked note path"]}
     target.parent.mkdir(parents=True, exist_ok=True)
 
     stamp = datetime.now().strftime("%Y-%m-%d %H:%M")
     line = f"- [{stamp}] {args.msg.strip()}\n"
 
     with gateway(args.wait) as waited:
-        old = target.read_text(encoding="utf-8") if target.exists() else ""
+        data = target.read_bytes() if target.exists() else None
+        actual = hashlib.sha256(data).hexdigest() if data is not None else "missing"
+        if getattr(args, "base", None) not in (None, actual):
+            return {"ok": False, "errors": ["closing note changed, review the existing file first"]}
+        old = (data or b"").decode("utf-8")
         if old and not old.endswith("\n"):
             old += "\n"
         new = old + line
@@ -210,48 +227,12 @@ def op_notes_append(args) -> dict:
             "op": "notes-append", "target": shown,
             "wait_s": round(waited, 3), "md5_after": _md5(new),
         })
-    return {"ok": True, "message": f"appended to {shown}", "line": line.strip()}
+    return {"ok": True, "message": f"appended to {shown}", "line": line.strip(),
+            "after": hashlib.sha256(new.encode()).hexdigest()}
 
 
 # ---------------------------------------------------------------------------
 # Operation: topic-round (validator reuse, function-level import)
-# ---------------------------------------------------------------------------
-
-def op_topic_round(args) -> dict:
-    src = Path(args.file)
-    if not src.is_file():
-        return {"ok": False, "errors": [f"input file not found: {args.file}"]}
-
-    try:
-        import validate_topic_tree as vtt
-    except Exception as e:  # pragma: no cover
-        return {"ok": False, "errors": [f"validator import failed: {e}"]}
-
-    new_content = src.read_text(encoding="utf-8")
-
-    with gateway(args.wait) as waited:
-        try:
-            result = vtt.update_topic_tree(
-                new_content, dry_run=False, force=args.force,
-                strict=getattr(args, "strict", False))
-        except Exception as e:
-            journal_append({"op": "topic-round", "outcome": "crash",
-                            "error": str(e), "wait_s": round(waited, 3)})
-            return {"ok": False, "errors": [
-                f"validator crashed (write rejected): {e}"]}
-
-        journal_append({
-            "op": "topic-round",
-            "outcome": "ok" if result.get("success") else "rejected",
-            "wait_s": round(waited, 3),
-            "md5_after": _md5(new_content) if result.get("success") else None,
-            "errors": result.get("errors", [])[:3],
-        })
-    return result
-
-
-# ---------------------------------------------------------------------------
-# Operation: branch-topic (parallel sessions, v2.7.0)
 # ---------------------------------------------------------------------------
 
 BRANCH_RE = re.compile(r"^P[1-9][0-9]*$")
@@ -263,49 +244,79 @@ def _branch_topic_path(branch: str) -> Path:
     if not BRANCH_RE.match(branch or ""):
         raise ValueError(f"branch must be a branch number such as P2 (got {branch!r})")
     bdir = WORKSPACE / "branches" / branch
-    if not bdir.is_dir():
+    if not bdir.is_dir() or bdir.resolve() != bdir or (bdir / "topic.md").is_symlink():
         raise ValueError(f"branch {branch} is not registered: no {bdir} — "
                          "open the branch first: cat_parallel.py start --name ...")
     return bdir / "topic.md"
 
 
-def op_branch_topic(args) -> dict:
-    src = Path(args.file)
-    if not src.is_file():
-        return {"ok": False, "errors": [f"input file not found: {args.file}"]}
+def _topic_path(branch):
+    owner = _current_branch_id()
+    if owner != "main" and branch != owner:
+        raise ValueError(f"use topic-read FILE --branch {owner} and branch-topic FILE --branch {owner} --base BASE")
+    return _branch_topic_path(branch) if branch is not None else WORKSPACE / "discussion_topics.md"
 
-    try:
-        import validate_topic_tree as vtt
-    except Exception as e:  # pragma: no cover
-        return {"ok": False, "errors": [f"validator import failed: {e}"]}
 
+def op_topic_read(args):
+    """Create a new draft and return the digest of exactly the bytes copied."""
     try:
-        target = _branch_topic_path(args.branch)
+        target = _topic_path(args.branch)
+        with gateway(args.wait):
+            data = target.read_bytes() if target.exists() else None
+            draft = Path(args.file)
+            if draft.resolve() == target.resolve():
+                raise ValueError("use a separate draft file")
+            draft.parent.mkdir(parents=True, exist_ok=True)
+            with draft.open("xb") as out:
+                out.write(data or b"")
+        return {"ok": True, "file": args.file,
+                "base": hashlib.sha256(data).hexdigest() if data is not None else "missing"}
+    except (OSError, ValueError) as e:
+        return {"ok": False, "errors": [f"topic-read requires a new draft path: {e}"]}
+
+
+def land_topic(content, *, base, branch=None, strict=False, force=False, wait=DEFAULT_WAIT):
+    """One compare-and-write path for both CLIs, including installed copies."""
+    import validate_topic_tree as vtt
+    try:
+        target = _topic_path(branch)
     except ValueError as e:
-        return {"ok": False, "errors": [str(e)]}
+        return {"success": False, "errors": [str(e)]}
+    with gateway(wait) as waited:
+        if branch and _current_branch_id() == "main" and target.exists():
+            return {"success": False, "errors": ["update a branch topic in its own worktree"]}
 
-    new_content = src.read_text(encoding="utf-8")
+        def record(result, landed=None):
+            journal_append({
+                "op": "branch-topic" if branch else "topic-round", "branch": branch,
+                "outcome": "ok" if result["success"] else "rejected",
+                "wait_s": round(waited, 3), "base": base,
+                "md5_after": hashlib.md5(landed).hexdigest()[:12] if landed is not None else None,
+                "archives": result.get("archives", {}),
+                "errors": result.get("errors", [])[:3],
+            })
 
-    with gateway(args.wait) as waited:
         try:
-            result = vtt.update_topic_tree(
-                new_content, dry_run=False, force=args.force,
-                strict=getattr(args, "strict", False),
-                target=str(target), branch=args.branch)
-        except Exception as e:
-            journal_append({"op": "branch-topic", "outcome": "crash",
-                            "error": str(e), "wait_s": round(waited, 3)})
-            return {"ok": False, "errors": [
-                f"validator crashed (write rejected): {e}"]}
+            result = vtt._update_locked(content, target, base=base, branch=branch,
+                                        strict=strict, force=force, workspace=WORKSPACE,
+                                        on_publish=record)
+        except (OSError, ValueError) as e:
+            result = {"success": False, "errors": [f"topic write failed: {e}"]}
+        if not result["success"]:
+            try:
+                record(result)
+            except OSError as e:
+                result["errors"].append(f"journal unavailable: {e}")
+        return result
 
-        journal_append({
-            "op": "branch-topic", "branch": args.branch,
-            "outcome": "ok" if result.get("success") else "rejected",
-            "wait_s": round(waited, 3),
-            "md5_after": _md5(new_content) if result.get("success") else None,
-            "errors": result.get("errors", [])[:3],
-        })
-    return result
+
+def op_topic_round(args):
+    try:
+        content = Path(args.file).read_text(encoding="utf-8")
+    except (OSError, ValueError) as e:
+        return {"success": False, "errors": [str(e)]}
+    return land_topic(content, base=args.base, branch=getattr(args, "branch", None),
+                      strict=args.strict, force=args.force, wait=args.wait)
 
 
 # ---------------------------------------------------------------------------
@@ -357,7 +368,7 @@ def validate_board_message(text: str, filename: str) -> list:
     errors = []
     msg = parse_board_message(text)
     h = msg["header"]
-    m = BOARD_FILE_RE.match(filename)
+    m = BOARD_FILE_RE.fullmatch(filename)
     if not m:
         return [f"board file name must be <YYYYMMDD-HHMMSS>-<from>-<nnn>[-<slug>].md (got {filename})"]
     expected_id = f"{m.group(1)}-{m.group(2)}-{m.group(3)}"
@@ -373,12 +384,14 @@ def validate_board_message(text: str, filename: str) -> list:
     if h["to"] not in ("all", "main") and not BRANCH_RE.match(h["to"]):
         errors.append(f"board message {filename}: to must be a branch number (P2) or all/main (got {h['to']!r})")
     try:
-        datetime.strptime(h["time"], "%Y-%m-%dT%H:%M:%S")
+        when = datetime.strptime(h["time"], "%Y-%m-%dT%H:%M:%S")
+        if when.strftime("%Y%m%d-%H%M%S") != m.group(1):
+            errors.append(f"board message {filename}: time does not match filename")
     except ValueError:
         errors.append(f"board message {filename}: time must be YYYY-MM-DDTHH:MM:SS (got {h['time']!r})")
     if not h["subject"]:
         errors.append(f"board message {filename}: subject is empty")
-    if not msg["body"]:
+    if not msg["body"].strip():
         errors.append(f"board message {filename}: body is empty")
     return errors
 
@@ -414,17 +427,41 @@ def find_board_message(message_id: str, ws: Path = None):
     return None
 
 
-def _current_branch_id() -> str:
-    """Who is writing: `main`, or the branch number when this checkout is a
-    branch worktree on cat/<Pn>-<name>."""
-    try:
-        r = subprocess.run(["git", "rev-parse", "--abbrev-ref", "HEAD"],
-                           cwd=str(WORKSPACE.parent), capture_output=True,
-                           text=True, timeout=10)
-        m = re.match(r"^cat/(P[1-9][0-9]*)-", r.stdout.strip())
-        return m.group(1) if m else "main"
-    except Exception:
+def _current_branch_id(workspace=None) -> str:
+    """A CAT worktree must never silently fall back to main on a Git error."""
+    host = (workspace or WORKSPACE).parent.parent
+    managed = host.parent.name == "worktrees" and host.parent.parent.name == ".cat"
+    here = Path.cwd()
+    for ancestor in (here, *here.parents):
+        if ancestor.parent.name == "worktrees" and ancestor.parent.parent.name == ".cat":
+            if ancestor != host:
+                raise ValueError("wrong checkout: use this worktree's own scripts and unset CAT overrides")
+            break
+    if not managed and not (host / ".git").is_file():
         return "main"
+    result = subprocess.run(["git", "symbolic-ref", "--quiet", "--short", "HEAD"],
+                            cwd=host, capture_output=True, text=True)
+    name = result.stdout.strip()
+    if managed and (result.returncode or name != "cat/" + host.name):
+        raise ValueError("wrong branch or detached HEAD in a CAT worktree")
+    match = re.fullmatch(r"cat/(P[1-9][0-9]*)-.+", name)
+    if managed and not match:
+        raise ValueError("unrecognised CAT worktree")
+    return match.group(1) if match else "main"
+
+
+def create_summary(branch, body):
+    """Publish a final handoff once. Existing summaries need explicit review."""
+    if branch == "main" or branch != _current_branch_id():
+        raise ValueError("a summary belongs to the current CAT branch")
+    path = _branch_topic_path(branch).with_name("summary.md")
+    data = f"# {branch}\n\n{body.strip()}\n".encode()
+    with gateway(DEFAULT_WAIT):
+        with path.open("xb") as stream:
+            stream.write(data)
+        journal_append({"op": "branch-summary", "branch": branch,
+                        "target": str(path.relative_to(WORKSPACE))})
+    return hashlib.sha256(data).hexdigest()
 
 
 def _read_body(args) -> str:
@@ -443,7 +480,7 @@ def _read_body(args) -> str:
 def _render_board_message(mid, sender, to, when, subject, refs, body) -> str:
     lines = [f"id: {mid}", f"from: {sender}", f"to: {to}", f"time: {when}",
              f"subject: {subject}", "refs: " + (", ".join(refs) if refs else ""), ""]
-    return "\n".join(lines) + body + "\n"
+    return "\n".join(lines) + "\n" + body + "\n"
 
 
 def _write_board_message(args, sender, to, subject, refs, body=None) -> dict:
@@ -466,6 +503,8 @@ def _write_board_message(args, sender, to, subject, refs, body=None) -> dict:
     subject = subject.replace("\\", "")
 
     board = WORKSPACE / "board"
+    if board.resolve() != board:
+        return {"ok": False, "errors": ["refusing a linked board path"]}
     with gateway(args.wait) as waited:
         board.mkdir(parents=True, exist_ok=True)
         now = datetime.now()
@@ -557,6 +596,8 @@ def op_plan_status(args) -> dict:
 
     new_text = "".join(out)
     with gateway(args.wait) as waited:
+        if plan_path.read_text(encoding="utf-8") != "".join(lines):
+            return {"ok": False, "errors": ["plan changed since it was read, retry this step"]}
         atomic_replace(plan_path, new_text)
         journal_append({
             "op": "plan-status", "target": f"plans/{plan_path.name}",
@@ -575,32 +616,16 @@ def op_index_rebuild(args) -> dict:
     if not plans_dir.is_dir():
         return {"ok": False, "errors": ["no plans/ directory"]}
 
-    rows = []
-    for p in sorted(plans_dir.glob("*.md")):
-        if p.name == "INDEX.md":
-            continue
-        text = p.read_text(encoding="utf-8")
-        m = re.search(r"^#\s+(.*)$", text, re.M)
-        title = m.group(1).strip() if m else p.stem
-        s = re.search(r"\*\*Status\*\*:\s*([^\n(]+)", text)
-        status = s.group(1).strip() if s else "unknown"
-        d = re.search(r"\*\*Created\*\*:\s*(\d{4}-\d{2}-\d{2})", text)
-        created = d.group(1) if d else ""
-        link = p.name
-        rows.append(f"| {link} | {title} | {status} | {created} |")
-
-    content = (
-        "# Plans Index (auto-generated — rebuild via cat_write.py index-rebuild)\n\n"
-        "| File | Title | Status | Created |\n"
-        "|---|---|---|---|\n" + "\n".join(rows) + "\n"
-    )
+    from update_plan_status import render_index
     target = plans_dir / "INDEX.md"
     with gateway(args.wait) as waited:
-        atomic_replace(target, content)
+        content, count = render_index(plans_dir)
+        if not target.exists() or target.read_text(encoding="utf-8") != content:
+            atomic_replace(target, content)
         journal_append({"op": "index-rebuild", "target": "plans/INDEX.md",
-                        "rows": len(rows), "wait_s": round(waited, 3),
+                        "rows": count, "wait_s": round(waited, 3),
                         "md5_after": _md5(content)})
-    return {"ok": True, "message": f"INDEX.md rebuilt ({len(rows)} plans)"}
+    return {"ok": True, "message": f"INDEX.md rebuilt ({count} plans)"}
 
 
 # ---------------------------------------------------------------------------
@@ -677,6 +702,44 @@ def _full_md5(text: str) -> str:
     return hashlib.md5(text.encode("utf-8")).hexdigest()
 
 
+def _memory_bases(label, creates, replaces, originals):
+    """Certify only known transitions, from locked bytes, never caller digests."""
+    import cat_memory as cm
+
+    def record(item, text):
+        return cm.Memory(item[1], item[0], *cm.parse_frontmatter(text))
+
+    bases = {}
+    new = None
+    if len(creates) == 1 and label in ("new", "promote", "supersede"):
+        new = record(creates[0], creates[0][2])
+        if not new.active:
+            return {}
+        bases[new.rel] = "missing"
+        if label != "supersede":
+            return bases if not replaces and not new.fields.get("supersedes") else {}
+    elif label != "promote-fill" or creates:
+        return {}
+    if len(replaces) != 1:
+        return {}
+    rel, target, content, _ = replaces[0]
+    raw = originals[target]
+    text = raw.decode("utf-8")
+    old = record(replaces[0], text)
+    if not old.active:
+        return {}
+    if new is not None:  # successor creation and retirement in one transaction
+        if new.fields.get("supersedes") != old.id or content != cm._retire(text, new.id):
+            return {}
+    else:
+        filled = record(replaces[0], content)
+        if (not old.body.lstrip().startswith(cm.TODO_MARK) or not filled.body.strip()
+                or filled.fields != old.fields or content != cm.compose(old.fields, filled.body)):
+            return {}
+    bases[rel] = hashlib.sha256(raw).hexdigest()
+    return bases
+
+
 def op_memory(payload: dict, wait: float) -> dict:
     """Land a memory transaction: `creates` (must not exist) and `replaces`
     (the file must still hold the text whose md5 the caller read) in ONE
@@ -740,6 +803,9 @@ def op_memory(payload: dict, wait: float) -> dict:
             journal_append({"op": "memory", "label": label, "outcome": "rejected",
                             "errors": late[:5], "wait_s": round(waited, 3)})
             return {"ok": False, "errors": late}
+        # Capture the actual preimages before adding derived index files.
+        originals = {target: target.read_bytes() for _, target, *_ in replaces}
+        bases = _memory_bases(label, creates, replaces, originals)
         # The index is derived HERE, under the lock and before anything lands,
         # from what is on disk plus the memory files of this transaction, and
         # lands in the same take. A memory write and its index therefore stand
@@ -775,6 +841,8 @@ def op_memory(payload: dict, wait: float) -> dict:
                 landed_creates.append(target)
                 atomic_replace(target, content)
             for _rel, target, content, _digest in replaces:
+                if target in originals and target.read_bytes() != originals[target]:
+                    raise OSError(f"{_rel} changed before replacement")
                 landed_replaces.append((target, target.read_text(encoding="utf-8")))
                 atomic_replace(target, content)
         except OSError as e:
@@ -802,10 +870,18 @@ def op_memory(payload: dict, wait: float) -> dict:
                 old.unlink()
             except OSError:
                 pass
-        journal_append({"op": "memory", "label": label, "outcome": "ok",
+        # Only named, byte-identical writes can later be claimed at closing.
+        receipts = {rel: hashlib.sha256(content.encode()).hexdigest()
+                    for rel, _, content, *_rest in creates + replaces if rel.startswith("memory/")}
+        verified = all(target.read_bytes() == content.encode()
+                       for rel, target, content, *_ in creates + replaces if rel in receipts)
+        journal_append({"op": "memory", "label": label, "outcome": "ok" if verified else "unverified",
+                        "receipts": receipts, "bases": bases if verified else {},
                         "creates": [c[0] for c in creates],
                         "replaces": [r[0] for r in replaces],
                         "wait_s": round(waited, 3)})
+        if not verified:
+            return {"ok": False, "errors": ["memory changed after writing. Inspect files before retrying."]}
     return {"ok": True, "label": label,
             "index": {rel: content.count("\n") for rel, content in index.items()},
             "message": f"{len(creates)} created, {len(replaces)} replaced (index included)"}
@@ -824,12 +900,18 @@ def main() -> int:
     sub = p.add_subparsers(dest="op", required=True)
 
     sp = sub.add_parser("notes", help="append a line to ai_workspace/notes/FILE")
+    sp.add_argument("--base", help="require this note digest before appending")
     sp.add_argument("--append", dest="msg", required=True, metavar="MSG")
     sp.add_argument("file", metavar="FILE")
     sp.add_argument("--branch", help="a parallel branch number (P2): write branches/<Pn>/notes/FILE")
 
+    sp = sub.add_parser("topic-read", help="copy current topic tree to a NEW draft and print its base")
+    sp.add_argument("file", metavar="DRAFT")
+    sp.add_argument("--branch", metavar="Pn")
+
     sp = sub.add_parser("topic-round", help="replace topic tree (validated)")
     sp.add_argument("file", metavar="FILE")
+    sp.add_argument("--base", help="base from topic-read, required even with --force")
     sp.add_argument("--force", action="store_true")
     sp.add_argument("--strict", action="store_true")
 
@@ -845,6 +927,7 @@ def main() -> int:
     sp.add_argument("file", metavar="FILE")
     sp.add_argument("--branch", required=True, metavar="Pn",
                     help="the branch number (P2)")
+    sp.add_argument("--base", help="base from topic-read, required even with --force")
     sp.add_argument("--force", action="store_true")
     sp.add_argument("--strict", action="store_true")
 
@@ -869,16 +952,18 @@ def main() -> int:
     args = p.parse_args()
 
     try:
+        if args.op in ("index-rebuild", "plan-status") and _current_branch_id() != "main":
+            raise ValueError("shared plans are main session only: ask on the board")
         if args.op == "notes":
             result = op_notes_append(args)
-        elif args.op == "topic-round":
+        elif args.op == "topic-read":
+            result = op_topic_read(args)
+        elif args.op in ("topic-round", "branch-topic"):
             result = op_topic_round(args)
         elif args.op == "plan-status":
             result = op_plan_status(args)
         elif args.op == "index-rebuild":
             result = op_index_rebuild(args)
-        elif args.op == "branch-topic":
-            result = op_branch_topic(args)
         elif args.op == "board-post":
             result = op_board_post(args)
         elif args.op == "board-reply":
@@ -894,6 +979,9 @@ def main() -> int:
                 result = {"ok": False, "errors": [f"memory: stdin is not JSON: {e}"]}
         else:  # pragma: no cover
             result = {"ok": False, "errors": [f"unknown op {args.op}"]}
+    except ValueError as e:
+        print(json.dumps({"ok": False, "errors": [str(e)]}, ensure_ascii=False))
+        return 1
     except GatewayLockTimeout as e:
         print(json.dumps({"ok": False, "errors": [str(e)]}, ensure_ascii=False))
         return 3

@@ -52,7 +52,11 @@ python cursor-agent-team/ai_workspace/inspiration_capital/scripts/draw_cards.py 
 3. If ambiguous, ask the user to choose between 2-3 possible topics
 4. Update the topic tree only through the write gateway (the validator runs inside it):
    ```bash
-   python cursor-agent-team/_scripts/cat_write.py topic-round <file holding the whole new tree>
+   # Main only. In a branch use topic-read FILE --branch Pn and branch-topic FILE --branch Pn --base BASE.
+   # Choose a new DRAFT path. Save the returned base as BASE, then edit the draft.
+   python cursor-agent-team/_scripts/cat_write.py topic-read "$DRAFT"
+   python cursor-agent-team/_scripts/cat_write.py topic-round "$DRAFT" --base "$BASE"
+   # On conflict read a fresh draft and reapply only this round.
    ```
 5. Minimal action rule: only read project files when the user mentions them or they are needed to answer. "Where are we?" → topic tree only.
 

@@ -138,32 +138,35 @@ CAT 把这条线写进了规则：
 
 彼此独立的会话也可以并行：每个会话一个 git 工作树、一份自己的分叉话题文件，靠随合并流动的共享留言板协调（`cat_parallel.py start`）。这是可选项：只用一个会话时照旧在主检出里工作，什么都没变。规则见 `AGENTS-GUIDE.md` §6。后续会话没法从代码、文档和 git 历史里读出来的东西，记在 `ai_workspace/memory/`，一条记忆一个文件（`_scripts/cat_memory.py`）；规则见 `AGENTS-GUIDE.md` §7。
 
+新会话可运行 `python3 cursor-agent-team/_scripts/cat_context.py`，按[项目接力](docs/PROJECT-CONTEXT.md)中的办法回查进度、风险和下一步。摘要随读随建，不用另填表。换模型、换宿主或并行派活时，可在日常笔记里留下[使用证据](docs/FIELD-EVIDENCE.md)。
+
 在 Trae CN、Cursor 和 Claude Code 三个宿主上，每个面具也是一条斜杠命令，想直接用哪个就敲哪个：`/crew`、`/discuss`、`/writer`、`/prompt_engineer`、`/spec_translator`、`/workflow`。在 WorkBuddy 上，同样的面具是 skill，直接以 `/cursor-agent-team-<面具名>` 调用。
 
 ---
 
 ## 7 安装
 
-需要一个能运行 Python 3 的环境，四个宿主任选。**受支持的宿主是 Trae CN 和 Claude Code**；Cursor 与 WorkBuddy 的适配代码留在树里，属于实验性、暂不支持。安装器只用 Python 标准库，不装任何第三方包。
+需要 Git 和 Python 3.10 或更新版本，四个宿主任选。**受支持的宿主是 Trae CN 和 Claude Code**；Cursor 与 WorkBuddy 的适配代码留在树里，属于实验性、暂不支持。安装器只用 Python 标准库。写入网关和接力依赖 `fcntl`，请用 macOS、Linux 或 WSL。选择带 `vendor_cat.py` 的发行标签，整段一起运行，任何一步失败都停止。
 
 ```bash
-# 1. 把 CAT 作为子模块加进你的项目
-git submodule add https://github.com/thiswind/cursor-agent-team.git cursor-agent-team
-
-# 2. 用哪个宿主就跑哪一行
-python3 cursor-agent-team/install.py                    # Trae CN
-python3 cursor-agent-team/install.py --ide cursor       # Cursor
-python3 cursor-agent-team/install.py --ide claude_code  # Claude Code
-python3 cursor-agent-team/install.py --ide workbuddy    # WorkBuddy
-
-# 3. 开一个会话，把目的、终态、禁区告诉它。到此为止。
+# 宿主仓根目录，先设置发行标签，例如 v4.0.0 发布后用 CAT_TAG=v4.0.0。CAT_IDE 可选 trae_cn、claude_code、cursor、workbuddy。
+(
+  set -eu
+  git clone https://github.com/thiswind/cursor-agent-team.git ../cat-product
+  CAT_SHA=$(git -C ../cat-product rev-parse --verify "refs/tags/${CAT_TAG:?}^{commit}")
+  git -C ../cat-product checkout --detach "$CAT_SHA"
+  HEAD_SHA=$(git -C ../cat-product rev-parse --verify HEAD)
+  [ "$HEAD_SHA" = "$CAT_SHA" ]
+  python3 ../cat-product/_scripts/vendor_cat.py "$CAT_SHA"
+  python3 cursor-agent-team/install.py --ide "${CAT_IDE:-trae_cn}"
+)
 ```
 
 或者直接告诉你的模型：
 
 ```text
-把 CAT 以 git 子模块装到这个项目的 cursor-agent-team/ 下，
-运行我这个平台的安装器，然后读 cursor-agent-team/AGENTS-GUIDE.md。
+按部署指南解析发行标签、核对检出的提交号，导入到项目的 cursor-agent-team/ 普通目录。
+仅在导入成功后运行我这个平台的安装器，再读 cursor-agent-team/AGENTS-GUIDE.md。任一步失败就停下。
 ```
 
 各平台装进来的东西：
@@ -177,11 +180,13 @@ python3 cursor-agent-team/install.py --ide workbuddy    # WorkBuddy
 
 每个安装器也把收尾规则本身装进宿主：Trae CN 与 WorkBuddy 把托管的 `CAT:ROUND-CLOSE` 小节写进宿主根 `AGENTS.md`。Cursor 与 Claude Code 把同一段文本装成 `round-close` 规则文件。收尾纪律因此作为产品规则交付，不是指南里的散文。
 
-每个安装器只重写自己平台的那一层，并以 `AGENTS.md` 或规则文件的形式给模型一份常驻的入口说明。WorkBuddy 没有 `alwaysApply` 规则目录，也没有独立的命令文件——路由靠每个 skill 的 `description`，`/<skill 名>` 直接调用。WorkBuddy 的认知产物落在 `cursor-agent-team/ai_workspace/` 及其话题树，**绝不**写进 `.workbuddy/memory/`，这样读同一会话的其他宿主智能体不会丢信息。Windows 上把 `python3` 换成 `py -3`。
+每个安装器只重写自己平台的那一层，并以 `AGENTS.md` 或规则文件的形式给模型一份常驻的入口说明。WorkBuddy 没有 `alwaysApply` 规则目录，也没有独立的命令文件——路由靠每个 skill 的 `description`，`/<skill 名>` 直接调用。WorkBuddy 的认知产物落在 `cursor-agent-team/ai_workspace/` 及其话题树，**绝不**写进 `.workbuddy/memory/`，这样读同一会话的其他宿主智能体不会丢信息。
 
 `_workbuddy/skills/` 下的 WorkBuddy 技能由 host-agnostic 的 `_skills/` 生成，已随仓库发布。若你从源码检出且这些产物缺失，装 WorkBuddy 前先跑一次 `python3 cursor-agent-team/_scripts/build_workbuddy.py`（用 `--check` 做漂移检查）。
 
-**升级**：`git submodule update --remote cursor-agent-team`，然后把你在用的那个平台的安装器再跑一遍。用几个平台就跑几行。
+普通目录由宿主仓保存产品、`.cat-revision` 和经审阅的项目记忆。提交前核对可见范围。子模块仍可选，状态须在子仓私有分支另存，不能用并行工作树。
+
+**从 3.x 升级**时，写树命令须先读稿并传 `--base`，收尾写树须传 `--tree-base`。无 `.cat-revision` 的旧普通目录先核实旧产品提交，再用 `--previous`。备份状态和定制后，按[部署指南](docs/DEPLOYMENT.md)导入新发行提交，再重跑所用的各平台安装器。保留已有工作区。安装层有无法由旧摘要确认的差异时，先保留定制并人工协调。中断后用同一提交重试。
 
 **体检**：`python3 cursor-agent-team/_scripts/cat_doctor.py`。它查六件事：部署形态、版本、忽略规则、布局是否自洽、各平台安装层是否与产品树一致、宿主根 `AGENTS.md` 的收尾规则托管小节是否与产品文本一致。升级完跑一次，它点名还落后的层。
 

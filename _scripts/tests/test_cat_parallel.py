@@ -16,6 +16,7 @@ The drill asserts the four things the design names:
   3. the main topic tree was changed by the main session only
   4. after close no worktree is left
 """
+import hashlib
 import json
 import os
 import re
@@ -92,6 +93,8 @@ def make_host(tmp: Path, tpl: Path, install=True) -> Path:
     shutil.copytree(tpl, host / CAT)
     (host / "README.md").write_text("# host\n", encoding="utf-8")
     git(host, "init", "-q", "-b", "main")
+    git(host, "config", "user.name", "cat-test")
+    git(host, "config", "user.email", "cat@test.invalid")
     if install:
         rc, out = run(host / CAT / "install_trae_cn.py", cwd=host)
         assert rc == 0, out[-800:]
@@ -113,6 +116,7 @@ def branch_round(root, bid, extra_topic=None, note=None):
     """One topic round in a branch, the way a session does it: the new
     file is composed in a scratch file, then lands through the gateway."""
     topic = ws(root) / "branches" / bid / "topic.md"
+    base = hashlib.sha256(topic.read_bytes()).hexdigest()
     text = topic.read_text(encoding="utf-8")
     today = text.rsplit("Last Updated**: ", 1)[1].strip()
     if extra_topic:
@@ -129,7 +133,7 @@ def branch_round(root, bid, extra_topic=None, note=None):
     src = ws(root) / "temp" / f"round_{bid}.md"
     src.parent.mkdir(parents=True, exist_ok=True)
     src.write_text(text, encoding="utf-8")
-    rc, res = gw(root, "branch-topic", str(src), "--branch", bid, cwd=root)
+    rc, res = gw(root, "branch-topic", str(src), "--branch", bid, "--base", base, cwd=root)
     assert rc == 0 and res.get("success"), res
 
 
@@ -314,6 +318,33 @@ def test_shared_memory_paths_are_adopted_into_the_branch_directory(tmp_path, tem
     assert (ws(host) / "notes" / "main-note.md").read_text() == "from main\n"
     assert not (ws(host) / "notes" / "closing-log.md").exists()
     assert (ws(host) / "scratchpad/needs/main-ledger.md").read_text() == "main ledger\n"
+
+
+def test_adoption_preserves_staged_deletions_at_both_ends(tmp_path, template):
+    host = make_host(tmp_path, template)
+    note = "notes/主线 旧笔记.md"
+    (ws(host) / note).write_text("main\n", encoding="utf-8")
+    commit(host, "main note")
+    wt, _ = open_branch(host, "preserve")
+    src, branch = ws(wt) / note, ws(wt) / "branches/P2"
+    dst = branch / "notes/已暂存删除.md"
+    dst.parent.mkdir(exist_ok=True)
+    dst.write_text("branch\n", encoding="utf-8")
+    commit(wt, "branch note")
+    git(wt, "rm", "--cached", "--", src.relative_to(wt).as_posix())
+    git(wt, "rm", "--", dst.relative_to(wt).as_posix())
+    src.write_text("user edits\n", encoding="utf-8")
+    fresh = ws(wt) / "notes" / dst.name
+    fresh.write_text("new\n", encoding="utf-8")
+    head = git(wt, "rev-parse", "HEAD")
+    staged = git(wt, "diff", "--cached", "--binary")
+    for cmd, expected in (("status", 0), ("adopt", 0), ("sync", 1), ("merge", 1)):
+        rc, out = par(wt, cmd)
+        assert rc == expected, out
+        assert src.read_bytes() == b"user edits\n" and not (branch / note).exists()
+        assert fresh.read_bytes() == b"new\n" and not dst.exists()
+        assert git(wt, "rev-parse", "HEAD") == head
+        assert git(wt, "diff", "--cached", "--binary") == staged
 
 
 def test_changing_a_main_line_memory_file_is_refused_with_the_reason(tmp_path, template):
@@ -651,7 +682,7 @@ def _drill(host):
     main_tree_new = W / "temp" / "main_round.md"
     main_tree_new.parent.mkdir(parents=True, exist_ok=True)
     main_tree_new.write_text(text.replace("**Last Updated**", f"- round_02 ({today}): main session before the split.\n\n**Last Updated**", 1), encoding="utf-8")
-    rc, res = gw(host, "topic-round", str(main_tree_new))
+    rc, res = gw(host, "topic-round", str(main_tree_new), "--base", hashlib.sha256(text.encode()).hexdigest())
     assert rc == 0 and res.get("success"), res
     commit(host, "main: topic round before the split")
 
@@ -703,7 +734,7 @@ def _drill(host):
     # --- session main: one more main round; it sees everything
     text = main_tree.read_text(encoding="utf-8")
     main_tree_new.write_text(text.replace("**Last Updated**", f"- round_03 ({today}): main session after both branches merged.\n\n**Last Updated**", 1), encoding="utf-8")
-    rc, res = gw(host, "topic-round", str(main_tree_new))
+    rc, res = gw(host, "topic-round", str(main_tree_new), "--base", hashlib.sha256(text.encode()).hexdigest())
     assert rc == 0 and res.get("success"), res
     commit(host, "main: topic round after the merges")
 
@@ -1035,3 +1066,262 @@ def test_an_edited_copy_is_told_from_the_original_by_content(tmp_path, template)
     rc, out = par(wt, "close", cwd=wt)
     assert rc == 1 and "copied then edited" in out and "crew.md" in out, out
     assert wt.is_dir()
+
+
+def test_host_code_and_protected_rename_endpoints(tmp_path, template):
+    host = make_host(tmp_path, template)
+    odd = "中文 [1]\t换行\n文档"
+    (host / odd).write_text("code", encoding="utf-8")
+    (host / "old.py").write_text("old", encoding="utf-8")
+    commit(host, "seed business files")
+    wt, _ = open_branch(host, "开发")
+    (wt / odd).rename(wt / "新 名.py")
+    (wt / "old.py").unlink()
+    commit(wt, "business renames and deletions")
+    reviewed = git(wt, "rev-parse", "HEAD")
+    rc, out = par(wt, "merge", "--reviewed", reviewed)
+    assert rc == 0, out
+    assert (host / "新 名.py").read_text() == "code" and not (host / "old.py").exists()
+
+    (wt / CAT / "VERSION").rename(wt / odd)
+    (wt / CAT / "_scripts/cat_doctor.py").write_text("# changed program")
+    (wt / "新 名.py").rename(ws(wt) / "plans" / odd)
+    (wt / "AGENTS.md").unlink()
+    (ws(wt) / "branches/INDEX.md").write_text("forged registry\n")
+    (ws(wt) / "branches/P20").mkdir()
+    (ws(wt) / "branches/P20/外部.md").write_text("foreign")
+    (wt / "ok.py").write_text("business")
+    for layer in (".cursor", ".claude", ".trae", ".workbuddy"):
+        rule = wt / layer / "rules/中文.md"
+        rule.parent.mkdir(parents=True, exist_ok=True)
+        rule.write_text("change")
+        git(wt, "add", "-f", "--", str(rule))
+    commit(wt, "mixed")
+    rc, out = par(wt, "merge")
+    assert rc == 1 and "ok.py" not in out, out
+    for path in ["VERSION", "_scripts/cat_doctor.py", "plans/" + odd, "AGENTS.md", "branches/INDEX.md", "P20/外部.md",
+                 ".cursor/", ".claude/", ".trae/", ".workbuddy/"]:
+        assert path in out, out
+    assert git(host, "rev-parse", "HEAD") == reviewed and not (host / "ok.py").exists()
+    assert git(host, "status", "--porcelain") == ""
+
+
+def test_reviewed_merge_rejects_dirty_main_and_stale_review(tmp_path, template):
+    host = make_host(tmp_path, template)
+    wt, _ = open_branch(host, "review")
+    (wt / "app.py").write_text("approved")
+    commit(wt, "candidate")
+    sha = git(wt, "rev-parse", "HEAD")
+    (host / "unrelated").write_text("mine")
+    git(host, "add", "unrelated")
+    old = git(host, "rev-parse", "HEAD")
+    assert par(wt, "merge", "--reviewed", sha)[0] == 1
+    assert git(host, "rev-parse", "HEAD") == old
+    assert git(host, "diff", "--cached", "--name-only") == "unrelated"
+    commit(host, "base advanced")
+    new = git(host, "rev-parse", "HEAD")
+    assert par(wt, "merge", "--reviewed", sha)[0] == 1
+    assert git(wt, "rev-parse", "HEAD") == sha
+    assert par(wt, "sync")[0] == 0
+    assert par(wt, "merge", "--reviewed", sha)[0] == 1
+    assert git(host, "rev-parse", "HEAD") == new
+    latest = git(wt, "rev-parse", "HEAD")
+    assert par(wt, "merge", "--reviewed", latest)[0] == 0
+    assert git(host, "rev-parse", "HEAD") == latest
+
+
+def test_board_is_append_only_and_checks_candidate_references(tmp_path, template):
+    host = make_host(tmp_path, template)
+    mid = post(host, "all", "main", "hello")
+    commit(host, "message")
+    wt, _ = open_branch(host, "board")
+    original = next((ws(wt) / "board").glob(mid + "*.md"))
+    original.rename(ws(wt) / "branches/P2/stolen.md")
+    new = post(wt, "main", "answer", "world")
+    message = next((ws(wt) / "board").glob(new + "*.md"))
+    message.write_text(message.read_text().replace("refs: ", "refs: " + mid))
+    commit(wt, "move and dangling reply")
+    before = git(host, "rev-parse", "HEAD")
+    rc, out = par(wt, "merge")
+    assert rc == 1 and mid in out and "invalid board reference" in out, out
+    assert git(host, "rev-parse", "HEAD") == before
+    assert (ws(host) / "board" / original.name).is_file()
+
+
+def test_integrated_memory_collision_and_bad_header(tmp_path, template):
+    host = make_host(tmp_path, template)
+    a, _ = open_branch(host, "a")
+    b, _ = open_branch(host, "b")
+    for root, kind in [(a, "fact"), (b, "lesson")]:
+        rc, out = run(root / CAT / "_scripts/cat_memory.py", "new", "--type", kind,
+                      "--title", kind, "--source", "review", "--at", "20270101-101010", cwd=root)
+        assert rc == 0, out
+        commit(root, kind)
+    assert par(a, "merge")[0] == 0
+    before = git(host, "rev-parse", "HEAD")
+    (ws(b) / "memory/lessons/20270101-120000-错误.md").write_text("broken")
+    commit(b, "bad header")
+    rc, out = par(b, "merge")
+    assert rc == 1 and "duplicate memory id" in out and "错误.md" in out, out
+    assert git(host, "rev-parse", "HEAD") == before
+    assert git(host, "status", "--porcelain") == ""
+
+
+def test_handoff_rejects_preview_of_unmerged_summary(tmp_path, template):
+    host = make_host(tmp_path, template)
+    wt, _ = open_branch(host, "pending")
+    (ws(wt) / "branches/P2/summary.md").write_text("未合入小结\n", encoding="utf-8")
+    commit(wt, "pending summary")
+    tip = git(wt, "rev-parse", "HEAD")
+    git(host, "checkout", "-b", "preview", tip)
+    for ids in ((), ("P2",)):
+        rc, out = par(host, "handoff", *ids)
+        assert rc == 1 and "registered base branch" in out and "未合入小结" not in out, out
+    open_branch(host, "on-preview")
+    rc, out = par(host, "handoff")
+    assert rc == 0 and "P3/summary.md" in out and "未合入小结" not in out, out
+    rc, out = par(host, "handoff", "P3", "P2")
+    assert rc == 1 and "P3/summary.md" not in out and "未合入小结" not in out, out
+    git(host, "checkout", "--detach", tip)
+    rc, out = par(host, "handoff", "P2")
+    assert rc == 1 and "未合入小结" not in out, out
+    git(host, "checkout", "main")
+    rc, out = par(host, "handoff")
+    assert rc == 0 and "尚无合入的小结" in out and "未合入小结" not in out, out
+
+
+def test_branch_closing_and_handoff_use_only_owned_files(tmp_path, template):
+    host = make_host(tmp_path, template)
+    wt, _ = open_branch(host, "收尾")
+    branch = ws(wt) / "branches/P2"
+    main_tree = (ws(host) / "discussion_topics.md").read_bytes()
+    assert gw(wt, "notes", "--append", "bad", "x.md", "--branch", "P3")[0] == 1
+    assert gw(wt, "notes", "--append", "own", "中文.md")[0] == 0
+    assert (branch / "notes/中文.md").is_file() and not (ws(wt) / "notes/中文.md").exists()
+    assert gw(wt, "index-rebuild")[0] == 1
+    assert gw(wt, "topic-read", str(ws(wt) / "temp/main.md"))[0] == 1
+    assert gw(host, "notes", "--append", "wrong checkout", "x.md", cwd=wt)[0] == 1
+    assert not (ws(host) / "notes/x.md").exists()
+    commit(wt, "notes")
+    draft = ws(wt) / "temp/draft.md"
+    rc, res = gw(wt, "topic-read", str(draft), "--branch", "P2")
+    assert rc == 0, res
+    draft.write_text(draft.read_text().replace("## Topic Index", "- round_02: change\n\n## Topic Index"))
+    close = wt / CAT / "_scripts/closing_protocol.py"
+    args = ("--tree-file", str(draft), "--note", "done", "--summary", "交给下一席",
+            "--memory-skipped", "short term", "--snapshot-title", "progress")
+    old = git(wt, "rev-parse", "HEAD")
+    assert run(close, *args, "--tree-base", "missing", cwd=wt)[0] == 1
+    assert git(wt, "rev-parse", "HEAD") == old and not (branch / "summary.md").exists()
+    (wt / "unrelated").write_text("staged")
+    git(wt, "add", "unrelated")
+    rc, out = run(close, *args, "--tree-base", res["base"], cwd=wt)
+    assert rc == 0, out
+    files = git(wt, "show", "--format=", "--name-only", "HEAD").splitlines()
+    assert len(files) == 4 and all(f.startswith(f"{CAT}/ai_workspace/branches/P2/") for f in files)
+    assert git(wt, "diff", "--cached", "--name-only") == "unrelated"
+    assert "round_02" in (branch / "topic.md").read_text()
+    assert "done" in (branch / "notes/closing-log.md").read_text()
+    assert "交给下一席" not in par(host, "handoff", "P2")[1]
+    commit(wt, "separate business file")
+    assert par(wt, "close")[0] == 1
+    assert par(wt, "merge", "--reviewed", git(wt, "rev-parse", "HEAD"))[0] == 0
+    assert par(wt, "close")[0] == 0
+    rc, out = par(host, "handoff", "P2")
+    assert rc == 0 and "交给下一席" in out and "P2/summary.md" in out
+    assert (ws(host) / "discussion_topics.md").read_bytes() == main_tree
+    assert git(host, "status", "--porcelain") == ""
+
+
+def test_two_reviewed_sessions_must_resync_between_fast_forwards(tmp_path, template):
+    host = make_host(tmp_path, template)
+    a, _ = open_branch(host, "a")
+    b, _ = open_branch(host, "b")
+    assert par(a, "sync")[0] == 0
+    processes = []
+    for root, name in ((a, "a.py"), (b, "b.py")):
+        (root / name).write_text(name)
+        commit(root, name)
+    for root in (a, b):
+        processes.append(subprocess.Popen(
+            [sys.executable, "-B", str(root / CAT / "_scripts/cat_parallel.py"),
+             "merge", "--reviewed", git(root, "rev-parse", "HEAD")], cwd=root,
+            stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True))
+    outputs = [p.communicate(timeout=120)[0] for p in processes]
+    codes = [p.returncode for p in processes]
+    assert sorted(codes) == [0, 1], outputs
+    loser = (a, b)[codes.index(1)]
+    assert par(loser, "sync")[0] == 0
+    assert par(loser, "merge", "--reviewed", git(loser, "rev-parse", "HEAD"))[0] == 0
+    assert all((host / name).read_text() == name for name in ("a.py", "b.py"))
+    assert git(host, "status", "--porcelain") == ""
+
+
+def test_history_loss_and_unpaired_successor_block_integration(tmp_path, template):
+    host = make_host(tmp_path, template)
+    wt, _ = open_branch(host, "history")
+    before = git(host, "rev-parse", "HEAD")
+    topic = ws(wt) / "branches/P2/topic.md"
+    topic.write_text(topic.read_text().replace("keep this entry", "changed the entry"))
+    rc, out = run(wt / CAT / "_scripts/cat_memory.py", "new", "--type", "fact",
+                  "--title", "bad", "--source", "review", "--at", "20270101-101010", cwd=wt)
+    assert rc == 0, out
+    record = next((ws(wt) / "memory/facts").glob("20270101-101010-*.md"))
+    record.write_text(record.read_text().replace("status: active",
+                      "status: active\nsupersedes: M-19990101-000000"))
+    commit(wt, "invalid records")
+    rc, out = par(wt, "merge")
+    assert rc == 1 and "missing historical rounds" in out and "unpaired supersedes" in out, out
+    assert git(host, "rev-parse", "HEAD") == before
+    assert git(host, "status", "--porcelain") == ""
+
+
+def test_context_branch_reads_only_own_notes(tmp_path, template):
+    host = make_host(tmp_path, template)
+    branch, _ = open_branch(host, "scope")
+    (ws(branch) / "notes/closing-log.md").write_text("下一步：主线私有\n")
+    folder = ws(branch) / "branches/P2/notes"
+    folder.mkdir(exist_ok=True)
+    (folder / "closing-log.md").write_text("下一步：本分叉接力\n")
+    rc, out = run(branch / CAT / "_scripts/cat_context.py", cwd=branch)
+    assert rc == 0 and "本分叉接力" in out and "主线私有" not in out
+    rc, out = run(host / CAT / "_scripts/cat_context.py", cwd=branch)
+    assert rc and "主线私有" not in out
+
+
+def test_stale_host_override_cannot_publish_main_file(tmp_path, template, monkeypatch):
+    host = make_host(tmp_path, template)
+    branch, _ = open_branch(host, "override")
+    for checkout in (host, branch):
+        (checkout / "same.md").write_text(checkout.name)
+    before = git(host, "rev-parse", "HEAD")
+    monkeypatch.setenv("CAT_HOST_ROOT", str(host))
+    for script_root in (branch, host):
+        rc, out = run(script_root / CAT / "_scripts/commit_workspace.py", "same.md", cwd=branch)
+        assert rc and "wrong checkout" in out
+        assert git(host, "rev-parse", "HEAD") == before
+
+
+def test_preflight_and_memory_visibility_follow_branch(tmp_path, template):
+    host = make_host(tmp_path, template)
+    branch, _ = open_branch(host, "visible")
+    folder = ws(branch) / "branches/P2"
+    (folder / "notes").mkdir(exist_ok=True)
+    (folder / "notes/one.md").write_text("one")
+    (ws(branch) / "discussion_topics.md").rename(ws(branch) / "old.md")
+    rc, out = run(branch / CAT / "_scripts/preflight_check.py", cwd=branch)
+    count = len(list((folder / "notes").glob("*.md")))
+    assert rc == 0 and "topics[OK]" in out and f"notes[{count}] scope[P2]" in out
+    def write_memory(stamp, slug, title, topic, status="active"):
+        path = ws(branch) / f"memory/decisions/{stamp}-{slug}.md"
+        path.parent.mkdir(exist_ok=True, parents=True)
+        path.write_text(f"---\nid: M-{stamp}\ntitle: {title}\ntopic: {topic}\ntype: decision\n"
+                        f"date: 2020-01-01\nsources: [note]\nstatus: {status}\n---\nbody\n")
+    write_memory("20200101-000001", "mine", "本轮决定", "P2")
+    write_memory("20200101-000002", "secret", "本轮决定", "P3.1")
+    write_memory("20200101-000003", "secret-bad", "外部错误", "P3", "invalid")
+    write_memory("20200101-000004", "secret-collision", "外部编号", "P3")
+    write_memory("20200101-000004", "collision", "冲突决定", "P2")
+    rc, out = run(branch / CAT / "_scripts/cat_context.py", cwd=branch)
+    assert rc == 0 and "本轮决定" in out and "跨域记忆编号冲突" in out
+    assert "secret" not in out and "外部" not in out and "冲突决定" not in out

@@ -188,10 +188,13 @@ File: `cursor-agent-team/ai_workspace/discussion_topics.md`
 ### Update Command (MUST)
 
 ```bash
-echo "new content..." | python cursor-agent-team/_scripts/validate_topic_tree.py update --stdin
+# Choose a new DRAFT path. Save the returned base as BASE, then edit the draft.
+python3 cursor-agent-team/_scripts/cat_write.py topic-read "$DRAFT"
+python3 cursor-agent-team/_scripts/cat_write.py topic-round "$DRAFT" --base "$BASE"
+# On conflict read a fresh draft and reapply only this round.
 ```
 
-Script automatically: backup → validate → commit/rollback → cleanup. Run `--help` for details.
+The gateway compares the baseline under lock, validates and backs up the tree. In a branch read with `--branch Pn` and write with `branch-topic FILE --branch Pn --base BASE`.
 
 ### Topic ID Format
 

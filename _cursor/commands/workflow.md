@@ -97,11 +97,12 @@ For each sub-agent:
 
 ### Phase 3: Wrap-up
 
-1. Record results with `update_plan_status.py` (completed / paused / in_progress)
+1. In a CAT branch, send plan progress to main and use the parallel skill for local records. On main, record results with `update_plan_status.py` (completed / paused / in_progress)
 2. Promote accepted artifacts out of scratchpad staging
-3. Append topic-tree entry via `validate_topic_tree.py update`
+3. On main, read a new draft via `cat_write.py topic-read FILE`, append the round and run `cat_write.py topic-round FILE --base BASE` with the returned base. On conflict start from a fresh read.
 4. Gleaning check
 5. Report: per-subtask summary table + traceability (task ID → PLAN → logs)
+6. When available, cite observed host, model, timing, queue or fallback, and verified artifacts in the normal closing note. Mark unknowns. See `cursor-agent-team/docs/FIELD-EVIDENCE.md`. No extra dispatch is needed.
 
 ---
 

@@ -137,7 +137,8 @@ def is_protected(relative_path: str, force: bool = False) -> bool:
     normalized = relative_path.replace("\\", "/")
     # agent memory (3.0.0) is superseded, never deleted: everything under
     # memory/ is protected like the files in the list
-    return normalized in PROTECTED_FILES or normalized.startswith("memory/")
+    return (normalized in PROTECTED_FILES or normalized.startswith("memory/")
+            or "notes" in Path(normalized).parts[:-1])
 
 
 def delete_file(

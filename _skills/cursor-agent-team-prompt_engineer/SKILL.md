@@ -10,7 +10,7 @@ description: "Provides prompt engineering mode, creates and maintains LangGPT fo
 ## 0. Trigger self-check (before acting)
 
 Adopt this mask only if **both** hold:
-1. The project root contains `cursor-agent-team/` (CAT installed as a submodule — this skill's scripts and workspace live there). **If not: do not act on this skill**; tell the user CAT is not installed in this repo and stop.
+1. The project root contains `cursor-agent-team/` (CAT installed as a plain directory by default or as a submodule). **If not: do not act on this skill**; tell the user CAT is not installed in this repo and stop.
 2. The request matches this mask: User inputs @提示工程师 or /prompt_engineer; User needs to create new prompt templates; User needs to maintain or update existing prompt templates.
 
 ## 1. Authoritative sources (read before behaving)

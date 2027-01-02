@@ -139,32 +139,37 @@ Anything that must outlive the session lives on disk under `ai_workspace/`: the 
 
 Independent sessions can also run in parallel with a git worktree each, each on its own branch topic file, coordinated through a shared board that travels by merge (`cat_parallel.py start`). It is optional: one session keeps working in the main checkout and nothing changes for it. The rules are in `AGENTS-GUIDE.md` §6. What a later session cannot read out of the code, the docs or the git log is kept in `ai_workspace/memory/`, one memory per file (`_scripts/cat_memory.py`); the rules are in `AGENTS-GUIDE.md` §7.
 
+A new session can run `python3 cursor-agent-team/_scripts/cat_context.py` to rebuild a short [project brief](docs/PROJECT-CONTEXT.md). Follow the source references to check progress, risks and next steps. When switching models or hosts, keep [observations](docs/FIELD-EVIDENCE.md) in the usual closing note.
+
 On Trae CN, Cursor and Claude Code each mask is also a slash command, for when you want to address one directly: `/crew`, `/discuss`, `/writer`, `/prompt_engineer`, `/spec_translator`, `/workflow`. On WorkBuddy the same masks are skills invoked directly as `/cursor-agent-team-<mask>`.
 
 ---
 
 ## 7. Install
 
-You need an environment that runs Python 3, and one of four hosts. **Supported hosts are Trae CN and Claude Code**; the Cursor and WorkBuddy adapters stay in the tree as experimental and are not supported for now. The installers use only the Python standard library and install no third-party packages.
+Use Git and Python 3.10 or later in the host repository. **Supported hosts are Trae CN and Claude Code**; the Cursor and WorkBuddy adapters stay in the tree as experimental and are not supported for now. The installers use the Python standard library. Use macOS, Linux or WSL for the write gateway and handoff, which require `fcntl`. Choose a release tag containing `vendor_cat.py` and run the entire block. Any failed step stops the installation.
 
 ```bash
-# 1. Add CAT to your project as a submodule
-git submodule add https://github.com/thiswind/cursor-agent-team.git cursor-agent-team
-
-# 2. Run the line for the host you use
-python3 cursor-agent-team/install.py                    # Trae CN
-python3 cursor-agent-team/install.py --ide cursor       # Cursor
-python3 cursor-agent-team/install.py --ide claude_code  # Claude Code
-python3 cursor-agent-team/install.py --ide workbuddy    # WorkBuddy
-
-# 3. Open a session. Give it the objective, the end state and the no-go area. That is all.
+# From the host root, set CAT_TAG first (e.g. CAT_TAG=v4.0.0 after publication).
+# CAT_IDE can be trae_cn, claude_code, cursor or workbuddy.
+(
+  set -eu
+  git clone https://github.com/thiswind/cursor-agent-team.git ../cat-product
+  CAT_SHA=$(git -C ../cat-product rev-parse --verify "refs/tags/${CAT_TAG:?}^{commit}")
+  git -C ../cat-product checkout --detach "$CAT_SHA"
+  HEAD_SHA=$(git -C ../cat-product rev-parse --verify HEAD)
+  [ "$HEAD_SHA" = "$CAT_SHA" ]
+  python3 ../cat-product/_scripts/vendor_cat.py "$CAT_SHA"
+  python3 cursor-agent-team/install.py --ide "${CAT_IDE:-trae_cn}"
+)
 ```
 
 Or just tell your model:
 
 ```text
-Install CAT into this project as a git submodule under cursor-agent-team/,
-run the installer for my host, then read cursor-agent-team/AGENTS-GUIDE.md.
+Follow the deployment guide to resolve the release tag, verify HEAD and import
+the commit into cursor-agent-team/ as a plain directory. Only then run my host
+installer and read cursor-agent-team/AGENTS-GUIDE.md. Stop on any failure.
 ```
 
 What lands on each host:
@@ -178,11 +183,13 @@ What lands on each host:
 
 Every installer also lands the closing rule itself: Trae CN and WorkBuddy write the managed `CAT:ROUND-CLOSE` section into the host root's `AGENTS.md`, and Cursor and Claude Code install the same text as a `round-close` rule file, so the closing discipline ships as a product rule rather than guide prose.
 
-Each installer rewrites only its own host's layer. WorkBuddy has no `alwaysApply` rules directory and no standalone command files — routing is via each skill's `description`, and `/<skill-name>` invokes the skill directly. WorkBuddy's cognitive artifacts land in `cursor-agent-team/ai_workspace/` and its topic tree, **never** in `.workbuddy/memory/`, so other host agents reading the same conversation do not lose information. On Windows, replace `python3` with `py -3`.
+Each installer rewrites only its own host's layer. WorkBuddy has no `alwaysApply` rules directory and no standalone command files — routing is via each skill's `description`, and `/<skill-name>` invokes the skill directly. WorkBuddy's cognitive artifacts land in `cursor-agent-team/ai_workspace/` and its topic tree, **never** in `.workbuddy/memory/`, so other host agents reading the same conversation do not lose information.
 
 The WorkBuddy skills under `_workbuddy/skills/` are generated from the host-agnostic `_skills/` and shipped in the repo. If you build CAT from a source checkout where they are missing, run `python3 cursor-agent-team/_scripts/build_workbuddy.py` once before the WorkBuddy installer (and use `--check` as the drift gate).
 
-**Upgrade**: `git submodule update --remote cursor-agent-team`, then run the installer of each host you use again. One line per host.
+By default the host repository owns the product, `.cat-revision` and reviewed project memory. Check who can read the repository before committing. An optional submodule stores state on a private local branch and does not support parallel sessions.
+
+**Upgrading from 3.x**. Read a fresh draft with `topic-read` and pass its baseline as `--base` when writing the topic tree or `--tree-base` when closing with a tree file. For a plain directory without `.cat-revision`, verify the original product commit before passing it to `--previous`. Back up local data and customizations. Follow the [deployment guide](docs/DEPLOYMENT.md) to export the new pinned commit and rerun each installed layer. Keep the existing workspace intact. Preserve and reconcile local differences if the previous installation record cannot confirm the files are unchanged. After an interruption, retry with the same commit.
 
 **Health check**: `python3 cursor-agent-team/_scripts/cat_doctor.py`. It checks six things: deployment form, version, ignore policy, layout consistency, whether each host's installed layer matches the product tree, and whether the host root's `AGENTS.md` carries the managed closing-rule section matching the product text. Run it after an upgrade; it names any layer still behind.
 

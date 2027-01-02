@@ -5,8 +5,7 @@ import hashlib
 import json
 import os
 import re
-import shutil
-import subprocess
+import tempfile
 from datetime import datetime
 from pathlib import Path
 
@@ -32,19 +31,6 @@ def ensure_dir(path):
     os.makedirs(path, exist_ok=True)
 
 
-def copy_file(src, dst, overwrite=True):
-    """Copy a single file. Returns True on success, False on failure."""
-    try:
-        os.makedirs(os.path.dirname(dst), exist_ok=True)
-        if not overwrite and os.path.lexists(dst):
-            return False
-        shutil.copy2(src, dst)
-        return True
-    except (FileNotFoundError, OSError) as e:
-        colored_print(f"Error copying {src} -> {dst}: {e}", "red")
-        return False
-
-
 def _validate_destination(path, project_root):
     """Reject symlinked destination components and paths outside project_root."""
     root = os.path.abspath(project_root)
@@ -66,148 +52,121 @@ def _validate_destination(path, project_root):
         raise OSError(f"resolved destination is outside project root: {path}")
 
 
-def load_owned_files(install_info_path):
-    """Load the previously-installed file list (ownership record).
+def _read_target(path, root):
+    _validate_destination(path, root)
+    if os.path.lexists(path):
+        if not path.is_file():
+            raise OSError(f"not a regular file: {path}")
+        return path.read_bytes()
+    for parent in path.parents:
+        if parent.exists():
+            if not parent.is_dir():
+                raise OSError(f"not a directory: {parent}")
+            break
+    return None
 
-    Returns [] when no record exists (first install).
-    """
+
+def _atomic_write(path, root, expected, data, mode=0o644):
+    """Replace a verified regular file without truncating the live copy."""
+    if _read_target(path, root) != expected:
+        raise OSError(f"changed during installation: {path}")
+    if expected == data:
+        return
+    path.parent.mkdir(parents=True, exist_ok=True)
+    if expected is not None:
+        mode = path.stat().st_mode
+    tmp = tempfile.NamedTemporaryFile(dir=path.parent, prefix=".cat-install-", delete=False)
     try:
-        with open(install_info_path, "r", encoding="utf-8") as f:
-            data = json.load(f)
-        return [x for x in data.get("files", []) if isinstance(x, str)]
-    except (OSError, json.JSONDecodeError):
-        return []
+        with tmp:
+            tmp.write(data)
+            tmp.flush()
+            os.fchmod(tmp.fileno(), mode & 0o777)
+            os.fsync(tmp.fileno())
+        if _read_target(path, root) != expected:
+            raise OSError(f"changed during installation: {path}")
+        os.replace(tmp.name, path)
+    finally:
+        Path(tmp.name).unlink(missing_ok=True)
 
 
-def _is_cat_owned_target(dst_rel: str, target_rel: str) -> bool:
-    """Files inside a CAT skill directory are CAT's, not the host's.
-
-    v0.33.1 (fleet audit 2026-12-01): 36 of 38 hosts had master/mask skills
-    that no install record listed (copied by hand or by an older installer),
-    so `copy_dirs` treated them as user files and skipped them on every
-    re-install — the install layer silently froze at v0.20-v0.29 while the
-    product tree moved on. A directory named cursor-agent-team* under
-    <host>/.*/skills/ is by construction CAT-owned: only SKILL.md and
-    scripts/* live there by design, so those are refreshed even without a
-    record; anything else a host dropped in (notes, obsolete files, custom
-    skills) stays protected. Hosts that deliberately customise a CAT skill
-    set CAT_PRESERVE_UNRECORDED=1 to restore the old keep-everything
-    behaviour. `target_rel` is the file path relative to the host root."""
-    if os.environ.get("CAT_PRESERVE_UNRECORDED"):
-        return False
-    parts = target_rel.replace("\\", "/").split("/")
-    if "skills" not in parts:
-        return False
-    i = parts.index("skills")
-    if i + 2 >= len(parts) or not parts[i + 1].startswith("cursor-agent-team"):
-        return False
-    leaf = parts[-1]
-    return leaf == "SKILL.md" or "scripts" in parts[i + 2:]
+def _skill_files(folder):
+    if folder.is_symlink() or not folder.is_dir():
+        raise OSError(f"invalid skill directory: {folder}")
+    for item in sorted(folder.iterdir()):
+        if item.is_symlink():
+            raise OSError(f"linked skill entry: {item}")
+        if item.is_dir():
+            if item.name != "__pycache__":
+                yield from _skill_files(item)
+        elif item.suffix != ".pyc":
+            yield item
 
 
-def detect_local_edits(install_info_path, project_root):
-    """Detect host modifications to installer-owned files.
+class InstallLayer:
+    """Preflight the entire layer before touching the workspace or host."""
 
-    Returns ([owned_files], [edited_files]). A file counts as locally
-    edited when its content differs from the install record's md5 map
-    (recorded since v0.24.0; files without an md5 entry are assumed
-    unedited to avoid false alarms on legacy records).
-    """
-    owned = load_owned_files(install_info_path)
-    if not owned:
-        return [], []
-    try:
-        with open(install_info_path, "r", encoding="utf-8") as f:
-            md5map = json.load(f).get("md5", {})
-    except (OSError, json.JSONDecodeError):
-        return owned, []
-    edited = []
-    for rel in owned:
-        recorded = md5map.get(rel)
-        if not recorded:
-            continue
-        p = os.path.join(project_root, rel)
-        if os.path.isfile(p):
-            with open(p, "rb") as fh:
-                actual = hashlib.md5(fh.read()).hexdigest()
-            if actual != recorded:
-                edited.append(rel)
-    return owned, edited
-
-
-def copy_files(file_list, src_base, dst_base):
-    """Batch copy files. file_list is [(src_rel, dst_rel), ...].
-    Returns (success_list, fail_list)."""
-    success, fail = [], []
-    for src_rel, dst_rel in file_list:
-        src = os.path.join(src_base, src_rel)
-        dst = os.path.join(dst_base, dst_rel)
+    def __init__(self, project_root, product, host_dir, platform, files=(), dirs=(), agents=None):
+        self.root = Path(project_root)
+        self.platform = platform
+        self.marker = self.root / host_dir / ".cursor-agent-team-installed"
+        self.previous = _read_target(self.marker, self.root)
         try:
-            _validate_destination(dst, dst_base)
-        except OSError as e:
-            colored_print(f"Error copying {src} -> {dst}: {e}", "red")
-            fail.append(dst_rel)
-            continue
-        if copy_file(src, dst):
-            success.append(dst_rel)
-            colored_print(f"  ✓ {dst_rel}", "green")
-        else:
-            fail.append(dst_rel)
-            colored_print(f"  ✗ {dst_rel}", "red")
-    return success, fail
+            record = json.loads(self.previous) if self.previous is not None else {}
+        except ValueError as exc:
+            raise SystemExit(f"Unreadable install record: {self.marker}") from exc
+        if not isinstance(record, dict):
+            raise SystemExit(f"Invalid install record: {self.marker}")
+        trusted = (record.get("source") == "cursor-agent-team"
+                   and record.get("platform") == platform
+                   and isinstance(record.get("files"), list))
+        owned = {x for x in record["files"] if isinstance(x, str)} if trusted else set()
+        hashes = record.get("md5")
+        if not isinstance(hashes, dict):
+            hashes = {}
 
+        product = Path(product)
+        pairs = [(product / src, rel, False) for src, rel in files]
+        for src, dst in dirs:
+            folder = product / src
+            _validate_destination(folder, product)
+            for source in _skill_files(folder):
+                pairs.append((source, str(Path(dst) / source.relative_to(folder)), True))
 
-def copy_dirs(dir_list, src_base, dst_base, owned_files=None):
-    """Merge-copy directories while preserving existing destination files.
+        self.plan = {}
+        self.contents = {}
+        for source, rel, skill in pairs:
+            data = _read_target(source, product)
+            if data is None:
+                raise FileNotFoundError(source)
+            current = _read_target(self.root / rel, self.root)
+            if current is not None and current != data:
+                if (skill and rel not in owned
+                        and os.environ.get("CAT_PRESERVE_UNRECORDED") == "1"):
+                    colored_print(f"Keeping unrecorded skill file: {rel}", "yellow")
+                    continue
+                if rel not in owned or hashes.get(rel) != hashlib.md5(current).hexdigest():
+                    raise SystemExit(f"Reconcile local changes before installing: {rel}")
+            self.plan[rel] = (current, data, source.stat().st_mode)
+            self.contents[rel] = data
 
-    Returns individual copied files so recorded-file-only uninstall does not
-    remove user-owned files added to an installed directory.
-    """
-    success, fail = [], []
-    owned_files = set(owned_files or [])
-    for src_rel, dst_rel in dir_list:
-        src = os.path.join(src_base, src_rel)
-        dst = os.path.join(dst_base, dst_rel)
-        try:
-            if not os.path.isdir(src):
-                raise FileNotFoundError(src)
-            copied = []
-            for root, _, filenames in os.walk(src):
-                rel_root = os.path.relpath(root, src)
-                target_root = dst if rel_root == "." else os.path.join(dst, rel_root)
-                _validate_destination(target_root, dst_base)
-                os.makedirs(target_root, exist_ok=True)
-                for filename in sorted(filenames):
-                    source_file = os.path.join(root, filename)
-                    target_file = os.path.join(target_root, filename)
-                    target_rel = os.path.relpath(target_file, dst_base)
-                    _validate_destination(target_file, dst_base)
-                    if (os.path.lexists(target_file) and target_rel not in owned_files
-                            and not _is_cat_owned_target(dst_rel, target_rel)):
-                        continue
-                    shutil.copy2(source_file, target_file)
-                    copied.append(os.path.relpath(target_file, dst_base))
-            success.extend(copied)
-            colored_print(f"  ✓ {dst_rel}", "green")
-        except (FileNotFoundError, OSError) as e:
-            fail.append(dst_rel)
-            colored_print(f"  ✗ {dst_rel}: {e}", "red")
-    return success, fail
+        if agents is not None:
+            current = _read_target(self.root / "AGENTS.md", self.root)
+            updated = agents(None if current is None else current.decode("utf-8")).encode("utf-8")
+            self.plan["AGENTS.md"] = (current, updated, 0o644)
+            if current is None:
+                self.contents["AGENTS.md"] = updated
+
+    def install(self, version):
+        for rel, (old, new, mode) in self.plan.items():
+            _atomic_write(self.root / rel, self.root, old, new, mode)
+        write_install_info(self.marker, version, self.platform, self.contents,
+                           expected=self.previous)
+        return list(self.contents)
 
 
 def get_version(submodule_dir):
-    """Get version from an exact tag, then tracked release metadata."""
-    version = "0.1.0"
-    try:
-        result = subprocess.run(
-            ["git", "describe", "--tags", "--exact-match", "HEAD"],
-            cwd=submodule_dir, capture_output=True, text=True,
-        )
-        if result.returncode == 0 and result.stdout.strip():
-            return result.stdout.strip()
-    except FileNotFoundError:
-        pass
-
+    """Use product metadata even when the host has an exact Git tag."""
+    version = "unknown"
     version_file = os.path.join(submodule_dir, "VERSION")
     if os.path.isfile(version_file):
         with open(version_file, encoding="utf-8") as f:
@@ -337,34 +296,24 @@ def print_command_summary(command_files, title):
     print()
 
 
-def write_install_info(path, version, platform_name, files_list):
-    """Write JSON installation record for artifacts owned by this install."""
-    owned_files = list(dict.fromkeys(item for item in files_list if isinstance(item, str)))
+def write_install_info(path, version, platform_name, contents, *, expected=None):
+    """Publish only verified bytes. Never sign off a concurrent local edit."""
+    root = Path(project_root_for(path))
     md5map = {}
-    for rel in owned_files:
-        # Paths in the record are relative to the HOST root, not to the
-        # record's own directory (.trae/). Since v0.24.0 this line joined
-        # ".trae" a second time, every read raised OSError and was swallowed
-        # below — so the md5 map was always empty and detect_local_edits()
-        # never warned. Fixed in v2.5.1 (issue #12, install-layer case).
-        p = rel if os.path.isabs(rel) else os.path.join(project_root_for(path), rel)
-        try:
-            with open(p, "rb") as fh:
-                md5map[rel] = hashlib.md5(fh.read()).hexdigest()
-        except OSError:
-            pass
-    data = {
+    for rel, data in contents.items():
+        if _read_target(root / rel, root) != data:
+            raise OSError(f"installed file changed: {rel}")
+        md5map[rel] = hashlib.md5(data).hexdigest()
+    record = {
         "version": version,
         "installed_at": datetime.now().strftime("%Y-%m-%d %H:%M:%S"),
         "source": "cursor-agent-team",
         "platform": platform_name,
-        "files": owned_files,
+        "files": list(contents),
         "md5": md5map,
     }
-    os.makedirs(os.path.dirname(path), exist_ok=True)
-    with open(path, "w", encoding="utf-8") as f:
-        json.dump(data, f, indent=2, ensure_ascii=False)
-        f.write("\n")
+    data = (json.dumps(record, indent=2, ensure_ascii=False) + "\n").encode()
+    _atomic_write(Path(path), root, expected, data)
 
 
 def update_gitignore(project_root, pattern):
@@ -426,7 +375,8 @@ def state_layer_policy(submodule_dir):
     step, next to the count of memory files not tracked yet.
     """
     path = os.path.join(submodule_dir, ".gitignore")
-    if os.path.isfile(os.path.join(submodule_dir, ".git")):
+    _validate_destination(path, submodule_dir)
+    if os.path.exists(os.path.join(submodule_dir, ".git")):
         return "skipped", "nested .gitignore: git submodule form, the file comes with the tag"
     if not os.path.isfile(path):
         return "skipped", "nested .gitignore: not present"
@@ -448,8 +398,7 @@ def state_layer_policy(submodule_dir):
             else:
                 out.append(line)
         out += ["", "# runtime artefacts of parallel sessions (v2.7.0)"] + list(NEW_RUNTIME_RULES)
-        with open(path, "w", encoding="utf-8") as fh:
-            fh.write("\n".join(out) + "\n")
+        _atomic_write(Path(path), submodule_dir, raw, ("\n".join(out) + "\n").encode())
         colored_print(f"  \u2713 Nested .gitignore ({version}, unedited) brought up to the v2.7.0 policy: "
                       "notes/ and scratchpad/ are tracked", "green")
         return "updated", f"nested .gitignore: pristine {version} brought up to the v2.7.0 policy"
@@ -461,32 +410,17 @@ def state_layer_policy(submodule_dir):
             if line in OLD_MEMORY_RULES:
                 colored_print(f"      {line}", "yellow")
         return "edited", "nested .gitignore: has local edits and still excludes notes/ or scratchpad/"
-    return "custom", "nested .gitignore: custom, does not exclude agent memory"
+    return "custom", "nested .gitignore: custom, see effective Git policy below"
 
 
 def print_memory_note(project_root, submodule_dir, cat_dir_name="cursor-agent-team"):
-    """One line for the host agent: notes and drafts on disk that git does
-    not track yet. They became addable in v2.7.0; whether they are committed
-    is the host agent's decision (CAT adds no path on its own)."""
-    n = 0
-    if os.path.isdir(os.path.join(project_root, ".git")):
-        for zone in MEMORY_ZONES:
-            zone_root = os.path.join(submodule_dir, "ai_workspace", zone)
-            if not os.path.isdir(zone_root):
-                continue
-            on_disk = 0
-            for base, dirs, files in os.walk(zone_root):
-                dirs[:] = [d for d in dirs if d != "temp"]
-                on_disk += len(files)
-            listed = subprocess.run(
-                ["git", "ls-files", "--", f"{cat_dir_name}/ai_workspace/{zone}"],
-                cwd=project_root, capture_output=True, text=True)
-            n += max(0, on_disk - len([l for l in listed.stdout.splitlines() if l.strip()]))
-    colored_print("State layer note (v2.7.0): notes/ and scratchpad/ are agent memory and are "
-                  "tracked by default; nothing is committed by itself.", "green")
-    colored_print(f"  {n} note/scratchpad file(s) on disk are not tracked yet \u2014 commit the ones "
-                  "that should travel (commit_workspace.py takes explicit paths).", "yellow")
-    return n
+    from cat_doctor import check_ignore
+    state = check_ignore(Path(project_root), cat_dir_name)
+    colored_print(f"State layer [{state['status']}]: {state['detail']}",
+                  "red" if state["status"] == "critical" else "yellow")
+    print("  Review individual files before committing. Installation never stages anything.")
+    print("  Deep notes: ai_workspace/notes/ or branches/<Pn>/notes/. Keep old notes in place.")
+    return state.get("untracked_memory", 0)
 
 
 # ---------------------------------------------------------------------------
@@ -510,14 +444,18 @@ ROUND_CLOSE_END = "<!-- CAT:ROUND-CLOSE END -->"
 
 ROUND_CLOSE_BODY = """状态落盘到 `cursor-agent-team/ai_workspace/`，不留在对话里。满足任一触发时机就做一轮收尾：完成一轮实质性工作（方案或决定敲定、一节改完、一轮审阅改完）；换章节、换话题或开始下一阶段之前；每天收工之前；用户说「先停一下」的时候；上下文明细快满、即将被压缩之前。
 
+先确认所在检出。在普通目录宿主中，每个独立会话各用一棵工作树，切到目标检出再用其中的脚本。下列主线步骤在分叉里按本段调整。分叉只改分工内的宿主代码，状态写在 `ai_workspace/branches/<Pn>/`，含自己的话题、笔记和草稿。留言只追加，结构化记忆经 `cat_memory.py` 写到共用的 `ai_workspace/memory/`。主话题和共享计划交给主会话，登记表交给 `cat_parallel.py`。
+
 收尾四步：
 
-1. **话题树**：在话题树 `discussion_topics.md` 对应话题下追加本轮 round 记录。整棵树先写到 `ai_workspace/scratchpad/temp/` 下的临时文件，再经 `python3 cursor-agent-team/_scripts/cat_write.py topic-round <临时文件>` 落盘，它先过 `validate_topic_tree.py` 校验再写入。只追加新 round，不改旧条目，不手改话题树。
-2. **状态笔记**：在 `ai_workspace/notes/` 写或更新状态快照，写清进行到哪一步、已定结论和理由、未决问题、下一步、关键文件路径，标准是下一个会话 3 分钟内能接上。逐行追加用 `python3 cursor-agent-team/_scripts/cat_write.py notes --append "<内容>" <文件名>`。
-3. **计划**：本轮在推进某份计划时，更新对应 `ai_workspace/plans/PLAN-*.md` 的进度和 `ai_workspace/plans/INDEX.md`。
-4. **git**：本轮正文改动和 `ai_workspace/` 状态一起本地提交。被 ignore 的状态文件用 `python3 cursor-agent-team/_scripts/commit_workspace.py <路径...> -m "<提交信息>"` 确认入库，它强制添加并逐个断言真的暂存了。只暂存本轮的文件，提交信息写明改了什么、为什么。
+1. **话题树**。先用 `python3 cursor-agent-team/_scripts/cat_write.py topic-read FILE` 把 `discussion_topics.md` 复制到 `ai_workspace/scratchpad/temp/` 下的新文件，保存返回的 `base`。只在副本追加本轮 round。用 `cat_write.py topic-round FILE --base BASE` 经 `validate_topic_tree.py` 校验写入，或交给收尾命令的 `--tree-file FILE --tree-base BASE`，二选一。分叉读取加 `--branch Pn`，写用 `branch-topic FILE --branch Pn --base BASE`，或交给同一收尾命令写本分叉的 `topic.md`。冲突后重读新稿，只重放本轮改动，不能给旧稿换基线。
+2. **状态笔记**。在 `ai_workspace/notes/` 写清进度、决定及理由、未决问题、下一步和关键路径。手工追加用 `python3 cursor-agent-team/_scripts/cat_write.py notes --append "<内容>" <文件名>`。分叉中笔记、记忆门行和快照自动落在自己的 `notes/`。自动收尾用 `--note`，另须用 `--memory ID` 逐条点名本轮记忆或给 `--memory-skipped "理由"`。
+3. **计划**。分叉在小结或留言中报告进度。主会话另用 `update_plan_status.py PLAN-ID --status completed` 更新已完成的计划与 `ai_workspace/plans/INDEX.md`。未完成时按实际状态填写。
+4. **git**。自动收尾只提交可核对的本轮状态。其余文件逐一复核后用 `python3 cursor-agent-team/_scripts/commit_workspace.py <文件路径...> -m "<提交信息>"` 提交。目标已有暂存、混入旧稿或归属不明时先停下拆分。子模块只在自身本地分支保存，宿主指针不变。
 
-不在项目根新建 HANDOFF、STATE 之类的状态文件，状态唯一信源是 `cursor-agent-team/ai_workspace/`。精确细节以文件和 git 为准，不依赖对话记忆。完整收尾协议见 `cursor-agent-team/AGENTS-GUIDE.md` 第 4 节，可用 `python3 cursor-agent-team/_scripts/closing_protocol.py` 一次跑完。"""
+分叉末轮可用 `--summary "结论、验证、遗留和下一步"` 新建并提交 `summary.md`。已有小结单独复核提交。分叉先 `sync`，冲突留在分叉处理。验证并评审最新提交，依次 `cat_parallel.py merge --reviewed SHA`，基线变化就重新同步复审。小结合回后再 `close`。主会话用 `cat_parallel.py handoff` 读已合入的小结，核对后按需汇总到主树。
+
+不在项目根新建 HANDOFF、STATE 之类的状态文件，状态唯一信源是 `cursor-agent-team/ai_workspace/`。精确细节以文件和 git 为准，不依赖对话记忆。完整收尾协议见 `cursor-agent-team/AGENTS-GUIDE.md` 第 4 节，自动收尾入口为 `python3 cursor-agent-team/_scripts/closing_protocol.py`，须带记忆闸门参数。"""
 
 # The full managed section: markers, heading, body, markers. One trailing
 # newline; the writers strip it as their shapes need.
@@ -529,6 +467,12 @@ ROUND_CLOSE_SECTION = (
 ROUND_CLOSE_BETWEEN = f"\n{ROUND_CLOSE_HEADING}\n\n{ROUND_CLOSE_BODY}\n"
 
 
+def validate_markers(text, start, end):
+    if start in text or end in text:
+        if text.count(start) != 1 or text.count(end) != 1 or text.index(start) > text.index(end):
+            raise SystemExit(f"Ambiguous AGENTS.md section: {end}")
+
+
 def apply_round_close_section(text: str) -> str:
     """Return `text` with the CAT:ROUND-CLOSE section current.
 
@@ -537,10 +481,13 @@ def apply_round_close_section(text: str) -> str:
          byte outside the markers is preserved;
       2. no markers — append the section at the end.
     """
+    if not text:
+        return ROUND_CLOSE_SECTION
+    validate_markers(text, ROUND_CLOSE_START, ROUND_CLOSE_END)
     if ROUND_CLOSE_START in text:
         pat = re.compile(re.escape(ROUND_CLOSE_START) + r".*?" + re.escape(ROUND_CLOSE_END), re.S)
         return pat.sub(lambda _m: ROUND_CLOSE_SECTION.rstrip("\n"), text, count=1)
-    return text.rstrip("\n") + "\n\n" + ROUND_CLOSE_SECTION
+    return text + ("\n" if text.endswith("\n") else "\n\n") + ROUND_CLOSE_SECTION
 
 
 def ensure_round_close_section(project_root):
@@ -550,53 +497,26 @@ def ensure_round_close_section(project_root):
     this section — the installer records it, so uninstall removes the file),
     "appended", "refreshed", or "current". The host's own content is never
     rewritten; only the text between the CAT markers is CAT's."""
-    agents_path = os.path.join(project_root, "AGENTS.md")
-    if not os.path.exists(agents_path):
-        with open(agents_path, "w", encoding="utf-8") as f:
-            f.write(ROUND_CLOSE_SECTION)
-        return "created"
-    with open(agents_path, encoding="utf-8") as f:
-        existing = f.read()
-    marked = ROUND_CLOSE_START in existing
+    path = Path(project_root) / "AGENTS.md"
+    raw = _read_target(path, project_root)
+    existing = (raw or b"").decode("utf-8")
     updated = apply_round_close_section(existing)
+    _atomic_write(path, project_root, raw, updated.encode())
+    if raw is None:
+        return "created"
     if updated == existing:
         return "current"
-    with open(agents_path, "w", encoding="utf-8") as f:
-        f.write(updated)
-    return "refreshed" if marked else "appended"
+    return "refreshed" if ROUND_CLOSE_START in existing else "appended"
 
 
-def warn_if_ignored(project_root, pattern):
-    """Warn if the host .gitignore hides the submodule path."""
-    gi_path = os.path.join(project_root, ".gitignore")
-    if not os.path.isfile(gi_path):
-        return
-
-    with open(gi_path, encoding="utf-8") as f:
-        lines = f.read().splitlines()
-
-    for line in lines:
-        stripped = line.strip()
-        if not stripped or stripped.startswith("#"):
-            continue
-        # Match bare, rooted, and trailing-slash directory forms:
-        # `cursor-agent-team`, `/cursor-agent-team`, `cursor-agent-team/`.
-        # v2.6.0 (FR-WB-003, clean-room): the trailing-slash form silently
-        # escaped detection on every host, hiding the state-layer warning.
-        normalized = stripped.rstrip("/")
-        if normalized == pattern or normalized == f"/{pattern}":
-            colored_print(
-                f"  Warning: .gitignore contains '{stripped}'. If this is a git submodule, "
-                "commit the submodule gitlink and consider removing that ignore rule.",
-                "yellow",
-            )
-            return
-
-
-def print_git_tracking_note(paths):
-    """Print files users commonly commit after submodule installation."""
+def print_git_tracking_note(paths, submodule_dir):
+    nested = os.path.exists(os.path.join(submodule_dir, ".git"))
     print("Git tracking note:")
-    print("  If installed as a submodule, commit these files in your host project:")
+    if nested:
+        print("  Host stores .gitmodules and the pinned gitlink. Save state on a private submodule branch.")
+    else:
+        print("  Plain directory: the host owns product and state. Review .cat-revision and individual paths.")
+    print("  Review installed layer paths and its .cursor-agent-team-installed record:")
     for path in paths:
         print(f"    {path}")
 
@@ -613,11 +533,16 @@ def get_submodule_dir(script_path):
 
 def check_environment(project_root, submodule_dir):
     """Check that .git and submodule directory exist. Returns (ok, message)."""
-    if not os.path.isdir(os.path.join(project_root, ".git")):
+    if not os.path.exists(os.path.join(project_root, ".git")):
         return False, "Not in a git repository."
     if not os.path.isdir(submodule_dir):
-        return False, f"Submodule not found at {submodule_dir}."
-    return True, "Environment check passed."
+        return False, f"Product not found at {submodule_dir}."
+    from cat_doctor import detect_form, check_layout
+    form, detail = detect_form(Path(project_root))
+    issues = check_layout(Path(project_root))["issues"]
+    if form not in ("plain-dir", "submodule") or issues:
+        return False, f"{detail}, {issues}"
+    return True, f"Environment: {form}. {detail}"
 
 
 def ensure_ai_workspace(submodule_dir):
