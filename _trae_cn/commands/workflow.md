@@ -68,6 +68,7 @@ For each sub-agent:
 3. On main, read a new draft via `cat_write.py topic-read FILE`, append the round and run `cat_write.py topic-round FILE --base BASE` with the returned base. On conflict start from a fresh read.
 4. Gleaning check
 5. Report: per-subtask summary table + traceability (task ID → PLAN → logs)
+6. When available, cite observed host, model, timing, queue or fallback, and verified artifacts in the normal closing note. Mark unknowns. See `cursor-agent-team/docs/FIELD-EVIDENCE.md`. No extra dispatch is needed.
 
 ## Note
 The workspace at `cursor-agent-team/ai_workspace/` is shared between Trae CN, Cursor, Claude Code and WorkBuddy.

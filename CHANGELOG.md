@@ -7,6 +7,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### 安装与接力
+
+- 默认按发行提交导入普通目录，保留子模块。安装只补缺失种子。体检列出所属仓和有效忽略规则，收尾不再强行添加被忽略的新文件。旧版直接跟随远端的升级命令请改用[固定提交步骤](docs/DEPLOYMENT.md)。
+- [#17](https://github.com/thiswind/cursor-agent-team/issues/17) 的深度笔记与收尾统一在主线或本分叉的 `notes/`。旧笔记保留，默认清理保护覆盖各层笔记。
+- 冷启动用 `cat_context.py` 读取带出处的[项目现状](docs/PROJECT-CONTEXT.md)。[#9 和跨宿主使用记录](docs/FIELD-EVIDENCE.md)区分实际观察和待验证项。支持范围不变。
+
 ### 并行会话（#37）
 
 - 普通目录宿主允许分叉提交业务代码。收紧合回范围，保护 CAT 程序、安装层、根规则、共享状态和其他分叉。改名查两端，留言只追加，结构化记忆合入前核对编号和取代关系。旧分叉先拆出越界改动。

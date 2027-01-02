@@ -139,6 +139,8 @@ python3 cursor-agent-team/_scripts/cat_write.py topic-round "$DRAFT" --base "$BA
 
 ### 4.2 收尾协议
 
+遇到实际换模型、换宿主、升级后接力或并行调度，按[日常使用记录](docs/FIELD-EVIDENCE.md)在本轮笔记里留下观察和证据指针。没有发生的场景写明未观察，照常收尾。
+
 收尾不只在收工时做。满足下面任何一条，就把这一轮落盘收尾。
 
 - 完成一轮实质性工作（方案或决定敲定、一节改完、一轮审阅改完）。
